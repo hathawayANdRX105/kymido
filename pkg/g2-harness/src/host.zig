@@ -2,20 +2,21 @@
 const std = @import("std");
 const Model = @import("model.zig");
 const StorageModule = @import("storage/root.zig");
-const ProfileModule = StorageModule.profiles;
-const ProfileStore = ProfileModule.Store;
 const Storage = StorageModule.Storage;
 const Context = @import("context/root.zig");
 const AgentRuntime = @import("runtime/agent.zig");
 const Scheduler = @import("runtime/scheduler.zig").Scheduler;
 
-pub const Error = std.mem.Allocator.Error || Storage.Error || Scheduler.Error || ProfileModule.Error || error{
+pub const Error = std.mem.Allocator.Error || Storage.Error || Scheduler.Error || error{
     Busy,
-    InvalidProfile,
     InvalidSession,
     InvalidPath,
     Conflict,
+    ModelRequired,
 };
+
+/// 请求没带上下文窗口时的保守默认值。
+const default_context_window: u32 = 128_000;
 
 pub const Config = struct {
     database_path: []const u8,
@@ -56,7 +57,6 @@ pub const Runtime = struct {
     io: std.Io,
     storage: Storage,
     scheduler: Scheduler,
-    profiles: ProfileStore,
     cwd: []u8,
     home_dir: []u8,
     base_url: []u8,
@@ -91,7 +91,6 @@ pub const Runtime = struct {
             .io = io,
             .storage = storage,
             .scheduler = undefined,
-            .profiles = .{ .storage = &self.storage },
             .cwd = cwd,
             .home_dir = home_dir,
             .base_url = base_url,
@@ -140,32 +139,6 @@ pub const Runtime = struct {
         self.mutex.lockUncancelable(self.io);
         defer self.mutex.unlock(self.io);
         return self.turns.contains(id);
-    }
-
-    // ── profile 与模型 ───────────────────────────────────
-    pub fn listModels(self: *Runtime, allocator: std.mem.Allocator) ProfileModule.Error!ProfileModule.Catalog {
-        return self.profiles.list(allocator);
-    }
-
-    pub fn saveProfile(self: *Runtime, allocator: std.mem.Allocator, profile: ProfileModule.ProfileSave) ProfileModule.Error!void {
-        return self.profiles.saveProfile(allocator, profile);
-    }
-
-    pub fn saveModel(self: *Runtime, allocator: std.mem.Allocator, model_config: ProfileModule.ModelSave) ProfileModule.Error!void {
-        return self.profiles.saveModel(allocator, model_config);
-    }
-
-    pub fn selectModel(self: *Runtime, selection: ProfileModule.ModelSelect) ProfileModule.Error!void {
-        return self.profiles.selectModel(selection);
-    }
-
-    pub fn importProfile(self: *Runtime, allocator: std.mem.Allocator, profile: ProfileModule.ProfileImport) ProfileModule.Error!bool {
-        return self.profiles.importProfile(allocator, profile);
-    }
-
-    pub fn discoverModels(self: *Runtime, allocator: std.mem.Allocator, profile_key: []const u8) ![]const []const u8 {
-        const credentials = try self.profiles.credentials(allocator, profile_key);
-        return @import("model_discovery.zig").fetch(allocator, self.io, credentials);
     }
 
     // ── 会话与工作区 ────────────────────────────────────
@@ -244,31 +217,32 @@ pub const Runtime = struct {
 
     // ── turn 准入与执行 ─────────────────────────────────
     /// 在返回 HTTP 响应前完成校验与准入，返回值由 runPrepared 或 abortPrepared 接管。
+    /// 模型目录与凭据属于 reply，这里只拿模型名、思考程度和上下文窗口。
     pub fn prepareTurn(
         self: *Runtime,
         id: u64,
         cwd: ?[]const u8,
-        profile_key: []const u8,
         model_name: []const u8,
         thinking: []const u8,
+        context_window: i64,
     ) Error!PreparedTurn {
         if (cwd) |path| if (!std.fs.path.isAbsolute(path)) return error.InvalidPath;
         var arena = std.heap.ArenaAllocator.init(self.allocator);
         errdefer arena.deinit();
-        const allocator = arena.allocator();
-        const catalog = if (profile_key.len == 0 or model_name.len == 0 or thinking.len == 0)
-            try self.profiles.list(allocator)
+        const effective_model = if (model_name.len > 0) model_name else self.model_name;
+        if (effective_model.len == 0) return error.ModelRequired;
+        const effort = Model.Thinking.parse(thinking) orelse Model.Thinking.off;
+        const window: u32 = if (context_window > 0 and context_window <= std.math.maxInt(u32))
+            @intCast(context_window)
         else
-            null;
-        const effective_profile = if (profile_key.len > 0) profile_key else if (catalog) |value| value.selected.profile_key else "";
-        const effective_model = if (model_name.len > 0) model_name else if (catalog) |value| value.selected.model else "";
-        const effective_thinking = if (thinking.len > 0) thinking else if (catalog) |value| value.selected.thinking else "off";
-        const request_config = try self.profiles.resolveRequest(
-            allocator,
-            effective_profile,
-            effective_model,
-            effective_thinking,
-        );
+            default_context_window;
+        const request_config = Model.RequestConfig{
+            .base_url = self.base_url,
+            .api_key = self.api_key,
+            .model = effective_model,
+            .context_window = window,
+            .thinking = effort,
+        };
 
         // 每个 turn 独占一个模型客户端：OpenAiModel 的 arena、连接与取消位
         // 都不可重入，并发 turn 不能共用。
@@ -340,8 +314,8 @@ pub const Runtime = struct {
         self.releaseTurn(prepared);
     }
 
-    pub fn prompt(self: *Runtime, id: u64, cwd: ?[]const u8, text: []const u8, profile_key: []const u8, model_name: []const u8, thinking: []const u8, observer: AgentRuntime.Observer) Error!AgentRuntime.Turn {
-        var prepared = try self.prepareTurn(id, cwd, profile_key, model_name, thinking);
+    pub fn prompt(self: *Runtime, id: u64, cwd: ?[]const u8, text: []const u8, model_name: []const u8, thinking: []const u8, context_window: i64, observer: AgentRuntime.Observer) Error!AgentRuntime.Turn {
+        var prepared = try self.prepareTurn(id, cwd, model_name, thinking, context_window);
         return self.runPrepared(&prepared, text, observer);
     }
 

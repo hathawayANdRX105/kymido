@@ -67,7 +67,7 @@ pub fn run(init: std.process.Init) !void {
     const root = cfg.value("config.paths.data_dir") orelse ".kymido";
     const directory = try std.fs.path.join(allocator, &.{ root, "server" });
     try std.Io.Dir.cwd().createDirPath(init.io, directory);
-    const target = try std.fs.path.join(allocator, &.{ directory, "kymido.db" });
+    const target = try std.fs.path.join(allocator, &.{ directory, "models.db" });
     var store = try db_runtime.Runtime.open(allocator, init.io, target);
     defer store.close();
     try schema.apply(allocator, &store);

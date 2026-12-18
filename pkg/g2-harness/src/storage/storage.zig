@@ -24,14 +24,13 @@ const migrations = @import("harness_migrations");
 /// 历史可能含敏感 prompt/工具输出；数据库文件先以 0600 创建。
 const secret_file_permissions: std.Io.Dir.Permissions = if (builtin.os.tag == .windows) .default_file else @fromBackingInt(@intCast(0o600));
 
-const schema_version: i64 = 6;
+const schema_version: i64 = 7;
 
-/// 会话历史和 provider profiles 共享同一个用户私有文件；空库按功能基线
+/// 会话历史与压缩归档共用一个用户私有文件；空库按功能基线
 /// 一次建成，SQL 文本在 `src/migrations/`。
 const baseline = [_][]const u8{
     migrations.sessions,
     migrations.session_archives,
-    migrations.model_profiles,
 };
 
 /// 在同一个事务里应用全部基线文件并记录当前版本：

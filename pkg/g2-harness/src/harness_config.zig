@@ -12,6 +12,7 @@ pub const Spec = struct {
 
 pub const harness_config: []const Spec = &.{
     .{ .key = "config.harness.enabled", .env = "KYMIDO_HARNESS_ENABLED", .fallback = "false" },
+    .{ .key = "config.harness.gateway_url", .env = "KYMIDO_GATEWAY_URL", .fallback = "http://127.0.0.1:3002/v1" },
     .{ .key = "config.harness.owner_key", .env = "KYMIDO_HARNESS_OWNER_KEY", .fallback = "" },
     .{ .key = "config.harness.cwd", .env = "KYMIDO_HARNESS_CWD", .fallback = "" },
     .{ .key = "config.harness.preset", .env = "KYMIDO_HARNESS_PRESET", .fallback = "" },

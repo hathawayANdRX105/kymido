@@ -11,6 +11,3 @@ pub const sessions = @embedFile("migrations/0001_sessions.sql");
 
 /// 压缩归档快照表。
 pub const session_archives = @embedFile("migrations/0002_session_archives.sql");
-
-/// provider profile、模型能力与单实例选择。
-pub const model_profiles = @embedFile("migrations/0003_model_profiles.sql");

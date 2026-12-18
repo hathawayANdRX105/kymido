@@ -20,7 +20,7 @@ if ! flock -n "${SESSION_LOCK}"; then
 fi
 
 DB_DIR="${SESSION_ROOT}/server"
-DB_FILE="${DB_DIR}/kymido.db"
+DB_FILE="${DB_DIR}/models.db"
 HARNESS_DIR="${SESSION_ROOT}/harness"
 BUILD_PREFIX="${SESSION_ROOT}/zig-out"
 BACKEND_BIN="${BUILD_PREFIX}/bin/kymido-mobile"
@@ -176,21 +176,6 @@ start_backend() {
     return 1
 }
 start_backend || { echo "[dev] backend did not become ready; aborting." >&2; exit 1; }
-
-# dev 专用的 harness profile 种子：不在 migrations.zig 清单里，正常应用不会加载。
-# 默认指向本机的 wildtoken 代理；key 只从环境读取，不写进仓库。
-HARNESS_DEV_SEED="${REPO_ROOT}/pkg/g2-harness/src/migrations/dev_seed.sql"
-sed_escape() { printf '%s' "$1" | sed -e 's/[\\&|]/\\&/g'; }
-if [ -f "${HARNESS_DEV_SEED}" ] && command -v sqlite3 >/dev/null 2>&1; then
-    echo "[dev] seeding dev harness profile ..."
-    DEV_BASE_URL="$(sed_escape "${KYMIDO_DEV_HARNESS_BASE_URL:-http://localhost:3100/v1}")"
-    DEV_API_KEY="$(sed_escape "${KYMIDO_DEV_HARNESS_API_KEY:-${WILDTOKEN_API_KEY:-sk-dev}}")"
-    DEV_MODEL="$(sed_escape "${KYMIDO_DEV_HARNESS_MODEL:-nemotron-3-ultra}")"
-    sed -e "s|__BASE_URL__|${DEV_BASE_URL}|g" \
-        -e "s|__API_KEY__|${DEV_API_KEY}|g" \
-        -e "s|__MODEL__|${DEV_MODEL}|g" \
-        "${HARNESS_DEV_SEED}" | sqlite3 -cmd ".timeout 5000" "${HARNESS_DIR}/sessions.db"
-fi
 
 echo "[dev] seeding random demo data ..."
 ./scripts/seed_dev.sh "${BACKEND_PORT}" "${DB_FILE}"

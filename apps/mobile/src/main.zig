@@ -131,8 +131,6 @@ fn supervise(init: std.process.Init) !void {
     defer harness_env.deinit();
     try harness_env.put("KYMIDO_HARNESS_LISTEN", harness_listen);
     try harness_env.put("KYMIDO_GATEWAY_URL", gateway_url);
-    try harness_env.put("KYMIDO_HTTP_URL", control_url);
-    try harness_env.put("GATEWAY_CONTROL_TOKEN", token);
 
     var components = [_]Component{
         .{ .name = "http", .path = self_exe, .role = "http", .env = http_env, .child = undefined, .pidfd = -1 },

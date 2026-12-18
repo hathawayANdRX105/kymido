@@ -10,7 +10,7 @@ Agent 运行时、模型请求网关与模型配置管理面组织。
 | 角色 | 职责 | 默认监听 |
 |------|------|----------|
 | `serve`（默认） | 启动器：拉起并看护下面三个进程 | — |
-| `http` | 管理面 HTTP：渠道、别名、探针、目录、预设（`kymido.db`） | `KYMIDO_LISTEN` = `127.0.0.1:3000` |
+| `http` | 管理面 HTTP：渠道、别名、探针、目录、预设（`models.db`） | `KYMIDO_LISTEN` = `127.0.0.1:3000` |
 | `harness` | Harness HTTP：会话、对话流（SSE）、工作区、模型选择（`sessions.db`） | `KYMIDO_HARNESS_LISTEN` = `127.0.0.1:3001` |
 | `gateway` | 模型请求网关：协议桥、选路、转发、计量（`/v1…`） | `GATEWAY_LISTEN` = `127.0.0.1:3002` |
 
@@ -95,7 +95,7 @@ export KYMIDO_DATA_DIR=$HOME/.kymido       # 统一数据根目录
 | `GATEWAY_LISTEN` | 网关监听地址 | `127.0.0.1:3002` |
 | `GATEWAY_CONTROL_TOKEN` | 管理面 ↔ 网关控制面令牌（不设则启动器随机生成） | — |
 | `GATEWAY_RELOAD_SECS` | 网关目录重载间隔（秒） | `2`（启动器注入） |
-| `KYMIDO_DATA_DIR` | 统一数据根目录：管理面 `server/kymido.db`，Harness `harness/sessions.db` | `.kymido` |
+| `KYMIDO_DATA_DIR` | 统一数据根目录：管理面 `server/models.db`，Harness `harness/sessions.db` | `.kymido` |
 | `KYMIDO_JWT_SECRET` | JWT 密钥（认证接入前也必须非空） | — |
 
 ## 测试
