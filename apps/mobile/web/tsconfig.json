@@ -1,0 +1,27 @@
+{
+  "files": [],
+  "references": [
+    { "path": "./tsconfig.app.json" },
+    { "path": "./tsconfig.node.json" }
+  ],
+  "compilerOptions": {
+    "paths": {
+      "$kit": ["../../../ui/kit"],
+      "$kit/*": ["../../../ui/kit/*"],
+      "$theme": ["../../../ui/theme"],
+      "$theme/*": ["../../../ui/theme/*"],
+      "$helper": ["../../../ui/helper"],
+      "$helper/*": ["../../../ui/helper/*"],
+      "$i18n": ["../../../ui/i18n"],
+      "$i18n/*": ["../../../ui/i18n/*"],
+      "$shell": ["../../../ui/shell"],
+      "$shell/*": ["../../../ui/shell/*"],
+      "$api": ["./src/api.ts"],
+      "$app-nav": ["./src/nav.ts"],
+      "$router": ["../../../ui/router"],
+      "$router/*": ["../../../ui/router/*"],
+      "$ui": ["../../../ui"],
+      "$ui/*": ["../../../ui/*"]
+    }
+  }
+}

@@ -1,0 +1,252 @@
+<script lang="ts" module>
+	export const layout = 'fill' as const
+</script>
+
+<script lang="ts">
+	// Harness 页面：当前选中会话的聊天面板。
+	// 会话列表与选择在 sidebar.svelte / session_state.svelte.ts；
+	import { onDestroy, onMount } from 'svelte'
+	import { formatKey, t } from '$i18n/index.svelte.js'
+	import { harnessCancelSession } from '$api'
+	import { Button } from '$kit/button/index.js'
+	import { Icon } from '$ui/icon/index.js'
+	import { useMainPaneScroll } from '$shell/main_pane_scroll.svelte.js'
+	import { usePageHeader } from '$shell/page_header.js'
+	import { harnessChatStore } from './hooks.svelte.js'
+	import { harnessSessionState } from './session_state.svelte.js'
+	import { harnessModelState } from './model_state.svelte.js'
+	import { dirLabel, estimateUsage } from './view_model.js'
+	import ChatComposerPanel from './chat_composer_panel.svelte'
+	import ChatTranscript from './chat_transcript.svelte'
+	const mainPaneScroll = useMainPaneScroll()
+	let composerElement = $state<HTMLElement | null>(null)
+	let composerHeight = $state(0)
+	onMount(() => {
+		if (!composerElement) return
+		const observer = new ResizeObserver(([entry]) => {
+			composerHeight = Math.ceil(entry.borderBoxSize[0]?.blockSize ?? entry.contentRect.height)
+		})
+		observer.observe(composerElement)
+		return () => {
+			observer.disconnect()
+		}
+	})
+	const pageHeader = usePageHeader()
+	const chat = harnessChatStore
+	let followRequest = $state(0)
+	let loadedSessionId: string | null = null
+
+	/** 运行期间提交的消息排队；turn 结束后按序自动发送。 */
+	let queued = $state<string[]>([])
+	let wasRunning = false
+	$effect(() => {
+		const running = selectedRunning
+		if (wasRunning && !running && queued.length > 0) {
+			const next = queued.shift()
+			if (next) void send(next)
+		}
+		wasRunning = running
+	})
+
+	// 流断开但后端任务仍在跑：单飞轮询会话状态，任务完成后再确认已读并拉取历史。
+	$effect(() => {
+		if (!selectedRunning || chat.running) return
+		const sessionId = harnessSessionState.selectedId
+		let stopped = false
+		const poll = async (): Promise<void> => {
+			while (!stopped) {
+				await new Promise((resolve) => setTimeout(resolve, 2000))
+				if (stopped) return
+				await harnessSessionState.refresh()
+				const session = harnessSessionState.selected
+				if (!session || session.status !== 'running') {
+					if (session && session.session_id === sessionId) {
+						await harnessSessionState.acknowledge(session.session_id)
+						void chat.load(session.session_id)
+					}
+					return
+				}
+			}
+		}
+		void poll()
+		return () => {
+			stopped = true
+		}
+	})
+
+	onMount(() => {
+		void harnessSessionState.ensureHomeLoaded()
+	})
+
+	const activeCwd = $derived(
+		harnessSessionState.creating
+			? (harnessSessionState.draftCwd ?? harnessSessionState.homePath)
+			: (harnessSessionState.selected?.cwd ?? harnessSessionState.homePath),
+	)
+	const activeCwdLabel = $derived(activeCwd ? dirLabel(activeCwd) : '')
+	const selectedRunning = $derived(
+		chat.running || harnessSessionState.selected?.status === 'running',
+	)
+	const contextUsage = $derived(estimateUsage(chat.messages))
+	const contextMax = $derived(harnessModelState.current?.model.context_window ?? 0)
+
+	async function cancelCurrent(): Promise<void> {
+		queued = []
+		if (chat.running) {
+			chat.cancel()
+			return
+		}
+		const session = harnessSessionState.selected
+		if (!session) return
+		try {
+			await harnessCancelSession(session.session_id)
+			// 重载后没有本地 transport：轮询到后端快照离开 running，避免 composer 永久卡在运行态。
+			for (let attempt = 0; attempt < 20; attempt += 1) {
+				await new Promise((resolve) => setTimeout(resolve, 250))
+				await harnessSessionState.refresh()
+				if (harnessSessionState.selected?.status !== 'running') break
+			}
+		} catch (error) {
+			chat.error = error instanceof Error ? error.message : String(error)
+		}
+	}
+
+	$effect(() => {
+		if (harnessSessionState.creating) {
+			pageHeader.set({ title: t('harness.sessions.create.title') })
+			return
+		}
+		const session = harnessSessionState.selected
+		if (!session) {
+			pageHeader.set(null)
+			return
+		}
+		const title =
+			session.title ?? formatKey('harness.sessions.untitled', { id: session.session_id })
+		pageHeader.set({ title })
+	})
+
+	// 新建草稿态：立即清空消息区并重置 loadedSessionId，保证后续切回既有会话时能重新加载历史。
+	$effect(() => {
+		if (harnessSessionState.creating) {
+			loadedSessionId = null
+			chat.clearView()
+			return
+		}
+		const sessionId = harnessSessionState.selectedId
+		if (!sessionId) {
+			loadedSessionId = null
+			chat.clearView()
+			return
+		}
+		if (sessionId === loadedSessionId) return
+		loadedSessionId = sessionId
+		void chat.load(sessionId)
+	})
+
+	onDestroy(() => {
+		pageHeader.set(null)
+	})
+
+	async function send(text: string): Promise<void> {
+		if (selectedRunning) {
+			queued.push(text)
+			return
+		}
+		followRequest += 1
+		let targetId: string | null = null
+		try {
+			const session = await harnessSessionState.ensureSession(activeCwd || undefined)
+			targetId = session.session_id
+			loadedSessionId = session.session_id
+			harnessSessionState.markRunning(session.session_id, true)
+			await chat.send(text, session.session_id, session.cwd, (stopReason) => {
+				if (stopReason === 'end_turn') {
+					harnessSessionState.markStopped(session.session_id, 'completed')
+				} else if (stopReason === 'failed' || stopReason === 'refusal') {
+					harnessSessionState.markStopped(session.session_id, 'failed')
+				} else if (stopReason === 'cancelled') {
+					harnessSessionState.markStopped(session.session_id, 'cancelled')
+				} else if (stopReason === 'max_turn_requests') {
+					harnessSessionState.markStopped(session.session_id, 'max_iters')
+				} else if (stopReason === 'final_missing') {
+					harnessSessionState.markStopped(session.session_id, 'final_missing')
+				}
+				if (harnessSessionState.selectedId === session.session_id && !harnessSessionState.creating) {
+					void harnessSessionState.acknowledge(session.session_id)
+				}
+				void harnessSessionState.refresh()
+			})
+		} catch (error) {
+			if (targetId) harnessSessionState.markRunning(targetId, false)
+			chat.error = error instanceof Error ? error.message : String(error)
+		}
+	}
+</script>
+
+<div class="chat-page flex min-h-full flex-col">
+	<ChatTranscript
+		messages={chat.messages}
+		loading={chat.loading}
+		followKey={`${harnessSessionState.creating ? 'draft' : harnessSessionState.selectedId}:${followRequest}`}
+		composerHeight={composerHeight}
+		onselect={send}
+	/>
+	<!-- 最新内容与输入框之间留两行：内容接近输入框时自然停在它的上方。 -->
+	<div aria-hidden="true" class="h-10 shrink-0"></div>
+	<div aria-hidden="true" class="shrink-0" style:height={`${composerHeight}px`}></div>
+		<div
+			bind:this={composerElement}
+			class="chat-composer-footer sticky bottom-0 z-10 shrink-0"
+			style:--composer-height={`${composerHeight}px`}
+		>
+			<div class="relative mx-auto w-full max-w-3xl">
+				{#if !mainPaneScroll.atBottom}
+					<Button
+						variant="outline"
+						size="icon"
+						class="absolute -top-11 left-1/2 z-20 size-8 -translate-x-1/2 rounded-full border-border/70 bg-background/90 text-muted-foreground shadow-lg backdrop-blur hover:text-foreground"
+						onclick={() => mainPaneScroll.scrollToBottom()}
+						aria-label={t('chat.scroll_to_bottom')}
+						title={t('chat.scroll_to_bottom')}
+					>
+						<Icon name="arrow-down" size={15} />
+					</Button>
+				{/if}
+				<ChatComposerPanel
+					running={selectedRunning}
+					error={chat.error}
+					cwdLabel={activeCwdLabel}
+					cwdTitle={activeCwd}
+					onPickDir={(path) => {
+						if (!harnessSessionState.creating) harnessSessionState.startCreate()
+						harnessSessionState.setDraftCwd(path)
+					}}
+					contextUsage={contextUsage}
+					contextMax={contextMax}
+					avgTps={chat.avgTps}
+					onsubmit={send}
+					oncancel={() => void cancelCurrent()}
+					queued={queued}
+					onRemoveQueued={(i) => queued.splice(i, 1)}
+				/>
+			</div>
+		</div>
+	</div>
+<style>
+	.chat-page {
+		position: relative;
+	}
+	.chat-composer-footer {
+		margin-top: calc(-1 * var(--composer-height));
+		/* 统一用页面底色，避免渐变在输入框高度处出现横向接缝。 */
+		background-color: var(--background);
+	}
+	@media (max-width: 767px) {
+		.chat-composer-footer {
+			/* Harness 页隐藏主导航 dock，输入区直接贴底。 */
+			bottom: env(safe-area-inset-bottom);
+		}
+	}
+</style>
+

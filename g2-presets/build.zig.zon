@@ -1,0 +1,10 @@
+.{
+    .name = .kymido_presets,
+    .version = "0.0.0",
+    .fingerprint = 0x8f3c2a91d4e7b650,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        .foundation = .{ .path = "../g0-core" },
+    },
+    .paths = .{""},
+}

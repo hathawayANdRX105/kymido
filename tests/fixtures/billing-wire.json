@@ -1,0 +1,152 @@
+{
+	"wallet": {
+		"user_key": "11111111-1111-4111-8111-111111111111",
+		"aff_code": "Ab3dE5",
+		"balances": [
+			{
+				"currency_code": "FREE",
+				"amount": 1250000,
+				"symbol": "P",
+				"frozen_amount": 250000
+			},
+			{
+				"currency_code": "BONUS",
+				"amount": 250,
+				"symbol": "",
+				"frozen_amount": 25
+			}
+		],
+		"available_i64": 1000000
+	},
+	"walletWithoutAffCode": {
+		"user_key": "11111111-1111-4111-8111-111111111111",
+		"aff_code": null,
+		"balances": [],
+		"available_i64": 0
+	},
+	"affiliateOverview": {
+		"user_key": "11111111-1111-4111-8111-111111111111",
+		"invite_count": 1,
+		"total_reward": 1500000
+	},
+	"topupOrders": [
+		{
+			"key": "33333333-3333-4333-8333-333333333333",
+			"currency": "FREE",
+			"amount": 1250000,
+			"state": "paid",
+			"provider": "epay",
+			"created_at": "2026-11-19T08:30:00Z"
+		},
+		{
+			"key": "44444444-4444-4444-8444-444444444444",
+			"currency": "BONUS",
+			"amount": 250,
+			"state": "pending",
+			"provider": "manual",
+			"created_at": "2026-11-19T09:00:00Z"
+		}
+	],
+	"invitees": [
+		{
+			"user_key": "22222222-2222-4222-8222-222222222222",
+			"name": "Alice",
+			"joined_at": "2026-11-18T00:00:00Z",
+			"reward": 500000
+		}
+	],
+	"topupRequest": {
+		"user_key": "11111111-1111-4111-8111-111111111111",
+		"currency": "FREE",
+		"amount": 25,
+		"provider": "epay"
+	},
+	"manualTopupRequest": {
+		"user_key": "11111111-1111-4111-8111-111111111111",
+		"currency": "BONUS",
+		"amount": 250
+	},
+	"topupResult": {
+		"order_id": "33333333-3333-4333-8333-333333333333",
+		"payment_url": "https://payments.example.test/pay?order=33333333-3333-4333-8333-333333333333"
+	},
+	"manualTopupResult": {
+		"order_id": "44444444-4444-4444-8444-444444444444"
+	},
+	"redeemResult": {
+		"quota": 500000,
+		"success": true
+	},
+	"subscription": {
+		"id": null,
+		"name": "Monthly",
+		"description": null,
+		"price": 9.9,
+		"quota": 12.5,
+		"currency_price": null,
+		"payment_method": null,
+		"product_key": null,
+		"selling_form": "recurring",
+		"period_val": 30,
+		"period_unit": "days",
+		"reset_cycle": null,
+		"priority": null,
+		"enabled": true,
+		"allow_redeem": null,
+		"allow_wallet": null,
+		"max_per_user": 2,
+		"sort_order": 1,
+		"stripe_price_id": null,
+		"creem_product_id": null,
+		"waffo_product_id": null,
+		"key": "55555555-5555-4555-8555-555555555555",
+		"currency": "CNY",
+		"created_at": "2026-11-18T10:00:00Z",
+		"updated_at": "2026-11-19T10:00:00Z"
+	},
+	"subscriptionNulls": {
+		"id": null,
+		"name": "Unconfigured",
+		"description": null,
+		"price": null,
+		"quota": null,
+		"currency_price": null,
+		"payment_method": null,
+		"product_key": null,
+		"selling_form": "recurring",
+		"period_val": null,
+		"period_unit": null,
+		"reset_cycle": null,
+		"priority": null,
+		"enabled": null,
+		"allow_redeem": null,
+		"allow_wallet": null,
+		"max_per_user": null,
+		"sort_order": null,
+		"stripe_price_id": null,
+		"creem_product_id": null,
+		"waffo_product_id": null,
+		"key": "66666666-6666-4666-8666-666666666666",
+		"currency": "USD",
+		"created_at": "2026-11-18T11:00:00Z",
+		"updated_at": "2026-11-19T11:00:00Z"
+	},
+	"subscriptionRequest": {
+		"name": "Monthly",
+		"price": "9.90",
+		"currency": "CNY",
+		"duration_days": 30,
+		"quota": 12.5,
+		"max_purchases": 2,
+		"enabled": true
+	},
+	"subscriptionRequestWithNulls": {
+		"name": "Basic",
+		"price": "0.00",
+		"currency": "USD",
+		"duration_days": 7,
+		"quota": 0,
+		"max_purchases": null,
+		"enabled": null
+	}
+}

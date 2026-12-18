@@ -1,0 +1,571 @@
+/* app.css — ferrite console shell theme tokens (ported from ui/theme/assets/theme.css).
+ *
+ * The variable names keep the shadcn contract unchanged (the same names the
+ * Rust ui/theme uses), values copied verbatim from the dark `:root` block and
+ * the `[data-theme="light"]` preset. Sidebar geometry tokens come from
+ * ui/theme/assets/kit/sidebar.css.
+ *
+ * Theme switching Mirrors the Rust three-piece set: preset via
+ * `[data-theme]` on <html>, the .dark selector stays merged with it.
+ * Ferrite is a pure-dark site, dark values double as :root defaults.
+ *
+ * This file holds theme tokens (colors, geometry, font-face) and the base layer
+ * only; structural styles for shell and business components live in the owning
+ * .svelte component's <style> block (sidebar / dialog / shell layout).
+ */
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* Content scan: the main source tree lives outside the Vite root (the entry
+ * project), which Tailwind v4 does not scan on its own. Declare it explicitly
+ * or every utility class silently disappears. Paths are relative to this file:
+ * ui/theme/ -> the shared layers + the pages aggregate + the entry's src. */
+@source '../helper';
+@source '../kit';
+@source '../shell';
+@source '../i18n';
+@source '../api';
+@source '../router';
+@source '../pages';
+@source '../../apps/server/web/src';
+@source '../../apps/dev/web/src';
+
+@layer components {
+    .panel-shadow {
+        box-shadow: var(--panel-shadow);
+    }
+}
+
+@custom-variant dark (&:is(.dark *));
+@custom-variant light (&:where([data-theme='light'], [data-theme='light'] *));
+
+:root {
+    /* ── 快速查阅：Tailwind 内建尺度（仅说明，不重复定义） ─────────
+   * 按 16px 根字号换算；规则正本见 manual/svelte.md
+   * 字号
+   *   - text-xs 12px · text-sm 14px · text-base 16px
+   *   - text-lg 18px · text-xl 20px · text-2xl 24px
+   * 行高
+   *   - leading-tight 1.25 · leading-snug 1.375
+   *   - leading-normal 1.5 · leading-relaxed 1.625
+   * 间距（1 步 = 0.25rem = 4px）
+   *   - 组件内部：8px（2 步）
+   *   - 组件之间：16px（4 步）
+   *   - 面板之间：32px（8 步）
+   *   - 常用步进：1=4 · 2=8 · 3=12 · 4=16 · 6=24 · 8=32
+   * 用法
+   *   - padding、margin、gap 共用同一尺度
+   *   - 兄弟项优先父级 gap；margin 只做外部偏移与对齐
+   * 颜色（语义 token 见上方分组）
+   *   - 背景：bg-background / bg-card / bg-muted
+   *   - 文字：text-foreground / text-muted-foreground
+   *   - 边框：border-border / border-line-layout / border-line-default
+   *   - 焦点：border-line-focus / ring-ring
+   */
+
+    /* ── 几何 ─────────────────────────────────────────────── */
+    --radius: 7px;
+    /* Radius tier (theme.css keeps only the base --radius; the md tier is the
+   * Tailwind default, pinned here so shell CSS does not depend on utility
+   * variable emission) */
+    --radius-md: 0.375rem;
+
+    /* Sidebar geometry (kit/sidebar.css fallbacks) */
+    --sidebar-width: 16rem;
+    --sidebar-width-icon: 3rem;
+    --sidebar-width-mobile: 18rem;
+    --header-height: calc(var(--spacing) * 7) /* 1.75rem = 28px */;
+
+    /* ── 表面（背景）与组件色 ─────────────────────────────── */
+    /* Surface ladder (oklch L): background 0.17 -> card/popover/sidebar 0.205 ->
+   * secondary/muted/accent 0.269 -> hover 0.32. The canvas is obsidian, not
+   * neutral black: a trace of cool hue lifts it just above #000. */
+    --background: oklch(0.17 0.006 265);
+    --foreground: #f7f8f8;
+    --card: oklch(0.205 0 0);
+    --card-foreground: #f7f8f8;
+    --popover: oklch(0.205 0 0);
+    --popover-foreground: #f7f8f8;
+    --primary: #f7f8f8;
+    --primary-foreground: #000000;
+    --secondary: oklch(0.269 0 0);
+    --secondary-foreground: #f7f8f8;
+    --muted: oklch(0.269 0 0);
+    --accent: oklch(0.269 0 0);
+    --accent-foreground: #f7f8f8;
+    --editor-grow-gradient: linear-gradient(90deg, var(--chart-1), var(--chart-3), var(--success), var(--accent-blue), var(--metric-violet));
+
+    /* ── 文字层级 ─────────────────────────────────────────── */
+    /* Text ramp: title/base keep the primary ink; muted is derived from the same
+   * base so a new preset only has to change foreground/background. */
+    --text-title: var(--foreground);
+    --text-body: var(--foreground);
+    --text-muted: color-mix(in oklch, var(--text-body) 55%, var(--background));
+    --muted-foreground: var(--text-muted);
+    /* Accent used as text: the link-grade accent (theme.css: #828fff dark, #4a54b8 light) */
+    --accent-text: #828fff;
+    /* 首页色条与 Hairline 图形随当前主题切换。 */
+    --home-accent-model: oklch(0.76 0.065 240);
+    --home-accent-harness: oklch(0.77 0.07 305);
+    --home-accent-tavern: oklch(0.78 0.075 75);
+    --home-accent-forum: oklch(0.77 0.055 155);
+    --home-glow-warm: oklch(0.86 0.08 350);
+    --home-glow-cool: oklch(0.86 0.07 170);
+    --home-grid-line: color-mix(in oklch, var(--foreground) 7%, var(--background));
+    --home-grid-pixel: color-mix(in oklch, var(--foreground) 18%, var(--background));
+    --hairline-plate: var(--background);
+    --hairline-hi: var(--foreground);
+    --hairline-edge: color-mix(in oklch, var(--foreground) 76%, var(--background));
+    --hairline-mid: color-mix(in oklch, var(--foreground) 42%, var(--background));
+    --hairline-lo: color-mix(in oklch, var(--foreground) 18%, var(--background));
+    --hairline-stroke: 1.3;
+
+    /* ── 边框、输入与焦点 ─────────────────────────────────── */
+    /* CURRENT SCALE — kept for comparison while the new ramp is tuned; delete
+   * this block once the percentages below are approved.
+   * dark : background oklch(0.145 0 0), foreground #f7f8f8,
+   *        border oklch(1 0 0 / 10%), input oklch(1 0 0 / 15%),
+   *        focus border oklch(1 0 0 / 25%), ring oklch(1 0 0 / 60%),
+   *        muted text #8a8f98.
+   * light: background oklch(1 0 0), foreground oklch(0.145 0 0),
+   *        border/input oklch(0.922 0 0), focus border oklch(0 0 0 / 25%),
+   *        ring oklch(0 0 0 / 45%), muted text oklch(0.556 0 0).
+   */
+    /* Line ramp — canvas -> layout -> default -> hover -> focus. The mix base is
+   * the current preset's foreground, so both themes flip with one override. */
+    --line-canvas: var(--background);
+    --line-layout: var(--geist-gray-400-dark);
+    --line-default: var(--geist-gray-500-dark);
+    --line-hover: color-mix(
+        in oklch,
+        var(--geist-gray-500-dark) 75%,
+        var(--geist-gray-600-dark)
+    );
+    --line-focus: var(--geist-gray-600-dark);
+    /* Focus ring sits between hover and focus borders; tuning starts at hover. */
+    --line-ring: var(--line-hover);
+    /* Compatibility aliases: existing components follow the new ramp unchanged. */
+    --border: var(--line-layout);
+    --input: var(--line-default);
+    --border-focus: var(--line-focus);
+    --border-section-map-active: oklch(0.696 0.17 162.48);
+    /* Focus halo stays separate from the border ramp. */
+    --ring: oklch(1 0 0 / 60%);
+    /* Lowest gray step: gives controls a surface distinct from the panel background. */
+    --input-surface: var(--geist-gray-200-dark);
+    /* Geist focus/selected accent; dark uses the lighter blue step for contrast. */
+    --accent-blue: var(--geist-blue-900-dark);
+
+    /* ── 状态与指标色 ─────────────────────────────────────── */
+    --destructive: #ff4d5b;
+    --destructive-foreground: #ffffff;
+    --success: #4ade80;
+    --warning: #d4a017;
+    /* 图标选中框：比通用 success 更暗，避免在深色面板上过亮。 */
+    --icon-selection: #16a34a;
+    --latency-orange: oklch(0.75 0.18 55);
+    /* Request-metric accents: bright enough to stay legible on the dark panel. */
+    --metric-violet: #a78bfa;
+    --metric-yellow: #facc15;
+    --metric-cyan: #22d3ee;
+
+    /* ── 阴影与遮罩 ───────────────────────────────────────── */
+    --panel-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+    /* Modal scrim shared by overlays; opaque enough on both presets. */
+    --scrim: rgb(0 0 0 / 0.32);
+    /* 加载胶囊浮层阴影与切换遮罩。 */
+    --nav-capsule-shadow:
+        0 10px 28px -18px rgb(0 0 0 / 0.9),
+        inset 0 1px 0 color-mix(in srgb, var(--foreground) 6%, transparent);
+    /* Composer 三态阴影（inset ring 不占布局，避免 beam 被边框缩进 2px）：
+       深色默认仅细边框；聚焦/运行在边框外叠加浮层阴影。 */
+    --composer-default-shadow: inset 0 0 0 1px var(--line-layout);
+    --composer-focus-shadow:
+        inset 0 0 0 1px var(--line-hover),
+        0 10px 28px -18px rgb(0 0 0 / 0.9),
+        inset 0 1px 0 color-mix(in srgb, var(--foreground) 6%, transparent);
+    --composer-running-shadow:
+        inset 0 0 0 1px var(--line-focus),
+        0 10px 28px -18px rgb(0 0 0 / 0.9),
+        inset 0 1px 0 color-mix(in srgb, var(--foreground) 6%, transparent);
+    --loading-curtain: var(--geist-black);
+
+    /* ── 图表 ─────────────────────────────────────────────── */
+    --chart-1: oklch(0.488 0.243 264.376);
+    --chart-2: oklch(0.696 0.17 162.48);
+    --chart-3: oklch(0.769 0.188 70.08);
+    --chart-4: oklch(0.627 0.265 303.9);
+    --chart-5: oklch(0.645 0.246 16.439);
+    /* Alias stacked-bar ramp: one blue hue, palest at the bottom (first
+   * series) to darkest at the top (last series). Endpoints are preset-aware
+   * through light-dark(): the light preset keeps the palest stop above the
+   * 3:1 UI floor on the white card, while the dark preset can use a wider
+   * band. */
+    --chart-alias-ramp-light: light-dark(
+        oklch(0.66 0.14 252),
+        oklch(0.8 0.11 250)
+    );
+    --chart-alias-ramp-dark: light-dark(
+        oklch(0.44 0.19 266),
+        oklch(0.58 0.165 266)
+    );
+
+    /* ── 侧栏 ─────────────────────────────────────────────── */
+    --sidebar: oklch(0.205 0 0);
+    --sidebar-foreground: #f7f8f8;
+    --sidebar-primary: oklch(0.488 0.243 264.376);
+    --sidebar-primary-foreground: oklch(0.985 0 0);
+    --sidebar-accent: oklch(0.269 0 0);
+    --sidebar-accent-foreground: #f7f8f8;
+    --sidebar-border: oklch(1 0 0 / 10%);
+    --sidebar-ring: oklch(1 0 0 / 60%);
+
+    /* ── 字体栈 ───────────────────────────────────────────── */
+    /* Font stacks (theme.css --ui-font-*; fonts self-hosted in assets/fonts) */
+    --ui-font-sans:
+        "Geist", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC",
+        -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+        "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    --ui-font-display:
+        "Geist", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC",
+        "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    --ui-font-mono:
+        "Geist Mono", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC",
+        ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+    /* ── 调色板原语（Geist） ───────────────────────────────── */
+    /* Geist color scales — source: https://vercel.com/geist/colors
+   * sRGB fallback values from the site CSS (`--ds-*`); P3 lab/oklch
+   * overrides are intentionally omitted. Steps 100..1000 map to Geist 1..10:
+   * 1-3 component backgrounds, 4-6 borders (default/hover/active),
+   * 7-8 high-contrast backgrounds, 9-10 text and icons.
+   * `-light` / `-dark` mirror the two site presets. */
+    --geist-black: #000000;
+    --geist-white: #ffffff;
+    --geist-gray-100-light: hsl(0 0% 95%);
+    --geist-gray-100-dark: hsl(0 0% 10%);
+    --geist-gray-200-light: hsl(0 0% 92%);
+    --geist-gray-200-dark: hsl(0 0% 12%);
+    --geist-gray-300-light: hsl(0 0% 90%);
+    --geist-gray-300-dark: hsl(0 0% 16%);
+    --geist-gray-400-light: hsl(0 0% 92%);
+    --geist-gray-400-dark: hsl(0 0% 18%);
+    --geist-gray-500-light: hsl(0 0% 79%);
+    --geist-gray-500-dark: hsl(0 0% 27%);
+    --geist-gray-600-light: hsl(0 0% 66%);
+    --geist-gray-600-dark: hsl(0 0% 53%);
+    --geist-gray-700-light: hsl(0 0% 56%);
+    --geist-gray-700-dark: hsl(0 0% 56%);
+    --geist-gray-800-light: hsl(0 0% 49%);
+    --geist-gray-800-dark: hsl(0 0% 49%);
+    --geist-gray-900-light: hsl(0 0% 30%);
+    --geist-gray-900-dark: hsl(0 0% 63%);
+    --geist-gray-1000-light: hsl(0 0% 9%);
+    --geist-gray-1000-dark: hsl(0 0% 93%);
+    --geist-blue-100-light: #f0f7ff;
+    --geist-blue-100-dark: #06193a;
+    --geist-blue-200-light: #eaf4ff;
+    --geist-blue-200-dark: #022248;
+    --geist-blue-300-light: #e0efff;
+    --geist-blue-300-dark: #002f62;
+    --geist-blue-400-light: #cce7ff;
+    --geist-blue-400-dark: #003771;
+    --geist-blue-500-light: #97ccff;
+    --geist-blue-500-dark: #004287;
+    --geist-blue-600-light: #51aeff;
+    --geist-blue-600-dark: #0090ff;
+    --geist-blue-700-light: #0070f7;
+    --geist-blue-700-dark: #0071f6;
+    --geist-blue-800-light: #005edc;
+    --geist-blue-800-dark: #005fd8;
+    --geist-blue-900-light: #0064e2;
+    --geist-blue-900-dark: #50a8ff;
+    --geist-blue-1000-light: #002453;
+    --geist-blue-1000-dark: #ebf6ff;
+    --geist-red-100-light: #ffeef0;
+    --geist-red-100-dark: #330a11;
+    --geist-red-200-light: #ffe9ea;
+    --geist-red-200-dark: #440d13;
+    --geist-red-300-light: #ffe4e5;
+    --geist-red-300-dark: #5d0e17;
+    --geist-red-400-light: #ffd8d7;
+    --geist-red-400-dark: #6f101b;
+    --geist-red-500-light: #ffb5b6;
+    --geist-red-500-dark: #88151f;
+    --geist-red-600-light: #ff6a6e;
+    --geist-red-600-dark: #f32e40;
+    --geist-red-700-light: #fc0035;
+    --geist-red-700-dark: #f13242;
+    --geist-red-800-light: #e70022;
+    --geist-red-800-dark: #e2162a;
+    --geist-red-900-light: #d60020;
+    --geist-red-900-dark: #ff5e63;
+    --geist-red-1000-light: #46000c;
+    --geist-red-1000-dark: #ffeaed;
+    --geist-green-100-light: #ecfdec;
+    --geist-green-100-dark: #00250a;
+    --geist-green-200-light: #e5fce7;
+    --geist-green-200-dark: #003110;
+    --geist-green-300-light: #d3fad1;
+    --geist-green-300-dark: #003814;
+    --geist-green-400-light: #b9f5bc;
+    --geist-green-400-dark: #004616;
+    --geist-green-500-light: #82eb8d;
+    --geist-green-500-dark: #00661d;
+    --geist-green-600-light: #4ce15e;
+    --geist-green-600-dark: #009431;
+    --geist-green-700-light: #28a948;
+    --geist-green-700-dark: #00ab3e;
+    --geist-green-800-light: #279141;
+    --geist-green-800-dark: #009335;
+    --geist-green-900-light: #107d32;
+    --geist-green-900-dark: #00ca52;
+    --geist-green-1000-light: #00370d;
+    --geist-green-1000-dark: #daffe5;
+
+}
+
+.dark,
+[data-theme="dark"] {
+    color-scheme: dark;
+}
+
+/* Light preset — wholesale cover, same values as the Rust [data-theme="light"] block. */
+[data-theme="light"] {
+    color-scheme: light;
+    /* 浅色预设只覆盖语义值，不新增 token 名；分组顺序与 :root 对应。 */
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.145 0 0);
+    --home-accent-model: oklch(0.57 0.08 240);
+    --home-accent-harness: oklch(0.58 0.09 305);
+    --home-accent-tavern: oklch(0.62 0.09 75);
+    --home-accent-forum: oklch(0.56 0.07 155);
+    --home-glow-warm: oklch(0.72 0.11 350);
+    --home-glow-cool: oklch(0.72 0.1 170);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.145 0 0);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.145 0 0);
+    --primary: oklch(0.205 0 0);
+    --primary-foreground: oklch(0.985 0 0);
+    --secondary: oklch(0.97 0 0);
+    --secondary-foreground: oklch(0.205 0 0);
+    --muted: oklch(0.97 0 0);
+    --accent: oklch(0.97 0 0);
+    --accent-foreground: oklch(0.205 0 0);
+
+    /* 状态与指标 */
+    --destructive: rgb(205 40 40);
+    --success: #16a34a;
+    --warning: #a16207;
+    --latency-orange: oklch(0.55 0.18 50);
+    /* 图标选中框：与深色预设同值，保持选中态跨主题一致。 */
+    --icon-selection: #16a34a;
+    --metric-violet: #7c3aed;
+    --metric-yellow: #a16207;
+    --metric-cyan: #0891b2;
+
+    /* 阴影与遮罩 */
+    --destructive-foreground: rgb(255 255 255);
+    --accent-blue: var(--geist-blue-700-light);
+    --input-surface: color-mix(in oklch, var(--foreground) 3%, var(--background));
+
+    --panel-shadow: 0 1px 3px rgb(0 0 0 / 0.08);
+    --nav-capsule-shadow:
+        0 10px 28px -18px rgb(0 0 0 / 0.18),
+        inset 0 1px 0 color-mix(in srgb, var(--foreground) 6%, transparent);
+    /* 默认较深且小；聚焦居中；运行更浅更大。ring 用 inset 占色不占布局。 */
+    --composer-default-shadow:
+        inset 0 0 0 1px var(--line-layout),
+        0 2px 6px -1px rgb(0 0 0 / 0.16),
+        0 1px 2px rgb(0 0 0 / 0.10);
+    --composer-focus-shadow:
+        0 4px 14px -2px rgb(0 0 0 / 0.12),
+        0 1px 4px rgb(0 0 0 / 0.07);
+    --composer-running-shadow:
+        0 8px 28px -4px rgb(0 0 0 / 0.08),
+        0 2px 10px -2px rgb(0 0 0 / 0.05);
+    --loading-curtain: var(--background);
+    /* 浅色遮罩沿 foreground 取色：抽屉与弹窗遮罩不再压一层纯黑。 */
+    --scrim: color-mix(in srgb, var(--foreground) 18%, transparent);
+
+    /* 边框与焦点 */
+    /* Border ramp follows the light background's Gray 4/5/6 steps. */
+    --line-layout: var(--geist-gray-400-light);
+    --line-default: var(--geist-gray-500-light);
+    --line-hover: color-mix(
+        in oklch,
+        var(--geist-gray-500-light) 75%,
+        var(--geist-gray-600-light)
+    );
+    --line-focus: var(--geist-gray-600-light);
+    --border-section-map-active: oklch(0.696 0.17 162.48);
+    --ring: oklch(0 0 0 / 45%);
+
+    --accent-text: #4a54b8;
+
+    /* 图表 */
+    --chart-1: oklch(0.488 0.243 264.376);
+    --chart-2: oklch(0.696 0.17 162.48);
+    --chart-3: oklch(0.769 0.188 70.08);
+    --chart-4: oklch(0.627 0.265 303.9);
+    --chart-5: oklch(0.645 0.246 16.439);
+
+    /* 侧栏 */
+    --sidebar: oklch(0.985 0 0);
+    --sidebar-foreground: oklch(0.145 0 0);
+    --sidebar-primary: oklch(0.205 0 0);
+    --sidebar-primary-foreground: oklch(0.985 0 0);
+    --sidebar-accent: oklch(0.97 0 0);
+    --sidebar-accent-foreground: oklch(0.205 0 0);
+    --sidebar-border: oklch(0.922 0 0);
+    --sidebar-ring: oklch(0 0 0 / 45%);
+}
+
+@theme inline {
+    /* ── 字体族：font-sans / font-mono / font-display ───────── */
+    --font-sans: var(--ui-font-sans);
+    --font-mono: var(--ui-font-mono);
+    --font-display: var(--ui-font-display);
+
+    /* ── 颜色映射：Tailwind 工具类名 → :root 语义变量 ─────────
+     * 字号、间距、行高直接使用 Tailwind 内建尺度，不在此覆盖。 */
+
+    /* 画布、表面与文字 */
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --color-text-title: var(--text-title);
+    --color-text-body: var(--text-body);
+    --color-text-muted: var(--text-muted);
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
+    /* 边框、输入与焦点 */
+    --color-line-canvas: var(--line-canvas);
+    --color-line-layout: var(--line-layout);
+    --color-line-default: var(--line-default);
+    --color-line-hover: var(--line-hover);
+    --color-line-focus: var(--line-focus);
+    --color-line-ring: var(--line-ring);
+    --color-border: var(--border);
+    --color-border-focus: var(--border-focus);
+    --color-border-section-map-active: var(--border-section-map-active);
+    --color-input: var(--input);
+    --color-input-surface: var(--input-surface);
+    --color-ring: var(--ring);
+    --color-accent-blue: var(--accent-blue);
+
+    /* 状态与指标 */
+    --color-destructive: var(--destructive);
+    --color-destructive-foreground: var(--destructive-foreground);
+    --color-success: var(--success);
+    --color-warning: var(--warning);
+    --color-icon-selection: var(--icon-selection);
+    --color-latency-orange: var(--latency-orange);
+    --color-metric-violet: var(--metric-violet);
+    --color-metric-yellow: var(--metric-yellow);
+    --color-metric-cyan: var(--metric-cyan);
+
+    /* 图表 */
+    --color-chart-1: var(--chart-1);
+    --color-chart-2: var(--chart-2);
+    --color-chart-3: var(--chart-3);
+    --color-chart-4: var(--chart-4);
+    --color-chart-5: var(--chart-5);
+
+    /* 侧栏 */
+    --color-sidebar: var(--sidebar);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-ring: var(--sidebar-ring);
+}
+
+@layer base {
+    * {
+        border-color: var(--border);
+    }
+    /* Global scrollbar: the page chrome keeps a visible thin scrollbar; dialog
+   * bodies override with scrollbar-width: none. */
+    * {
+        scrollbar-width: thin;
+        scrollbar-color: color-mix(in oklch, var(--foreground) 22%, transparent)
+            transparent;
+    }
+    ::-webkit-scrollbar {
+        width: 4px;
+    }
+    ::-webkit-scrollbar-track {
+        background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+        border-radius: 9999px;
+        background-color: color-mix(
+            in oklch,
+            var(--foreground) 22%,
+            transparent
+        );
+    }
+    ::-webkit-scrollbar-thumb:hover {
+        background-color: color-mix(
+            in oklch,
+            var(--foreground) 35%,
+            transparent
+        );
+    }
+    /* 选中策略：控制台不是文档。全站不允许选中文字（移动端选区手柄跨面板乱飘
+     * 是主要 bug 来源）；复制一律走显式按钮。输入框保留原生选中，编辑需要。 */
+    body {
+        background-color: var(--background);
+        color: var(--foreground);
+        font-family: var(--ui-font-sans);
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+    }
+    input,
+    textarea,
+    [contenteditable="true"] {
+        user-select: text;
+        -webkit-user-select: text;
+        -webkit-touch-callout: default;
+    }
+}
+
+/* ── Self-hosted fonts (ui/assets/fonts, OFL-1.1) ── */
+@font-face {
+    font-family: "Geist";
+    src: url("/fonts/geist-variable.woff2") format("woff2");
+    font-weight: 100 to 900;
+    font-display: swap;
+}
+@font-face {
+    font-family: "Space Grotesk";
+    src: url("/fonts/space-grotesk-variable.woff2") format("woff2");
+    font-weight: 300 to 700;
+    font-display: swap;
+}
+@font-face {
+    font-family: "Fraunces";
+    src: url("/fonts/fraunces-variable.woff2") format("woff2");
+    font-weight: 100 to 900;
+    font-display: swap;
+}
+@font-face {
+    font-family: "Geist Mono";
+    src: url("/fonts/geist-mono-variable.woff2") format("woff2");
+    font-weight: 100 to 900;
+    font-display: swap;
+}

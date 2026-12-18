@@ -1,0 +1,41 @@
+.{
+    // 依赖本包的其他包默认使用的名称。例如用户运行
+    // `zig fetch --save <url>` 时，该字段就作为 `dependencies` 表里的键。
+    // 尽管用户可以选择别的名字，大多数人还是会沿用这个给定值。
+    //
+    // 这个名字里不必带 "zig"，因为它已经在 Zig 包命名空间里了。
+    .name = .kymido,
+    // 这是一个 [语义化版本](https://semver.org/)。
+    // 未来版本的 Zig 会用它做包去重。
+    .version = "0.0.0",
+    // 与 name 一起构成全局唯一的包标识符。该字段由 Zig 工具链在包首次创建时
+    // 生成，之后*永不改变*。由此可以明确判断一个包是不是另一个包的更新版。
+    //
+    // fork 一个 Zig 项目时，如果上游仍在维护，应重新生成该 id（删掉本字段后
+    // 运行 `zig build`）。否则这个 fork 是*敌意的*，试图接管原项目的身份。
+    // 因此建议保留下一行上的注释，让修改该字段的代码审查能注意到它。
+    .fingerprint = 0x75e5d19fada040b0, // 改动它有安全与信任方面的影响。
+    // 记录本包认为受支持的最早 Zig 版本。
+    .minimum_zig_version = "0.17.1",
+    // 本字段可选。
+    // 每个依赖必须提供 `url` 与 `hash`，或者 `path`。
+    // `zig build --fetch` 可用于递归拉取一个包的全部依赖。
+    // 全部依赖拉取完成后，`zig build` 不再需要联网。
+    .dependencies = .{
+        // 只剩两个非 kymido 所有的外部依赖；mi-http / mi-gateway / mi-harness
+        // 的源码都已在仓内（pkg/g0-core、pkg/g2-reply、pkg/g2-harness）。
+        // httpx.zig：HTTP/2 协议引擎。mi-http 源码已镜像进 pkg/g0-core/src/http/vendor，
+        // 升级 mi-http = 覆盖该目录并同步 core 的基线注释。
+        .httpx = .{
+            .url = "https://github.com/muhammad-fiaz/httpx.zig/archive/fefbe6309aef7dd2666927167b387fe3dcc46054.tar.gz",
+            .hash = "httpx-0.2.4-8qj2epQhTQGNuUxY5AftCiN1eW1GEltuUyChdvP4QqqC",
+        },
+    },
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "pkg",
+        "apps",
+        "tests",
+    },
+}

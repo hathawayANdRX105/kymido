@@ -1,0 +1,7 @@
+export { CatIcon } from './cat-icon/index.js'
+export { CatBongo } from './bongo/index.js'
+export { CatPawBoost } from './paw-boost/index.js'
+export { CatFalling } from './falling/index.js'
+export { CatSuccess } from './success/index.js'
+export { CatThemeIcon } from './theme/index.js'
+export { CatEars } from './ears/index.js'
