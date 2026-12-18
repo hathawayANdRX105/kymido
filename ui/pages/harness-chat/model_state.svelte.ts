@@ -1,19 +1,100 @@
-// 模型菜单与配置面板共享的状态：渠道/模型目录、当前选择、保存动作。
-// 选择写进后端单行 harness_selection；渠道与能力来自 channel + harness_model。
-import {
-	harnessModels,
-	harnessSaveModel,
-	harnessSelectModel,
-	type HarnessChannelView,
-	type HarnessModelSaveRequest,
-	type HarnessModelView,
-	type HarnessSelection,
-	type ThinkingLevel,
-} from '$api'
+// 模型菜单与配置面板共享的状态：目录来自 reply 的公开模型表，选择只留在本地。
+import { listAliases, type ModelAliasDto } from '$api'
+import type { HarnessChannelView, HarnessModelView, HarnessSelection, ThinkingLevel } from '$api'
+import { effectiveThinking } from './view_model.js'
+
+const selectionStorageKey = 'kymido.harness.model-selection'
+
+const knownThinkingLevels: ThinkingLevel[] = [
+	'off',
+	'low',
+	'medium',
+	'high',
+	'xhigh',
+	'max',
+	'ultra',
+]
+
+function isThinkingLevel(value: unknown): value is ThinkingLevel {
+	return typeof value === 'string' && (knownThinkingLevels as string[]).includes(value)
+}
+
+function readStoredSelection(): HarnessSelection {
+	try {
+		const raw = localStorage.getItem(selectionStorageKey)
+		if (!raw) return { channel_key: '', model: '', thinking: 'off' }
+		const parsed = JSON.parse(raw) as Partial<HarnessSelection>
+		return {
+			channel_key: typeof parsed.channel_key === 'string' ? parsed.channel_key : '',
+			model: typeof parsed.model === 'string' ? parsed.model : '',
+			thinking: isThinkingLevel(parsed.thinking) ? parsed.thinking : 'off',
+		}
+	} catch {
+		return { channel_key: '', model: '', thinking: 'off' }
+	}
+}
+
+function storeSelection(selection: HarnessSelection): void {
+	try {
+		localStorage.setItem(selectionStorageKey, JSON.stringify(selection))
+	} catch {
+		// 无 localStorage（测试/隐私模式）时选择只留在内存。
+	}
+}
+
+/** 模型支持的思考档位；reply 没有单独列时为空，UI 收敛为 off。 */
+function effortsOf(alias: ModelAliasDto): ThinkingLevel[] {
+	const capabilities = alias.capabilities
+	if (!Array.isArray(capabilities)) return []
+	return capabilities.filter(isThinkingLevel)
+}
+
+/** 模型窗口：公开模型列优先，其次取路由层里最大的窗口。 */
+function contextWindowOf(alias: ModelAliasDto): number {
+	if (alias.context_window && alias.context_window > 0) return alias.context_window
+	let window = 0
+	for (const tier of alias.routing?.tiers ?? []) {
+		if (tier.context_window > window) window = tier.context_window
+	}
+	return window
+}
+
+function channelsFromAliases(aliases: ModelAliasDto[]): HarnessChannelView[] {
+	const groups = new Map<string, HarnessChannelView>()
+	for (const alias of aliases) {
+		const key = alias.owner || 'reply'
+		let channel = groups.get(key)
+		if (!channel) {
+			channel = {
+				key,
+				name: key,
+				icon: alias.llm_icon ?? '',
+				channel_type: 'openai',
+				base_url: alias.base_url,
+				models: [],
+				key_count: alias.masked_key ? 1 : 0,
+				headers: null,
+			}
+			groups.set(key, channel)
+		}
+		const model: HarnessModelView = {
+			model: alias.name,
+			alias: alias.name,
+			context_window: contextWindowOf(alias),
+			output_max: alias.max_tokens,
+			efforts: effortsOf(alias),
+			supports_text: true,
+			supports_vision: alias.is_vision,
+			configured: true,
+		}
+		channel.models.push(model)
+	}
+	return [...groups.values()]
+}
 
 export class HarnessModelState {
 	channels = $state<HarnessChannelView[]>([])
-	selected = $state<HarnessSelection>({ channel_key: '', model: '', thinking: 'off' })
+	selected = $state<HarnessSelection>(readStoredSelection())
 	loading = $state(false)
 	error = $state<string | null>(null)
 	loaded = $state(false)
@@ -44,9 +125,24 @@ export class HarnessModelState {
 		this.loading = true
 		this.error = null
 		try {
-			const body = await harnessModels()
-			this.channels = body.channels
-			this.selected = body.selected
+			this.channels = channelsFromAliases(await listAliases())
+			const current = this.current
+			if (current) {
+				this.selected = {
+					...this.selected,
+					thinking: effectiveThinking(current.model.efforts, this.selected.thinking),
+				}
+			} else {
+				const first = this.channels.find((channel) => channel.models.length > 0)
+				this.selected = first
+					? {
+							channel_key: first.key,
+							model: first.models[0].model,
+							thinking: effectiveThinking(first.models[0].efforts, this.selected.thinking),
+						}
+					: { channel_key: '', model: '', thinking: 'off' }
+			}
+			storeSelection(this.selected)
 			this.loaded = true
 		} catch (error) {
 			this.error = error instanceof Error ? error.message : String(error)
@@ -55,22 +151,10 @@ export class HarnessModelState {
 		}
 	}
 
-	/** 乐观更新选择；失败时回滚并抛出，让调用方决定是否提示。 */
-	async select(channelKey: string, model: string, thinking: ThinkingLevel): Promise<void> {
-		const previous = this.selected
+	/** 选择只写本地，请求时随 prompt 带给 harness。 */
+	select(channelKey: string, model: string, thinking: ThinkingLevel): void {
 		this.selected = { channel_key: channelKey, model, thinking }
-		try {
-			await harnessSelectModel(this.selected)
-		} catch (error) {
-			this.selected = previous
-			this.error = error instanceof Error ? error.message : String(error)
-			throw error
-		}
-	}
-
-	async save(input: HarnessModelSaveRequest): Promise<void> {
-		await harnessSaveModel(input)
-		await this.refresh()
+		storeSelection(this.selected)
 	}
 }
 
