@@ -25,6 +25,9 @@ pub fn build(b: *std.Build) void {
     const httpx_dep = b.dependency("httpx", .{ .target = target, .optimize = optimize });
     const http_modules = Core.createHttp(b, b.path("g0-core"), target, optimize, httpx_dep.module("httpx"));
     const f = Core.create(b, b.path("g0-core"), target, optimize, engine, http_modules.http_serve, http_modules.http_router, null);
+    // 本机（Android 沙箱）没有静态 libc：http_serve 的测试链接一个系统库，
+    // 让它走动态链接路径。
+    f.http_serve.linkSystemLibrary("zstd", .{});
     // 网关是纯引擎（g1 层）：只依赖 g0 的 http_serve。
     const gateway_modules = Gateway.createGateway(b, b.path("g1-gateway"), target, optimize, f.http_serve);
     const gateway_core = gateway_modules.core;

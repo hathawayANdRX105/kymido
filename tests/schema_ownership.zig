@@ -8,7 +8,7 @@ const schema = @import("server_schema");
 /// 各业务账本名与本域迁移条数，与 apps/dev/src/schema.zig 的 domains 一一对应
 /// （Reply 包根持有 relay 账本）。
 const ledgers = [_]struct { table: []const u8, versions: i64 }{
-    .{ .table = "relay_migrations", .versions = 4 },
+    .{ .table = "relay_migrations", .versions = 5 },
     .{ .table = "presets_migrations", .versions = 1 },
 };
 
