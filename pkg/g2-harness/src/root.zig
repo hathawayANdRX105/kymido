@@ -28,7 +28,6 @@ pub const assembly = @import("assembly/root.zig");
 pub const config = @import("config/root.zig");
 pub const env = @import("config/env.zig");
 pub const context = @import("context/root.zig");
-pub const profiles = @import("storage/root.zig").profiles;
 // 本仓集成：`config_spec` 是 kymido 配置加载器读取的进程级配置组，
 // 上游 mi-harness 没有这一层（它自带 config/ 目录）。
 pub const config_spec = @import("harness_config.zig").harness_config;
@@ -45,5 +44,4 @@ test {
     _ = context;
     _ = config;
     _ = host;
-    _ = profiles;
 }

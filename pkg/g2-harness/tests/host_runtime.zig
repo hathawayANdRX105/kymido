@@ -10,35 +10,6 @@ fn openHost(path: []const u8) !*Host {
     return Host.init(std.testing.allocator, std.testing.io, .{ .database_path = path, .cwd = "/tmp" });
 }
 
-test "嵌入式 Host 持久化配置与选择但目录不泄露密钥" {
-    var tmp = std.testing.tmpDir(.{});
-    defer tmp.cleanup();
-    const path = try databasePath(&tmp);
-    defer std.testing.allocator.free(path);
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-
-    const host = try openHost(path);
-    defer host.deinit();
-    try host.saveProfile(a, .{ .profile_key = "harness:private", .name = "private", .channel_type = "openai", .base_url = "https://example.test/v1", .keys = &.{"secret-value"} });
-    try host.saveModel(a, .{ .profile_key = "harness:private", .model = "model-a", .alias = "Model A", .context_window = 200_000, .output_max = 8_192, .efforts = &.{ "low", "high" } });
-    try host.selectModel(.{ .profile_key = "harness:private", .model = "model-a", .thinking = "high" });
-    const catalog = try host.listModels(a);
-    try std.testing.expectEqualStrings("high", catalog.selected.thinking);
-    const json = try std.json.Stringify.valueAlloc(a, catalog, .{});
-    try std.testing.expect(std.mem.indexOf(u8, json, "secret-value") == null);
-
-    const reopened = try openHost(path);
-    defer reopened.deinit();
-    const restored = try reopened.listModels(a);
-    try std.testing.expectEqualStrings("model-a", restored.selected.model);
-    const cfg = try reopened.profiles.resolveRequest(a, restored.selected.profile_key, restored.selected.model, restored.selected.thinking);
-    try std.testing.expectEqualStrings("secret-value", cfg.api_key.?);
-    try std.testing.expectEqual(@as(u32, 8_192), cfg.output_max);
-    try std.testing.expectEqualStrings("high", @tagName(cfg.thinking));
-}
-
 test "旧 schema 版本被拒绝，需删除库文件重建" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -56,10 +27,10 @@ test "旧 schema 版本被拒绝，需删除库文件重建" {
     try std.Io.Dir.cwd().deleteFile(std.testing.io, path);
     const host = try openHost(path);
     defer host.deinit();
-    try std.testing.expectEqual(@as(i64, 6), try host.storage.conn.userVersion(std.testing.allocator));
+    try std.testing.expectEqual(@as(i64, 7), try host.storage.conn.userVersion(std.testing.allocator));
 }
 
-test "未配置模型和不存在的选择不会进入 Busy 状态" {
+test "没给模型时不占用会话，非法路径在准入前拒绝" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const path = try databasePath(&tmp);
@@ -67,117 +38,24 @@ test "未配置模型和不存在的选择不会进入 Busy 状态" {
     const host = try openHost(path);
     defer host.deinit();
     const id = try host.createSession(null, null);
-    try std.testing.expectError(error.ProfileRequired, host.prompt(id, null, "hello", "", "", "", .{}));
+    try std.testing.expectError(error.ModelRequired, host.prompt(id, null, "hello", "", "", 0, .{}));
     try std.testing.expect(!host.status().active);
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    try host.saveProfile(a, .{ .profile_key = "harness:empty", .name = "empty", .channel_type = "openai", .base_url = "https://example.test/v1" });
-    try std.testing.expectError(error.InvalidModel, host.selectModel(.{ .profile_key = "harness:empty", .model = "unknown" }));
     try std.testing.expect(!host.isRunning(id));
-    try std.testing.expectError(error.ProfileRequired, host.prompt(id, null, "hello", "", "", "", .{}));
-    try std.testing.expect(!host.status().active);
     try std.testing.expectError(error.InvalidPath, host.createSession("relative/workdir", null));
-    try host.saveModel(a, .{ .profile_key = "harness:empty", .model = "model-a", .efforts = &.{"low"} });
-    try std.testing.expectError(error.MissingProfileKey, host.profiles.resolveRequest(a, "harness:empty", "model-a", "off"));
-    try std.testing.expect(!host.status().active);
-}
-test "configured profiles do not choose a model implicitly" {
-    var tmp = std.testing.tmpDir(.{});
-    defer tmp.cleanup();
-    const path = try databasePath(&tmp);
-    defer std.testing.allocator.free(path);
-    const host = try openHost(path);
-    defer host.deinit();
-    const id = try host.createSession(null, null);
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const allocator = arena.allocator();
-    try host.saveProfile(allocator, .{ .profile_key = "harness:one", .name = "one", .channel_type = "openai", .base_url = "https://one.example.test/v1", .keys = &.{"one-key"} });
-    try host.saveModel(allocator, .{ .profile_key = "harness:one", .model = "first-model", .efforts = &.{"low"} });
-    try std.testing.expectEqualStrings("", (try host.listModels(allocator)).selected.profile_key);
-    try std.testing.expectError(error.ProfileRequired, host.prompt(id, null, "hello", "", "", "", .{}));
-    try std.testing.expect(!host.status().active);
 }
 
-test "legacy 导入保留模型映射、允许后续编辑且不覆盖" {
-    var tmp = std.testing.tmpDir(.{});
-    defer tmp.cleanup();
-    const path = try databasePath(&tmp);
-    defer std.testing.allocator.free(path);
-    const host = try openHost(path);
-    defer host.deinit();
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const allocator = arena.allocator();
-
-    const imported = harness.profiles.ProfileImport{
-        .profile = .{
-            .profile_key = "harness:legacy",
-            .name = "legacy provider",
-            .channel_type = "openai",
-            .base_url = "https://fixture.example.test/v1",
-            .keys = &.{"private-key"},
-            .headers = try std.json.parseFromSliceLeaky(std.json.Value, allocator, "{\"X-Fixture\":\"value\"}", .{}),
-        },
-        .models = &.{.{
-            .profile_key = "harness:legacy",
-            .model = "upstream-model",
-            .alias = "display-alias",
-            .efforts = &.{},
-            .configured = false,
-        }},
-        .selection = .{ .profile_key = "harness:legacy", .model = "upstream-model", .thinking = "high" },
-    };
-
-    try std.testing.expect(try host.importProfile(allocator, imported));
-    const initial = try host.listModels(allocator);
-    try std.testing.expectEqualStrings("display-alias", initial.profiles[0].models[0].alias);
-    try std.testing.expect(!initial.profiles[0].models[0].configured);
-    try std.testing.expectEqualStrings("high", initial.selected.thinking);
-
-    try host.saveModel(allocator, .{ .profile_key = "harness:legacy", .model = "upstream-model", .context_window = 262_144, .efforts = &.{"low"} });
-    try host.saveProfile(allocator, .{ .profile_key = "harness:legacy", .name = "edited provider" });
-    try std.testing.expect(!try host.importProfile(allocator, imported));
-    const edited = try host.listModels(allocator);
-    try std.testing.expectEqualStrings("edited provider", edited.profiles[0].name);
-    try std.testing.expectEqualStrings("display-alias", edited.profiles[0].models[0].alias);
-    try std.testing.expect(edited.profiles[0].models[0].configured);
-    const catalog_json = try std.json.Stringify.valueAlloc(allocator, edited, .{});
-    try std.testing.expect(std.mem.indexOf(u8, catalog_json, "private-key") == null);
-
-    const invalid = harness.profiles.ProfileImport{
-        .profile = .{
-            .profile_key = "harness:invalid",
-            .name = "invalid provider",
-            .channel_type = "openai",
-            .base_url = "https://fixture.example.test/v1",
-        },
-        .models = &.{.{ .profile_key = "harness:wrong", .model = "model", .efforts = &.{"low"} }},
-    };
-    try std.testing.expectError(error.InvalidProfile, host.importProfile(allocator, invalid));
-    const after_rollback = try host.listModels(allocator);
-    try std.testing.expectEqual(@as(usize, 1), after_rollback.profiles.len);
-}
-
-test "Host 重开持久化会话历史、模型选择与 user_version" {
+test "Host 重开持久化会话历史与 user_version" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const path = try databasePath(&tmp);
     defer std.testing.allocator.free(path);
 
-    // 第一次打开：写入会话历史并选择模型。
+    // 第一次打开：写入会话历史。
     {
         const host = try openHost(path);
         defer host.deinit();
-        var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-        defer arena.deinit();
-        const a = arena.allocator();
         const session_id = try host.createSession("/tmp", "reopen-upgrade");
-        try host.saveProfile(a, .{ .profile_key = "harness:reopen", .name = "reopen", .channel_type = "openai", .base_url = "https://example.test/v1", .keys = &.{"k"} });
-        try host.saveModel(a, .{ .profile_key = "harness:reopen", .model = "m1", .efforts = &.{"low"} });
-        try host.selectModel(.{ .profile_key = "harness:reopen", .model = "m1", .thinking = "high" });
-        try std.testing.expectEqual(@as(i64, 6), try host.storage.conn.userVersion(std.testing.allocator));
+        try std.testing.expectEqual(@as(i64, 7), try host.storage.conn.userVersion(std.testing.allocator));
         const records = [_]harness.Record{
             .{ .id = 1, .parent_id = null, .turn_id = 1, .part = .{ .input = "hello" } },
             .{ .id = 2, .parent_id = 1, .turn_id = 1, .part = .{ .assistant = "persisted reply" } },
@@ -192,13 +70,11 @@ test "Host 重开持久化会话历史、模型选择与 user_version" {
         var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
         defer arena.deinit();
         const a = arena.allocator();
-        try std.testing.expectEqual(@as(i64, 6), try reopened.storage.conn.userVersion(std.testing.allocator));
+        try std.testing.expectEqual(@as(i64, 7), try reopened.storage.conn.userVersion(std.testing.allocator));
         const sessions = try reopened.listSessions(a, .{});
         defer harness.Storage.freeSessions(a, sessions);
         try std.testing.expectEqual(@as(usize, 1), sessions.len);
         try std.testing.expectEqualStrings("reopen-upgrade", sessions[0].title.?);
-        const catalog = try reopened.listModels(a);
-        try std.testing.expectEqualStrings("m1", catalog.selected.model);
         const history = try reopened.storage.loadHistory(sessions[0].id, std.testing.allocator);
         defer harness.Storage.freeHistory(std.testing.allocator, history);
         try std.testing.expectEqual(@as(usize, 3), history.len);

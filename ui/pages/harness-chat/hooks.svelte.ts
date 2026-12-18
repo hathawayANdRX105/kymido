@@ -89,12 +89,12 @@ export class HarnessChatStore {
 			const current = harnessModelState.current
 			transport.selection = current
 				? {
-						channel_key: current.channel.key,
-						model: current.model.model,
-						thinking: effectiveThinking(
-							sortEfforts(current.model.efforts),
-							harnessModelState.selected.thinking,
-						),
+					model: current.model.model,
+					thinking: effectiveThinking(
+						sortEfforts(current.model.efforts),
+						harnessModelState.selected.thinking,
+					),
+					context_window: current.model.context_window,
 					}
 				: null
 		}

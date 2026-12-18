@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # seed_dev.sh — 向本地 kymido 后端（sqlite，127.0.0.1:3000）注入随机展示数据。
-# 每次运行前应先清空旧 .kymido/kymido.db，保证首个注册用户为 root（role 100）。
+# 每次运行前应先清空旧数据目录里的 server/models.db，保证首个注册用户为 root（role 100）。
 # 预置可预期的管理员凭据：admin@example.com / adminpass12345。
 set -euo pipefail
 
 BASE_PORT="${1:-3000}"
 BASE="http://127.0.0.1:${BASE_PORT}"
-DB_FILE="${2:-.kymido/kymido.db}"
+DB_FILE="${2:-.kymido/server/models.db}"
 ADMIN_USER="admin"
 ADMIN_EMAIL="admin@example.com"
 ADMIN_PASS="adminpass12345"

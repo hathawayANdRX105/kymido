@@ -121,10 +121,6 @@ export {
 	harnessMarkRead,
 	harnessCancelSession,
 	harnessDirs,
-	harnessModels,
-	harnessSaveModel,
-	harnessSelectModel,
-	harnessSaveChannel,
 	HarnessTransport,
 } from '$ui/api/harness.js'
 
@@ -144,8 +140,5 @@ export type {
 	HarnessModelView,
 	HarnessChannelView,
 	HarnessSelection,
-	HarnessModels,
-	HarnessModelSaveRequest,
-	HarnessModelSelectRequest,
-	HarnessChannelSaveRequest,
+	HarnessModelChoice,
 } from '$ui/api/harness.js'

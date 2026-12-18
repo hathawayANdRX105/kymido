@@ -669,82 +669,16 @@ pub const HarnessPromptRequest = struct {
     text: []const u8,
     /// 会话的工作目录；省略时用 harness 配置的默认目录。
     cwd: ?[]const u8 = null,
-    /// 选择的渠道/上游模型与思考程度；省略时沿用 harness 进程默认。
+    /// 前端仍带着旧的渠道字段；请求路由只认 model 与 thinking。
     channel_key: ?[]const u8 = null,
     model: ?[]const u8 = null,
     thinking: ?[]const u8 = null,
+    /// 模型上下文窗口；省略时用默认值。模型目录在 reply。
+    context_window: ?i64 = null,
 };
 
 pub const HarnessCancelRequest = struct {
     session_id: []const u8,
-};
-
-/// 一个渠道下可被 Harness 使用的模型及其能力上限。
-pub const HarnessModelView = struct {
-    /// 上游 id，实际发给上游。
-    model: []const u8,
-    /// 展示名（channel.models[].alias）。
-    alias: []const u8 = "",
-    context_window: i64 = 128000,
-    output_max: i64 = 0,
-    efforts: []const []const u8 = &.{},
-    supports_text: bool = true,
-    supports_vision: bool = false,
-    /// 是否已在 mi-harness 中显式配置；否则显示默认值。
-    configured: bool = false,
-};
-
-pub const HarnessChannelView = struct {
-    key: []const u8,
-    name: []const u8,
-    /// 渠道图标预设 id（settings.icon）；空串表示按顺序取默认图标。
-    icon: []const u8 = "",
-    channel_type: []const u8,
-    base_url: []const u8,
-    models: []const HarnessModelView,
-    /// 密钥数量（不暴露密钥内容）。
-    key_count: usize = 0,
-    /// 渠道自定义请求头（settings.headers）。
-    headers: std.json.Value = .null,
-};
-
-pub const HarnessSelectionView = struct {
-    channel_key: []const u8 = "",
-    model: []const u8 = "",
-    thinking: []const u8 = "off",
-};
-
-/// 模型菜单与配置面板共用的组合视图。
-pub const HarnessModelsView = struct {
-    channels: []const HarnessChannelView,
-    selected: HarnessSelectionView,
-};
-
-pub const HarnessModelSaveRequest = struct {
-    channel_key: []const u8,
-    model: []const u8,
-    context_window: i64 = 128000,
-    output_max: i64 = 0,
-    efforts: []const []const u8 = &.{},
-    supports_text: bool = true,
-    supports_vision: bool = false,
-};
-
-pub const HarnessModelSelectRequest = struct {
-    channel_key: []const u8,
-    model: []const u8,
-    thinking: []const u8 = "off",
-};
-
-/// 渠道连接信息的更新：只传要改的字段，headers 由服务端合并进 settings。
-pub const HarnessChannelSaveRequest = struct {
-    channel_key: []const u8,
-    name: ?[]const u8 = null,
-    base_url: ?[]const u8 = null,
-    keys: ?[]const []const u8 = null,
-    channel_type: ?[]const u8 = null,
-    headers: ?std.json.Value = null,
-    icon: ?[]const u8 = null,
 };
 
 pub const ForumChannelView = struct {
@@ -914,14 +848,6 @@ pub const HarnessDirectoriesView = struct {
     home: []const u8,
     path: []const u8,
     dirs: []const HarnessDirEntryView,
-};
-
-pub const HarnessModelsSelectedView = struct {
-    selected: HarnessSelectionView,
-};
-
-pub const HarnessModelsChannelSavedView = struct {
-    channel: HarnessChannelView,
 };
 
 pub fn channelView(c: core.Channel) ChannelView {

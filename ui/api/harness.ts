@@ -58,7 +58,7 @@ export interface HarnessStatus {
 /** 思考程度：与后端 harness_selection.thinking 一一对应。 */
 export type ThinkingLevel = 'off' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra'
 
-/** 一个渠道下可被 Harness 使用的模型及其能力上限。 */
+/** 模型菜单显示的模型；目录来自 reply 的公开模型表。 */
 export interface HarnessModelView {
 	model: string
 	alias: string
@@ -87,36 +87,11 @@ export interface HarnessSelection {
 	thinking: ThinkingLevel
 }
 
-export interface HarnessModels {
-	channels: HarnessChannelView[]
-	selected: HarnessSelection
-}
-
-export interface HarnessModelSaveRequest {
-	channel_key: string
-	model: string
-	context_window: number
-	output_max: number
-	efforts: ThinkingLevel[]
-	supports_text: boolean
-	supports_vision: boolean
-}
-
-export interface HarnessModelSelectRequest {
-	channel_key: string
+/** 发送一轮对话时随请求带上的模型选择；Harness 不持久化它。 */
+export interface HarnessModelChoice {
 	model: string
 	thinking: ThinkingLevel
-}
-
-/** 渠道连接信息更新：headers 与 icon 由服务端合并进 settings。 */
-export interface HarnessChannelSaveRequest {
-	channel_key: string
-	name?: string
-	base_url?: string
-	keys?: string[]
-	channel_type?: string
-	headers?: Record<string, string>
-	icon?: string
+	context_window: number
 }
 
 export interface HarnessSession {
@@ -346,27 +321,11 @@ export async function harnessDirs(path?: string): Promise<HarnessDirListing> {
 	}
 }
 
-export async function harnessModels(): Promise<HarnessModels> {
-	return await getJson<HarnessModels>('/api/harness/models')
-}
-
-export async function harnessSaveModel(input: HarnessModelSaveRequest): Promise<void> {
-	await postJson<void>('/api/harness/models', input)
-}
-
-export async function harnessSelectModel(input: HarnessModelSelectRequest): Promise<void> {
-	await postJson<void>('/api/harness/models/select', input)
-}
-
-export async function harnessSaveChannel(input: HarnessChannelSaveRequest): Promise<void> {
-	await postJson<void>('/api/harness/models/channel', input)
-}
-
 export class HarnessTransport implements ChatTransport {
 	private sessionId: string | null = null
 	private cwd: string | null = null
-	/** 本轮选择的渠道模型；页面状态层在发送前写入。 */
-	selection: HarnessModelSelectRequest | null = null
+	/** 本轮选择的模型与窗口；页面状态层在发送前写入。 */
+	selection: HarnessModelChoice | null = null
 
 	constructor(sessionId: string | null = null, cwd: string | null = null) {
 		this.sessionId = sessionId

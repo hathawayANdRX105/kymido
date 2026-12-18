@@ -25,7 +25,7 @@ pub const PromptStream = struct {
     /// 当前模型尝试 id（response_start 递增）；push 持锁写入，onDelta 读取。
     attempt: std.atomic.Value(u32) = .init(0),
 
-    pub fn create(runtime: *Runtime, session_id: []const u8, cwd: ?[]const u8, text: []const u8, profile_key: []const u8, model: []const u8, thinking: []const u8) !*PromptStream {
+    pub fn create(runtime: *Runtime, session_id: []const u8, cwd: ?[]const u8, text: []const u8, model: []const u8, thinking: []const u8, context_window: i64) !*PromptStream {
         const allocator = runtime.allocator;
         const id = try parseSessionId(session_id);
         const self = try allocator.create(PromptStream);
@@ -36,7 +36,7 @@ pub const PromptStream = struct {
         defer runtime.mutex.unlock(runtime.io);
         // 只拒绝同一会话的第二个流；不同会话互不影响。
         if (runtime.streams.contains(id)) return error.Busy;
-        var prepared = try runtime.host.prepareTurn(id, cwd, profile_key, model, thinking);
+        var prepared = try runtime.host.prepareTurn(id, cwd, model, thinking, context_window);
         errdefer runtime.host.abortPrepared(&prepared);
         self.* = .{ .runtime = runtime, .prepared = prepared, .text = owned_text };
         try runtime.streams.put(allocator, id, self);

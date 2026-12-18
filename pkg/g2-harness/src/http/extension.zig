@@ -4,10 +4,7 @@ const route = @import("route");
 const dto = @import("dto");
 const harness = @import("harness");
 const access = @import("access.zig");
-const model_config = @import("model_config.zig");
 const views = @import("views.zig");
-
-pub const discoverModels = model_config.discoverModels;
 
 // ── 路由表 ────────────────────────────────────────────────
 pub const routes = [_]route.Route{
@@ -32,12 +29,6 @@ pub const routes = [_]route.Route{
     // 对话
     .{ .method = .post, .path = "/api/harness/prompt", .handler = handlePrompt, .meta = route.access.user },
     .{ .method = .post, .path = "/api/harness/cancel", .handler = handleCancel, .meta = route.access.user },
-
-    // 模型配置（handler 在 model_config.zig）
-    .{ .method = .get, .path = "/api/harness/models", .handler = model_config.handleList, .meta = route.access.user },
-    .{ .method = .post, .path = "/api/harness/models", .handler = model_config.handleSave, .meta = route.access.user },
-    .{ .method = .post, .path = "/api/harness/models/select", .handler = model_config.handleSelect, .meta = route.access.user },
-    .{ .method = .post, .path = "/api/harness/models/channel", .handler = model_config.handleChannelSave, .meta = route.access.user },
 };
 
 // ── 通用响应 ──────────────────────────────────────────────
@@ -153,7 +144,7 @@ fn handleDirectories(a: std.mem.Allocator, req: *const route.Request, _: *const 
 fn handlePrompt(a: std.mem.Allocator, req: *const route.Request, _: *const route.PathParams) !route.Response {
     const runtime = access.runtime(req) catch |err| return access.failure(a, err);
     const input = std.json.parseFromSliceLeaky(dto.HarnessPromptRequest, a, req.body, .{}) catch return route.badRequest(a, "invalid JSON body");
-    const stream = harness.PromptStream.create(runtime, input.session_id, input.cwd, input.text, input.channel_key orelse "", input.model orelse "", input.thinking orelse "") catch |err| return access.failure(a, err);
+    const stream = harness.PromptStream.create(runtime, input.session_id, input.cwd, input.text, input.model orelse "", input.thinking orelse "", input.context_window orelse 0) catch |err| return access.failure(a, err);
     return .{ .status = 200, .content_type = "application/x-ndjson", .stream = .{ .context = stream, .next_fn = promptNext, .deinit_fn = promptDeinit } };
 }
 
