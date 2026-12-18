@@ -4,7 +4,6 @@
 
 import { ApiError } from './client.js'
 import type { ModelAliasDto } from './aliases.js'
-import type { TokenDto } from './tokens.js'
 import type { SystemInfoView } from './system.js'
 
 export type Wire = Record<string, unknown>
@@ -109,20 +108,7 @@ export function aliasUpdateToWire(body: object): Record<string, unknown> {
 	return aliasRequestToWire(body, false)
 }
 
-export function tokenFromWire(raw: Wire): TokenDto {
-	return {
-		key: text(raw.key),
-		user_key: text(raw.user_key),
-		name: text(raw.name),
-		key_preview: text(raw.key_preview),
-		quota: number(raw.quota),
-		unlimited_quota: boolean(raw.unlimited_quota),
-		used_quota: number(raw.used_quota),
-		expires_at: raw.expires_at == null ? null : text(raw.expires_at),
-		status: number(raw.status, 1),
-		created_at: text(raw.created_at),
-	}
-}
+
 
 export function tokenRequestToWire(body: object): Record<string, unknown> {
 	const input = body as Record<string, unknown>

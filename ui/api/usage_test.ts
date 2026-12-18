@@ -6,7 +6,6 @@ import {
 	listTopUsers,
 	listUsageTrend,
 } from './usage.js'
-import { listLeaderboard } from './leaderboard.js'
 import { clearSession } from './client.js'
 import { jsonResponse } from '../../tests/browser-storage.js'
 
@@ -98,39 +97,11 @@ describe('用量趋势与排行适配器', () => {
 				previous_tokens: 0,
 			},
 		])
-
-		fetchMock.mockResolvedValueOnce(
-			jsonResponse([{ name: 'model-one', total_tokens: 12, total_cost: 0.1 }]),
-		)
-		expect(await listLeaderboard('model', 20)).toEqual([
-			{
-				name: 'model-one',
-				tokens: 12,
-				quota: 50_000,
-				calls: 0,
-				previous_tokens: 0,
-			},
-		])
-	})
-
-	it('接受 Ferrite 的 top items 信封', async () => {
-		const row = {
-			name: 'model-one',
-			tokens: 12,
-			quota: 50_000,
-			calls: 3,
-			previous_tokens: 8,
-		}
-		fetchMock.mockResolvedValueOnce(jsonResponse({ items: [row] }))
-		expect(await listLeaderboard()).toEqual([row])
 	})
 
 	it('拒绝畸形的 trend/top 容器而非返回假空数据', async () => {
 		fetchMock.mockResolvedValueOnce(jsonResponse({ items: {} }))
 		await expect(listUsageTrend()).rejects.toMatchObject({ kind: 'decode' })
-
-		fetchMock.mockResolvedValueOnce(jsonResponse({ unexpected: [] }))
-		await expect(listLeaderboard()).rejects.toMatchObject({ kind: 'decode' })
 	})
 
 	it('向上传播用量 HTTP 错误', async () => {
