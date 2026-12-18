@@ -1,8 +1,20 @@
 {
   "version": 1,
   "created_at": "2026-11-30T14:02:07Z",
-  "updated_at": "2026-12-18T18:10:15Z",
+  "updated_at": "2026-12-18T19:11:00Z",
   "files": {
+    ".agent/skill/zig-concurrency/SKILL.md": {
+      "role": "index",
+      "sha256": "1280eb25a5d2609a234f0faad173e4c7b1fd4b0970632ef5a91a5366403b7a43",
+      "size": 5056,
+      "normalized_sha256": "1280eb25a5d2609a234f0faad173e4c7b1fd4b0970632ef5a91a5366403b7a43"
+    },
+    ".agent/skill/zig-naming/SKILL.md": {
+      "role": "index",
+      "sha256": "ce513e7f85f3bef22d8e206a7a2603643a6a72ece59e01f55c8c9b23fc07482b",
+      "size": 2951,
+      "normalized_sha256": "ce513e7f85f3bef22d8e206a7a2603643a6a72ece59e01f55c8c9b23fc07482b"
+    },
     ".gitattributes": {
       "role": "index",
       "sha256": "21fa16a2122e2b0360b47502c577428b645437e08e9e87ffba661f84853cb476",
@@ -29,9 +41,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "dc1aaa4979a0cc997ce0eaef741934139c75301cedc0eb68fff02a73f6dc78d9",
-      "size": 190304,
-      "normalized_sha256": "dc1aaa4979a0cc997ce0eaef741934139c75301cedc0eb68fff02a73f6dc78d9"
+      "sha256": "db80bbb929fa212fb66c21b29f6195d1b351f8c29b149defa849d7308a8916b2",
+      "size": 191266,
+      "normalized_sha256": "db80bbb929fa212fb66c21b29f6195d1b351f8c29b149defa849d7308a8916b2"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -3508,9 +3520,9 @@
     },
     "apps/mobile/web/src/api.ts": {
       "role": "observe",
-      "sha256": "c46ee85a0a4e1530dd732a353932623f73af00daaf0f1dd318429e607f9e299c",
-      "size": 3169,
-      "normalized_sha256": "c46ee85a0a4e1530dd732a353932623f73af00daaf0f1dd318429e607f9e299c"
+      "sha256": "8f78b21696ed7c1765440ebce86ce63cd557161a2b203cf5fe0d98079f1ed81c",
+      "size": 3015,
+      "normalized_sha256": "8f78b21696ed7c1765440ebce86ce63cd557161a2b203cf5fe0d98079f1ed81c"
     },
     "apps/mobile/web/src/main.ts": {
       "role": "observe",
@@ -7048,9 +7060,9 @@
     },
     "ui/api/harness.ts": {
       "role": "index",
-      "sha256": "ac28548d430a7af6fefa9e0a6a0396968f37687a932075d01a13a537ecfd8fa0",
-      "size": 13118,
-      "normalized_sha256": "ac28548d430a7af6fefa9e0a6a0396968f37687a932075d01a13a537ecfd8fa0"
+      "sha256": "f0862f7f15b263ee8886062353175370c7147e9c072bb27e892d6afb6dff0439",
+      "size": 12048,
+      "normalized_sha256": "f0862f7f15b263ee8886062353175370c7147e9c072bb27e892d6afb6dff0439"
     },
     "ui/api/harness_test.ts": {
       "role": "index",
@@ -10056,9 +10068,9 @@
     },
     "ui/pages/harness-chat/hooks.svelte.ts": {
       "role": "index",
-      "sha256": "69c557a7a5e8db685fbf7317c1c71ec5307d22498a263bc37a1c772c043ec6af",
-      "size": 10900,
-      "normalized_sha256": "69c557a7a5e8db685fbf7317c1c71ec5307d22498a263bc37a1c772c043ec6af"
+      "sha256": "308efe19f7cb1dedb8553f38d827d24daac8d701425610f09f8d938b11103d4a",
+      "size": 10906,
+      "normalized_sha256": "308efe19f7cb1dedb8553f38d827d24daac8d701425610f09f8d938b11103d4a"
     },
     "ui/pages/harness-chat/hooks_test.ts": {
       "role": "index",
@@ -10086,9 +10098,9 @@
     },
     "ui/pages/harness-chat/model_state.svelte.ts": {
       "role": "index",
-      "sha256": "2b2a22b8ae9f29b7731f6ad9ce664d98fc50720eed8173fc43d327f789d358b2",
-      "size": 2393,
-      "normalized_sha256": "2b2a22b8ae9f29b7731f6ad9ce664d98fc50720eed8173fc43d327f789d358b2"
+      "sha256": "c3363038cc410b4d69b8d7db6bef8e96f6e74b8e319171d7bf7811bcd49eefc9",
+      "size": 5056,
+      "normalized_sha256": "c3363038cc410b4d69b8d7db6bef8e96f6e74b8e319171d7bf7811bcd49eefc9"
     },
     "ui/pages/harness-chat/model_state_test.ts": {
       "role": "index",
