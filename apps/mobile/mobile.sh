@@ -21,15 +21,16 @@ fi
 
 DB_DIR="${SESSION_ROOT}/server"
 DB_FILE="${DB_DIR}/kymido.db"
+HARNESS_DIR="${SESSION_ROOT}/harness"
 BUILD_PREFIX="${SESSION_ROOT}/zig-out"
 BACKEND_BIN="${BUILD_PREFIX}/bin/kymido-mobile"
 BACKEND_LOG="${SESSION_ROOT}/backend.log"
-export KYMIDO_DATA_DIR="${DB_DIR}"
+# 一个数据根目录：管理面在 server/，harness 在 harness/（两个独立的库）。
+export KYMIDO_DATA_DIR="${SESSION_ROOT}"
 export KYMIDO_HARNESS_ENABLED="${KYMIDO_HARNESS_ENABLED:-true}"
-export KYMIDO_HARNESS_DATA_DIR="${KYMIDO_HARNESS_DATA_DIR:-${SESSION_ROOT}/harness}"
 # 并发会话上限：dev 是测试环境，默认放开到 128。
 export KYMIDO_HARNESS_MAX_CONCURRENT_SESSIONS="${KYMIDO_HARNESS_MAX_CONCURRENT_SESSIONS:-128}"
-mkdir -p "${DB_DIR}" "${KYMIDO_HARNESS_DATA_DIR}"
+mkdir -p "${DB_DIR}" "${HARNESS_DIR}"
 
 # 端口取号：随机端口 + 进程持有的 flock。锁在进程退出前不释放，
 # 并行会话不会在“检查空闲”和“真正监听”之间抢到同一个端口。
@@ -188,7 +189,7 @@ if [ -f "${HARNESS_DEV_SEED}" ] && command -v sqlite3 >/dev/null 2>&1; then
     sed -e "s|__BASE_URL__|${DEV_BASE_URL}|g" \
         -e "s|__API_KEY__|${DEV_API_KEY}|g" \
         -e "s|__MODEL__|${DEV_MODEL}|g" \
-        "${HARNESS_DEV_SEED}" | sqlite3 -cmd ".timeout 5000" "${KYMIDO_HARNESS_DATA_DIR}/sessions.db"
+        "${HARNESS_DEV_SEED}" | sqlite3 -cmd ".timeout 5000" "${HARNESS_DIR}/sessions.db"
 fi
 
 echo "[dev] seeding random demo data ..."
@@ -199,7 +200,7 @@ FRONTEND_PORT="${REPLY}"
 echo "[dev] session ${SESSION_NAME}"
 echo "[dev]   http     http://127.0.0.1:${BACKEND_PORT}  db=${DB_FILE}"
 echo "[dev]   console  http://127.0.0.1:${FRONTEND_PORT}"
-echo "[dev]   harness  http://127.0.0.1:${HARNESS_PORT}  ${KYMIDO_HARNESS_DATA_DIR}/sessions.db"
+echo "[dev]   harness  http://127.0.0.1:${HARNESS_PORT}  ${HARNESS_DIR}/sessions.db"
 echo "[dev]   gateway  http://127.0.0.1:${GATEWAY_PORT}"
 # 后端看门狗：Vite 运行期间若后端异常退出，记录日志并在同一端口重启
 # （库保留不重置），避免控制台持续 502；前端端口关闭时随之收尾。

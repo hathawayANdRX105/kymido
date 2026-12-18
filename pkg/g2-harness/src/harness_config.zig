@@ -1,4 +1,5 @@
-//! harness 业务的配置项：内嵌 Host 是否启用、私有库目录、所有者与工作目录。
+//! harness 业务的配置项：内嵌 Host 是否启用、所有者与工作目录；
+//! 私有库目录来自进程级 `config.paths.data_dir`（见 apps/mobile）。
 const std = @import("std");
 
 /// 与 packages/core/src/config.zig 的 Spec 同形；harness 不导入 Foundation 的
@@ -11,7 +12,6 @@ pub const Spec = struct {
 
 pub const harness_config: []const Spec = &.{
     .{ .key = "config.harness.enabled", .env = "KYMIDO_HARNESS_ENABLED", .fallback = "false" },
-    .{ .key = "config.harness.data_dir", .env = "KYMIDO_HARNESS_DATA_DIR", .fallback = ".kymido-harness" },
     .{ .key = "config.harness.owner_key", .env = "KYMIDO_HARNESS_OWNER_KEY", .fallback = "" },
     .{ .key = "config.harness.cwd", .env = "KYMIDO_HARNESS_CWD", .fallback = "" },
     .{ .key = "config.harness.preset", .env = "KYMIDO_HARNESS_PRESET", .fallback = "" },

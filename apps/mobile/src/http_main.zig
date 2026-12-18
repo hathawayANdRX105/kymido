@@ -63,7 +63,9 @@ pub fn run(init: std.process.Init) !void {
     var env = try std.process.Environ.createMap(init.minimal.environ, allocator);
     defer env.deinit();
 
-    const directory = cfg.value("config.paths.data_dir") orelse ".kymido";
+    // 统一数据根目录：本进程只使用其中的 server/ 子目录。
+    const root = cfg.value("config.paths.data_dir") orelse ".kymido";
+    const directory = try std.fs.path.join(allocator, &.{ root, "server" });
     try std.Io.Dir.cwd().createDirPath(init.io, directory);
     const target = try std.fs.path.join(allocator, &.{ directory, "kymido.db" });
     var store = try db_runtime.Runtime.open(allocator, init.io, target);

@@ -51,6 +51,3 @@ dev:
 # 单独构建移动端入口（apps/mobile 自己的 build.zig）。
 mobile *args:
     cd apps/mobile && zig build {{args}}
-
-# 兼容旧名字。
-dev-web: dev
