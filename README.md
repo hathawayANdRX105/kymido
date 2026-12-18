@@ -82,8 +82,7 @@ cd apps/mobile && zig build                      # 产物在 apps/mobile/zig-out
 just dev            # 等价于 ./apps/mobile/mobile.sh：起三个后端进程 + 前端 dev 服务器
 # 或手动：
 export KYMIDO_JWT_SECRET=dev-secret
-export KYMIDO_DATA_DIR=$HOME/.kymido
-export KYMIDO_HARNESS_DATA_DIR=$HOME/.kymido-harness
+export KYMIDO_DATA_DIR=$HOME/.kymido       # 统一数据根目录
 ./zig-out/bin/kymido-mobile            # serve：启动器
 ```
 
@@ -96,8 +95,7 @@ export KYMIDO_HARNESS_DATA_DIR=$HOME/.kymido-harness
 | `GATEWAY_LISTEN` | 网关监听地址 | `127.0.0.1:3002` |
 | `GATEWAY_CONTROL_TOKEN` | 管理面 ↔ 网关控制面令牌（不设则启动器随机生成） | — |
 | `GATEWAY_RELOAD_SECS` | 网关目录重载间隔（秒） | `2`（启动器注入） |
-| `KYMIDO_DATA_DIR` | 管理面数据库目录（`kymido.db`） | `.kymido` |
-| `KYMIDO_HARNESS_DATA_DIR` | Harness 数据目录（`sessions.db`） | `.kymido-harness` |
+| `KYMIDO_DATA_DIR` | 统一数据根目录：管理面 `server/kymido.db`，Harness `harness/sessions.db` | `.kymido` |
 | `KYMIDO_JWT_SECRET` | JWT 密钥（认证接入前也必须非空） | — |
 
 ## 测试
@@ -111,7 +109,6 @@ just test-module harness     # 单个模块（api/db/core/harness/contract）
 
 - 前端在 `apps/mobile/web`（Vite + Svelte；共享源码在 `ui/`）。
 - 本地认证目前是单用户桩（无登录页）；公开版会替换为真正的认证。
-- 草稿阶段的遗留清理项见 `EXTRACTION-NOTES.md`。
 
 ## License
 

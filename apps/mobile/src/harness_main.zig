@@ -68,7 +68,9 @@ pub fn run(init: std.process.Init) !void {
     defer if (instance) |*value| value.deinit();
 
     {
-        const directory = cfg.value("config.harness.data_dir") orelse ".kymido-harness";
+        // 统一数据根目录：本进程只使用其中的 harness/ 子目录。
+        const root = cfg.value("config.paths.data_dir") orelse ".kymido";
+        const directory = try std.fs.path.join(allocator, &.{ root, "harness" });
         try std.Io.Dir.cwd().createDirPath(init.io, directory);
         const configured = cfg.value("config.harness.cwd") orelse "";
         const cwd = if (configured.len > 0) configured else try std.process.currentPathAlloc(init.io, allocator);
