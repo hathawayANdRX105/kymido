@@ -34,11 +34,11 @@ run *args:
 
 # 检查格式。
 fmt:
-    zig fmt --check g0-core g1-bootstrap g1-gateway g2-harness g2-reply g2-presets apps tests build.zig
+    zig fmt --check pkg/g0-core pkg/g1-bootstrap pkg/g1-gateway pkg/g2-harness pkg/g2-reply pkg/g2-presets apps tests build.zig
 
 # 应用格式。
 fmt-fix:
-    zig fmt g0-core g1-bootstrap g1-gateway g2-harness g2-reply g2-presets apps tests build.zig
+    zig fmt pkg/g0-core pkg/g1-bootstrap pkg/g1-gateway pkg/g2-harness pkg/g2-reply pkg/g2-presets apps tests build.zig
 
 # 构建前端到 apps/mobile/web/dist。
 web-build:
@@ -47,6 +47,10 @@ web-build:
 # 开发入口：三个后端进程 + 前端 dev 服务器 + 随机演示数据（需要 pnpm）。
 dev:
     ./apps/mobile/mobile.sh
+
+# 单独构建移动端入口（apps/mobile 自己的 build.zig）。
+mobile *args:
+    cd apps/mobile && zig build {{args}}
 
 # 兼容旧名字。
 dev-web: dev

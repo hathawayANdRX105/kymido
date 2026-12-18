@@ -150,3 +150,17 @@ pub fn createGateway(
         .gate = gateway_gate,
     };
 }
+
+/// 独立构建入口：把网关模块发布给以 dependency 方式引用本包的产品。
+pub fn build(b: *std.Build) void {
+    const target = b.standardTargetOptions(.{});
+    const optimize = b.standardOptimizeOption(.{});
+    const foundation = b.dependency("foundation", .{ .target = target, .optimize = optimize });
+    const modules = createGateway(b, b.path("."), target, optimize, foundation.module("http_serve"));
+    b.modules.put(b.graph.arena, "gateway_core", modules.core) catch @panic("OOM");
+    b.modules.put(b.graph.arena, "gateway_control_wire", modules.control_wire) catch @panic("OOM");
+    b.modules.put(b.graph.arena, "gateway_host", modules.host) catch @panic("OOM");
+    b.modules.put(b.graph.arena, "gateway_dispatch", modules.dispatch) catch @panic("OOM");
+    b.modules.put(b.graph.arena, "gateway_assembly", modules.assembly) catch @panic("OOM");
+    b.modules.put(b.graph.arena, "gateway_gate", modules.gate) catch @panic("OOM");
+}

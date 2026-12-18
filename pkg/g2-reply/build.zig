@@ -44,3 +44,37 @@ pub fn create(
         },
     });
 }
+
+/// 独立构建入口：发布管理面模块给以 dependency 方式引用本包的产品。
+pub fn build(b: *std.Build) void {
+    const target = b.standardTargetOptions(.{});
+    const optimize = b.standardOptimizeOption(.{});
+    const foundation = b.dependency("foundation", .{ .target = target, .optimize = optimize });
+    const gateway = b.dependency("gateway", .{ .target = target, .optimize = optimize });
+    const f = .{
+        .core = foundation.module("core"),
+        .dto = foundation.module("dto"),
+        .db = foundation.module("db"),
+        .db_runtime = foundation.module("db_runtime"),
+        .migration = foundation.module("migration"),
+        .config = foundation.module("config"),
+        .helper = foundation.module("helper"),
+        .db_row_values = foundation.module("db_row_values"),
+        .route = foundation.module("route"),
+    };
+    const module = create(
+        b,
+        b.path("."),
+        target,
+        optimize,
+        f,
+        foundation.module("dto"),
+        gateway.module("gateway_core"),
+        gateway.module("gateway_control_wire"),
+        gateway.module("gateway_assembly"),
+        gateway.module("gateway_host"),
+        gateway.module("gateway_gate"),
+        foundation.module("http_serve"),
+    );
+    b.modules.put(b.graph.arena, "reply", module) catch @panic("OOM");
+}

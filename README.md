@@ -35,18 +35,19 @@ harness ──OpenAI 兼容──▶ gateway (/v1) ──协议桥/选路/重试
 ## 目录结构
 
 ```
-src/                 Harness 本体（runtime / storage / tool / context / config / http …）
-g0-core/             基础层：config / db / http 管线 / route / dto / helper / mi-http 镜像
-g1-bootstrap/        进程启动配置
-g1-gateway/          网关引擎（纯引擎，只依赖 g0 的 http_serve）
-g2-reply/            模型请求管理面：渠道、别名、探针、目录、控制面
-g2-presets/          模型预设
-g2-harness/          Harness 包（build.zig、tests、benchmark、integration/grep）
+pkg/
+  g0-core/           基础层：config / db / http 管线 / route / dto / helper / mi-http 镜像
+  g1-bootstrap/      进程启动配置
+  g1-gateway/        网关引擎（纯引擎，只依赖 g0 的 http_serve）
+  g2-reply/          模型请求管理面：渠道、别名、探针、目录、控制面
+  g2-presets/        模型预设
+  g2-harness/        Harness 包：src/（Harness 本体）、tests、benchmark、integration/grep
 apps/mobile/         移动端产品：multicall 入口 + 前端控制台（web/）
 ui/                  前端共享层（kit / theme / shell / router / pages …）
 tests/               根测试与 wire fixtures
 scripts/             本地种子与校验脚本
 config/              .node-version
+zig-pkg/             本机离线依赖缓存（不提交）
 ```
 
 分层：`apps` 装配；`g2` 业务域可依赖 `g1`/`g0`；`g1` 可依赖 `g0`（同层例外须在
@@ -59,9 +60,17 @@ config/              .node-version
 - **Zig 0.17.1**
 - **Node 24**（见 `config/.node-version`）与 **pnpm 11**（前端）
 
+仓库根构建（全部包与产品）：
+
 ```sh
 zig build -Dengine=sqlite -Dapp=mobile            # 产物在 zig-out/bin/kymido-mobile
 zig build -Dengine=sqlite -Dapp=mobile -Doptimize=ReleaseFast
+```
+
+移动端入口也可以单独构建（`apps/mobile` 是它自己的 zig 项目）：
+
+```sh
+cd apps/mobile && zig build                      # 产物在 apps/mobile/zig-out/bin/kymido-mobile
 ```
 
 存储端只有 SQLite（嵌入式）。依赖（httpx）由 `build.zig.zon` 声明；可用

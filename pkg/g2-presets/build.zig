@@ -26,8 +26,10 @@ pub fn create(b: *std.Build, source: std.Build.LazyPath, target: std.Build.Resol
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
-    const engine = b.option([]const u8, "engine", "Storage engine") orelse "sqlite";
-    const dep = b.dependency("foundation", .{ .target = target, .optimize = optimize, .engine = engine });
+    const dep = b.dependency("foundation", .{
+        .target = target,
+        .optimize = optimize,
+    });
     const dto_module = dep.module("dto");
     const f = .{
         .core = dep.module("core"),

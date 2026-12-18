@@ -1,7 +1,7 @@
 .{
-    .name = .kymido_presets,
+    .name = .kymido_gateway,
     .version = "0.0.0",
-    .fingerprint = 0x8f3c2a91d4e7b650,
+    .fingerprint = 0xec19772040602249,
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
         .foundation = .{ .path = "../g0-core" },

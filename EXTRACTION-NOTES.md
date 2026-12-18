@@ -12,16 +12,15 @@
 
 ```
 kymido-harness/
-├── src/                Harness 本体（main/root/acp/host/model…，runtime/ storage/ tool/
-│                       context/ config/ http/ assembly/ migrations/）
-├── g0-core/            基础层（config / db / http 管线 / route / dto / helper / mi-http 镜像）
-├── g1-bootstrap/       进程启动配置
-├── g1-gateway/         网关引擎（纯引擎，只依赖 g0 的 http_serve）
-├── g2-reply/           模型请求管理面：渠道、别名、探针、目录导出、控制面
-├── g2-presets/         模型预设
-├── g2-harness/         Harness 包（build.zig、tests、benchmark、integration/grep）
+├── pkg/
+│   ├── g0-core/        基础层（config / db / http 管线 / route / dto / helper / mi-http 镜像）
+│   ├── g1-bootstrap/   进程启动配置
+│   ├── g1-gateway/     网关引擎（纯引擎，只依赖 g0 的 http_serve）
+│   ├── g2-reply/       模型请求管理面：渠道、别名、探针、目录导出、控制面
+│   ├── g2-presets/     模型预设
+│   └── g2-harness/     Harness 包（src/ = Harness 本体、tests、benchmark、integration/grep）
 ├── apps/
-│   └── mobile/         移动端产品：一个可执行文件多种角色（multicall）
+│   └── mobile/         移动端产品入口：独立 zig 项目（自己的 build.zig / build.zig.zon）
 │       ├── src/main.zig        角色分派 + 启动器（看护三个子进程）
 │       ├── src/http_main.zig   管理面（reply + presets）
 │       ├── src/harness_main.zig Harness HTTP（/api/harness/*）

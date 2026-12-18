@@ -460,7 +460,9 @@
       }
     ]
   },
-  "installed_agents": [],
+  "installed_agents": [
+    "pi"
+  ],
   "automation": {
     "mode": "auto"
   },

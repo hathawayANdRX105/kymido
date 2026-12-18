@@ -1,10 +1,10 @@
 const std = @import("std");
-const Core = @import("g0-core/build.zig");
-const Gateway = @import("g1-gateway/build.zig");
-const Reply = @import("g2-reply/build.zig");
-const Presets = @import("g2-presets/build.zig");
-const Harness = @import("g2-harness/build.zig");
-const Bootstrap = @import("g1-bootstrap/build.zig");
+const Core = @import("pkg/g0-core/build.zig");
+const Gateway = @import("pkg/g1-gateway/build.zig");
+const Reply = @import("pkg/g2-reply/build.zig");
+const Presets = @import("pkg/g2-presets/build.zig");
+const Harness = @import("pkg/g2-harness/build.zig");
+const Bootstrap = @import("pkg/g1-bootstrap/build.zig");
 
 const Product = enum { mobile, all };
 
@@ -23,16 +23,16 @@ pub fn build(b: *std.Build) void {
     // HTTP 传输与路由：mi-http 源码镜像在 g0-core/src/http/vendor/，
     // 由 core 的 createHttp 建模块；这里只提供 httpx 协议引擎。
     const httpx_dep = b.dependency("httpx", .{ .target = target, .optimize = optimize });
-    const http_modules = Core.createHttp(b, b.path("g0-core"), target, optimize, httpx_dep.module("httpx"));
-    const f = Core.create(b, b.path("g0-core"), target, optimize, engine, http_modules.http_serve, http_modules.http_router, null);
+    const http_modules = Core.createHttp(b, b.path("pkg/g0-core"), target, optimize, httpx_dep.module("httpx"));
+    const f = Core.create(b, b.path("pkg/g0-core"), target, optimize, engine, http_modules.http_serve, http_modules.http_router, null);
     // 本机（Android 沙箱）没有静态 libc：http_serve 的测试链接一个系统库，
     // 让它走动态链接路径。
     f.http_serve.linkSystemLibrary("zstd", .{});
     // 网关是纯引擎（g1 层）：只依赖 g0 的 http_serve。
-    const gateway_modules = Gateway.createGateway(b, b.path("g1-gateway"), target, optimize, f.http_serve);
+    const gateway_modules = Gateway.createGateway(b, b.path("pkg/g1-gateway"), target, optimize, f.http_serve);
     const gateway_core = gateway_modules.core;
     const gateway_wire = b.createModule(.{
-        .root_source_file = b.path("g2-reply/src/gateway_wire/root.zig"),
+        .root_source_file = b.path("pkg/g2-reply/src/gateway_wire/root.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
@@ -41,13 +41,13 @@ pub fn build(b: *std.Build) void {
         },
     });
     // reply：模型请求域的管理面（渠道/别名/探针 + 网关控制面）。
-    const reply = Reply.create(b, b.path("g2-reply"), target, optimize, f, f.dto, gateway_core, gateway_modules.control_wire, gateway_modules.assembly, gateway_modules.host, gateway_modules.gate, f.http_serve);
-    const presets = Presets.create(b, b.path("g2-presets"), target, optimize, f, f.dto);
-    const harness_modules = Harness.create(b, b.path("g2-harness"), target, optimize, f.foundation_sqlite, f.dto, f.route);
+    const reply = Reply.create(b, b.path("pkg/g2-reply"), target, optimize, f, f.dto, gateway_core, gateway_modules.control_wire, gateway_modules.assembly, gateway_modules.host, gateway_modules.gate, f.http_serve);
+    const presets = Presets.create(b, b.path("pkg/g2-presets"), target, optimize, f, f.dto);
+    const harness_modules = Harness.create(b, b.path("pkg/g2-harness"), target, optimize, f.foundation_sqlite, f.dto, f.route);
     const native = harness_modules.native;
     const harness = harness_modules.adapter;
     const extension = harness_modules.extension;
-    const bootstrap_modules = Bootstrap.create(b, b.path("g1-bootstrap"), target, optimize, f);
+    const bootstrap_modules = Bootstrap.create(b, b.path("pkg/g1-bootstrap"), target, optimize, f);
     const schema = b.createModule(.{
         .root_source_file = b.path("apps/mobile/src/schema.zig"),
         .target = target,
@@ -99,7 +99,7 @@ pub fn build(b: *std.Build) void {
     // ripgrep 静态库由 harness 工厂产出的 cargo step 构建，先于任何链接。
     const harness_deps: []const *std.Build.Step = if (harness_modules.grep) |grep| &.{grep.step} else &.{};
     const harness_benchmark_module = b.createModule(.{
-        .root_source_file = b.path("g2-harness/benchmark/main.zig"),
+        .root_source_file = b.path("pkg/g2-harness/benchmark/main.zig"),
         .target = target,
         .optimize = optimize,
         .link_libc = true,
@@ -156,13 +156,13 @@ pub fn build(b: *std.Build) void {
     });
     addTests(b, catalog_tests, test_contract, filters);
     const access_tests = b.createModule(.{
-        .root_source_file = b.path("g2-harness/tests/http_access.zig"),
+        .root_source_file = b.path("pkg/g2-harness/tests/http_access.zig"),
         .target = target,
         .imports = &.{ .{ .name = "harness_extension", .module = extension }, .{ .name = "route", .module = f.route } },
     });
     addTestsWithDeps(b, access_tests, test_harness, filters, harness_deps);
     const host_tests = b.createModule(.{
-        .root_source_file = b.path("g2-harness/tests/host_runtime.zig"),
+        .root_source_file = b.path("pkg/g2-harness/tests/host_runtime.zig"),
         .target = target,
         .link_libc = true,
         .imports = &.{.{ .name = "mi_harness", .module = native }},
@@ -171,7 +171,7 @@ pub fn build(b: *std.Build) void {
     host_tests.linkSystemLibrary("zstd", .{});
     addTestsWithDeps(b, host_tests, test_harness, filters, harness_deps);
     const tool_tests = b.createModule(.{
-        .root_source_file = b.path("g2-harness/tests/tool_read_write.zig"),
+        .root_source_file = b.path("pkg/g2-harness/tests/tool_read_write.zig"),
         .target = target,
         .link_libc = true,
         .imports = &.{.{ .name = "mi_harness", .module = native }},

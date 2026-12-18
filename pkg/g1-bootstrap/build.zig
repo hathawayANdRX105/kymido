@@ -20,7 +20,10 @@ pub fn create(
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
-    const core = b.dependency("foundation", .{ .target = target, .optimize = optimize, .engine = .sqlite });
+    const core = b.dependency("foundation", .{
+        .target = target,
+        .optimize = optimize,
+    });
     const module = b.createModule(.{
         .root_source_file = b.path("src/root.zig"),
         .target = target,

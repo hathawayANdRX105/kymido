@@ -21,6 +21,8 @@ logs/
 .idea/
 .vscode/
 zig-pkg/
+zig-pkg
 .codegraph/
 .tmp/
 .kymido/
+.pi/

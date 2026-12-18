@@ -178,7 +178,7 @@ start_backend || { echo "[dev] backend did not become ready; aborting." >&2; exi
 
 # dev 专用的 harness profile 种子：不在 migrations.zig 清单里，正常应用不会加载。
 # 默认指向本机的 wildtoken 代理；key 只从环境读取，不写进仓库。
-HARNESS_DEV_SEED="${REPO_ROOT}/src/migrations/dev_seed.sql"
+HARNESS_DEV_SEED="${REPO_ROOT}/pkg/g2-harness/src/migrations/dev_seed.sql"
 sed_escape() { printf '%s' "$1" | sed -e 's/[\\&|]/\\&/g'; }
 if [ -f "${HARNESS_DEV_SEED}" ] && command -v sqlite3 >/dev/null 2>&1; then
     echo "[dev] seeding dev harness profile ..."

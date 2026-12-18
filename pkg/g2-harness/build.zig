@@ -157,8 +157,10 @@ pub fn create(
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
-    const engine = b.option([]const u8, "engine", "Product storage engine") orelse "sqlite";
-    const core = b.dependency("foundation", .{ .target = target, .optimize = optimize, .engine = engine });
+    const core = b.dependency("foundation", .{
+        .target = target,
+        .optimize = optimize,
+    });
     const dto_module = core.module("dto");
     const modules = create(
         b,
