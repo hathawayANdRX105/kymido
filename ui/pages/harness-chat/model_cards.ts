@@ -7,7 +7,7 @@ import {
 	type HarnessChannelView,
 	type HarnessModelView,
 } from '$api'
-import { compactBaseUrl } from './channel_url.js'
+import { compactBaseUrl, truncateLabel } from './channel_url.js'
 
 export interface ModelCard {
 	id: string
@@ -34,7 +34,7 @@ export function buildModelCards(
 			cards.push({
 				id: `combo:${sourceKey}:${model.model}`,
 				name: model.alias || model.model,
-				subtitle: `${compactBaseUrl(baseUrl)} #${shortChannelId(sourceKey)}`,
+				subtitle: `${truncateLabel(compactBaseUrl(baseUrl))} #${shortChannelId(sourceKey)}`,
 				kind: 'combo',
 				source: { key: group.key, model },
 			})
@@ -47,7 +47,7 @@ export function buildModelCards(
 			cards.push({
 				id: `channel:${channel.key}:${name}`,
 				name,
-				subtitle: `${compactBaseUrl(channel.base_url)} #${shortChannelId(channel.key)}`,
+				subtitle: `${truncateLabel(compactBaseUrl(channel.base_url))} #${shortChannelId(channel.key)}`,
 				kind: 'channel',
 				source: null,
 			})

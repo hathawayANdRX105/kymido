@@ -32,3 +32,10 @@ export function compactBaseUrl(raw: string): string {
 	const tail = kept.length > 0 ? `/${kept.join('/')}` : ''
 	return `${compactHost}${tail}`
 }
+
+/** 展示用省略：超过 max 个字（码点）就截断并补省略号。 */
+export function truncateLabel(value: string, max = 10): string {
+	const chars = Array.from(value)
+	if (chars.length <= max) return value
+	return `${chars.slice(0, max).join('')}…`
+}

@@ -10,6 +10,7 @@
 	import { t } from '$i18n/index.svelte.js'
 	import { IsMobile } from '$kit/sidebar/hooks/is_mobile.svelte.js'
 	import type {
+		AliasUpdateRequest,
 		ChannelCreateRequest,
 		ChannelDto,
 		ChannelUpdateRequest,
@@ -19,10 +20,14 @@
 	import MotionSwap from '$shell/motion_swap.svelte'
 	import { decideSwipeAxis } from '$shell/swipe_axis.js'
 	import { MODEL_TABS, resolveTabTarget, tabDragOffset, type ModelTab } from './model_tabs.js'
-	import { compactBaseUrl } from './channel_url.js'
+	import { compactBaseUrl, truncateLabel } from './channel_url.js'
 	import { buildModelCards, type ModelCard } from './model_cards.js'
 	import ChannelDialog from '$ui/pages/relay-channels/channel_dialog.svelte'
 	import { ChannelsStore } from '$ui/pages/relay-channels/hooks.svelte.js'
+	import AliasDialog from '$ui/pages/relay-aliases/alias_dialog.svelte'
+	import AliasDeleteDialog from '$ui/pages/relay-aliases/alias_delete_dialog.svelte'
+	import { AliasesStore } from '$ui/pages/relay-aliases/hooks.svelte.js'
+	import type { AliasRow } from '$ui/pages/relay-aliases/view_model.js'
 
 	// 状态：弹层开关、搜索、触发按钮引用与 tab 拖拽状态。
 	let open = $state(false)
@@ -63,6 +68,16 @@
 	function ensureChannelStore(): Promise<void> {
 		channelStorePromise ??= channelStore.load()
 		return channelStorePromise
+	}
+
+	// combo 详情：复用别名页的 AliasDialog / AliasDeleteDialog 与 AliasesStore。
+	let aliasDialog = $state<ReturnType<typeof AliasDialog>>()
+	let aliasDeleteDialog = $state<ReturnType<typeof AliasDeleteDialog>>()
+	const aliasStore = new AliasesStore()
+	let aliasStorePromise: Promise<void> | null = null
+	function ensureAliasStore(): Promise<void> {
+		aliasStorePromise ??= aliasStore.load()
+		return aliasStorePromise
 	}
 
 	/// 移动端横向居中：用视口中心作虚拟锚点，纵向仍贴住按钮。
@@ -290,9 +305,30 @@
 		await harnessModelState.refresh()
 	}
 
-	/// 卡片通用外壳：一列两行的 grid 卡片（不用 flex），宽度随内容。
+	// combo 卡片：收起菜单后打开该别名的配置详情页。
+	async function openCombo(card: ModelCard): Promise<void> {
+		open = false
+		await ensureAliasStore()
+		const key = card.source?.model.source_key
+		const row =
+			aliasStore.rows.find((entry) => entry.key === key) ??
+			aliasStore.rows.find((entry) => entry.name === card.name)
+		if (row) aliasDialog?.show(row)
+	}
+
+	async function saveAlias(key: string, body: AliasUpdateRequest): Promise<void> {
+		await aliasStore.save(key, body)
+		await harnessModelState.refresh()
+	}
+
+	async function removeAlias(row: AliasRow): Promise<void> {
+		await aliasStore.remove(row.key)
+		await harnessModelState.refresh()
+	}
+
+	/// 卡片通用外壳：一列两行的 grid 卡片（不用 flex），宽度随内容；内边距 4px。
 	const cardClass =
-		'grid max-w-full min-w-0 justify-self-start content-start gap-0.5 rounded-lg border border-border/70 bg-background/40 px-2.5 py-2 text-left'
+		'grid max-w-full min-w-0 justify-self-start content-start gap-0.5 rounded border border-border/70 bg-background/40 p-1 text-left'
 </script>
 
 <Popover.Root bind:open>
@@ -443,7 +479,7 @@
 									class="{cardClass} transition-colors hover:bg-accent/60"
 									onclick={() => void openChannel(channel)}
 								>
-									<span class="truncate text-xs font-medium text-foreground">{channel.name}</span>
+									<span class="truncate text-xs font-medium text-foreground" title={channel.name}>{truncateLabel(channel.name)}</span>
 									<span class="truncate font-mono text-[0.62rem] text-muted-foreground" title={channel.base_url}>{compactBaseUrl(channel.base_url)}</span>
 								</button>
 							{:else}
@@ -461,9 +497,13 @@
 					>
 						<div class="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] justify-start gap-2">
 							{#each comboCards as card (card.id)}
-								<div class="grid max-w-full min-w-0 justify-self-start content-center rounded-lg border border-border/70 bg-background/40 px-2.5 py-2">
+								<button
+									type="button"
+									class="grid max-w-full min-w-0 justify-self-start content-center rounded border border-border/70 bg-background/40 p-1 text-left transition-colors hover:bg-accent/60"
+									onclick={() => void openCombo(card)}
+								>
 									<span class="truncate text-xs text-foreground">{card.name}</span>
-								</div>
+								</button>
 							{:else}
 								<p class="px-1 py-4 text-xs text-muted-foreground">{t('harness.models.empty')}</p>
 							{/each}
@@ -483,6 +523,15 @@
 	onsubmit={saveChannel}
 	onprobe={(key, model) => channelStore.probe(key, model)}
 />
+
+<AliasDialog
+	bind:this={aliasDialog}
+	channels={aliasStore.channels}
+	onsubmit={saveAlias}
+	ondelete={(row) => aliasDeleteDialog?.show(row)}
+/>
+
+<AliasDeleteDialog bind:this={aliasDeleteDialog} onconfirm={removeAlias} />
 
 <style>
 	.tab-track {

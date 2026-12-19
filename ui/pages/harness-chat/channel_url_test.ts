@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { compactBaseUrl } from './channel_url.js'
+import { compactBaseUrl, truncateLabel } from './channel_url.js'
 
 describe('渠道卡片短地址', () => {
 	it('忽略协议、常见顶级域与版本段', () => {
@@ -14,5 +14,12 @@ describe('渠道卡片短地址', () => {
 		expect(compactBaseUrl('https://foo.bar/v1/')).toBe('foo.bar')
 		expect(compactBaseUrl('http://127.0.0.1:8080/v1')).toBe('127.0.0.1:8080')
 		expect(compactBaseUrl('')).toBe('')
+	})
+
+	it('展示省略：超过十个字就截断并补省略号', () => {
+		expect(truncateLabel('渠道 1 (26179)')).toBe('渠道 1 (2617…')
+		expect(truncateLabel('upstream-1.example')).toBe('upstream-1…')
+		expect(truncateLabel('短名')).toBe('短名')
+		expect(truncateLabel('1234567890')).toBe('1234567890')
 	})
 })
