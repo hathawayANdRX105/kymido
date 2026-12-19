@@ -32,6 +32,10 @@ export default defineConfig({
 		dedupe: ['svelte'],
 	},
 	server: {
+		// ui/ 在应用目录之外（../../.. 是仓库根），显式允许，避免 Vite 8 的 fs 限制把共享源码拒之门外。
+		fs: {
+			allow: [path.resolve(import.meta.dirname, '../../..')],
+		},
 		// 仅开发期：开发时前端壳与 API 跑在不同端口；生产环境两者同源提供服务。
 		proxy: {
 			// Harness 进程（/api/harness/*）：默认 http://127.0.0.1:3001。

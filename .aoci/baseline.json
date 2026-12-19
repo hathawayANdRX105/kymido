@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-11-30T14:02:07Z",
-  "updated_at": "2026-12-19T15:52:34Z",
+  "updated_at": "2026-12-19T16:17:37Z",
   "files": {
     ".agent/skill/zig-concurrency/SKILL.md": {
       "role": "index",
@@ -3574,9 +3574,9 @@
     },
     "apps/mobile/web/vite.config.ts": {
       "role": "observe",
-      "sha256": "aec34389f3a8f454abd1f3e0ac7fa4d99c6c937b0c26902ee42cba1fa04d65a4",
-      "size": 3272,
-      "normalized_sha256": "aec34389f3a8f454abd1f3e0ac7fa4d99c6c937b0c26902ee42cba1fa04d65a4"
+      "sha256": "1dd80e15fab4d8ca167ba8f011a9742bfa9d7caa7d8ab1a38ad2d63464765b26",
+      "size": 3477,
+      "normalized_sha256": "1dd80e15fab4d8ca167ba8f011a9742bfa9d7caa7d8ab1a38ad2d63464765b26"
     },
     "build.zig": {
       "role": "index",
