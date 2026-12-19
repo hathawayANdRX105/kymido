@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-11-30T14:02:07Z",
-  "updated_at": "2026-12-19T04:06:49Z",
+  "updated_at": "2026-12-19T04:09:15Z",
   "files": {
     ".agent/skill/zig-concurrency/SKILL.md": {
       "role": "index",
@@ -41,9 +41,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "cde1e79f6e91764c9f401c0bd1b2d680984e282a679f40734ae5c0504bec349f",
-      "size": 191873,
-      "normalized_sha256": "cde1e79f6e91764c9f401c0bd1b2d680984e282a679f40734ae5c0504bec349f"
+      "sha256": "0c8a4044d679b0b346ca7fa29220285641fdbba8f0b08f835b1c3f7025ce17d1",
+      "size": 191919,
+      "normalized_sha256": "0c8a4044d679b0b346ca7fa29220285641fdbba8f0b08f835b1c3f7025ce17d1"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -7230,15 +7230,15 @@
     },
     "ui/i18n/locales/en.json": {
       "role": "index",
-      "sha256": "71b60ccfe3d65fe0708e6858f0a9055bc37dc1eee1f1b31419b59ac2b83d6074",
-      "size": 51602,
-      "normalized_sha256": "71b60ccfe3d65fe0708e6858f0a9055bc37dc1eee1f1b31419b59ac2b83d6074"
+      "sha256": "035b2bbe9d2b1933ffa99457f4490e8cc0443fd3b072dc9a2b8e88e363c226c4",
+      "size": 51627,
+      "normalized_sha256": "035b2bbe9d2b1933ffa99457f4490e8cc0443fd3b072dc9a2b8e88e363c226c4"
     },
     "ui/i18n/locales/zh.json": {
       "role": "index",
-      "sha256": "a0a3241b18e1dd0e0737772cc423965fe3dfc436fa5d208d8f709680375cdfc4",
-      "size": 50833,
-      "normalized_sha256": "a0a3241b18e1dd0e0737772cc423965fe3dfc436fa5d208d8f709680375cdfc4"
+      "sha256": "b476e962ccb1b4d5427662d02c243a046218a768375c8e612bf0dde3608f6040",
+      "size": 50858,
+      "normalized_sha256": "b476e962ccb1b4d5427662d02c243a046218a768375c8e612bf0dde3608f6040"
     },
     "ui/i18n/resources_test.ts": {
       "role": "index",
@@ -10578,9 +10578,9 @@
     },
     "ui/shell/mobile_stage.svelte": {
       "role": "index",
-      "sha256": "4218e7cca1edb9502630df25c4721190902ba5f3d778715deceb63aef8e0daa9",
-      "size": 18958,
-      "normalized_sha256": "4218e7cca1edb9502630df25c4721190902ba5f3d778715deceb63aef8e0daa9"
+      "sha256": "d4faf3bec5f2829cfb9fff1c5f17914959733e3ef838bd914b3c4b6a93b12032",
+      "size": 18961,
+      "normalized_sha256": "d4faf3bec5f2829cfb9fff1c5f17914959733e3ef838bd914b3c4b6a93b12032"
     },
     "ui/shell/motion_swap.svelte": {
       "role": "index",

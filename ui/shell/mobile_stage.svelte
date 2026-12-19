@@ -71,17 +71,17 @@
 	/** 越过外侧静止位后的阻尼行程上限（px），到顶后不再跟随。 */
 	const OVERDRAG_PX = 90
 	/** 决断性甩动的前向投影时长（ms）。 */
-	const FLICK_PROJECTION_MS = 180
+	const FLICK_PROJECTION_MS = 200
 	/** 松手速度（px/ms）低于此值只按距离吸附。 */
-	const FLICK_MIN = 1.0
+	const FLICK_MIN = 0.6
 	/**
 	 * 甩动还必须"走过一段"：短促一抽不算翻页。低于 FLICK_MIN_TRAVEL 完全不投影；
 	 * 投影按距离线性爬坡到 FLICK_FULL_TRAVEL，甩得不够远就只带一半。
 	 */
-	const FLICK_MIN_TRAVEL = 60
-	const FLICK_FULL_TRAVEL = 120
-	/** 离开中间位需要跨过的面板宽度比例（越大越难翻页）；0.38 让手机宽度下的一次正常拖动就能过半。 */
-	const SNAP_RATIO = 0.38
+	const FLICK_MIN_TRAVEL = 40
+	const FLICK_FULL_TRAVEL = 100
+	/** 离开中间位需要跨过的面板宽度比例（越大越难翻页）；0.26 约一百像素即可过线，但小抖动仍会弹回。 */
+	const SNAP_RATIO = 0.26
 
 	const shiftValue = $derived(shift.current)
 	// 同一时刻只有一个面展开，因此两个进度不会同时增长。
