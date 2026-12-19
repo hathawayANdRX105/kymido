@@ -111,7 +111,7 @@
 			onblur={() => (focused = false)}
 			onkeydown={onkeydown}
 			rows={1}
-			class="h-8 max-h-44 min-h-0 w-full overflow-x-hidden overflow-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden resize-none border-0 bg-transparent px-4 py-1 text-[0.95rem] leading-6 text-foreground shadow-none outline-none field-sizing-fixed hover:border-0 hover:shadow-none light:hover:border-0 light:hover:shadow-none focus-visible:border-0 focus-visible:shadow-none focus-visible:ring-0 light:focus-visible:border-0 light:focus-visible:shadow-none disabled:bg-transparent disabled:opacity-70 dark:bg-transparent dark:disabled:bg-transparent"
+			class="composer-textarea h-8 max-h-44 min-h-0 w-full overflow-x-hidden overflow-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden resize-none border-0 bg-transparent px-4 py-1 text-[0.95rem] leading-6 text-foreground shadow-none outline-none field-sizing-fixed hover:border-0 hover:shadow-none light:hover:border-0 light:hover:shadow-none focus-visible:border-0 focus-visible:shadow-none focus-visible:ring-0 light:focus-visible:border-0 light:focus-visible:shadow-none disabled:bg-transparent disabled:opacity-70 dark:bg-transparent dark:disabled:bg-transparent"
 			placeholder={t('kit.chat.composer.placeholder')}
 			aria-label={t('kit.chat.composer.placeholder')}
 		/>
@@ -198,6 +198,11 @@
 	/* 运行中不禁用该键：loader 是可点的取消入口；禁用的淡出规则只属于空草稿的发送态。 */
 	.composer :global(.enter-button.is-running) {
 		opacity: 1;
+	}
+
+	/* placeholder 里的颜文字用补字字体，其余字符继续回退到界面字体。 */
+	.composer :global(.composer-textarea)::placeholder {
+		font-family: "Kaomoji Fallback", var(--ui-font-sans);
 	}
 
 </style>
