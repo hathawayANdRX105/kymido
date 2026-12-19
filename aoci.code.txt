@@ -564,7 +564,7 @@ hooks.svelte.ts[EE5T]: F:Merges four data sources into the alias card rows | R:c
 index.svelte[EU5S]: F:Is the alias page with its exported skeleton | R:code:ui/pages/relay-aliases/alias_card.svelte | A:- | S:A deep link opens the editor for the alias named in the edit query after the initial load; deletion is confirmed from the edit dialog, never from a list row
 routing_model.ts[EE6M]: F:Models the alias layers, their strategies and the upstream resolution | R:code:ui/api/aliases.ts | A:channelModelAlias,channelModelUpstream,initialRouting | S:Weights are no longer user-editable; initial routes use weight 1 and same-layer selectors replace manual ratios
 routing_model_test.ts[TE7L]: F:Tests alias layer routing and upstream resolution | R:code:ui/pages/relay-aliases/routing_model.ts | A:- | S:Covers layer boundaries, drag-and-drop ordering and validation; manual weight ordering is no longer part of the model
-view_model.ts[EE6T]: F:Merges the models, channel, monitor and usage-trend APIs into alias card rows | R:code:ui/pages/relay-aliases/routing_model.ts,code:ui/icon/catalog.ts | A:- | S:Metrics come from the usage ledger and probe availability rather than synthesis; the icon catalog is imported directly so the barrel never forces brand SVGs into the bundle
+view_model.ts[EE6T]: F:Merges the models and channel APIs into alias card rows | R:code:ui/pages/relay-aliases/routing_model.ts,code:ui/icon/catalog.ts | A:- | S:Metrics come from the usage ledger and probe availability rather than synthesis; the icon catalog is imported directly so the barrel never forces brand SVGs into the bundle
 view_model_test.ts[TE3T]: F:Tests the alias card row merge | R:code:ui/pages/relay-aliases/view_model.ts | A:- | S:-
 
 ===/<repository>/ui/pages/relay-channels/===
@@ -1076,15 +1076,6 @@ test_bootstrap.zig[TQ5T]: F:Opens an in-memory runtime with the presets schema a
 
 ===/<repository>/pkg/g2-presets/src/migrations/===
 0001_presets.sql[PB5T]: F:Creates the reusable preset table holding a kind, name, body and payload format | R:code:pkg/g2-presets/src/preset_service.zig | A:- | S:kind distinguishes preset families while format only describes the payload shape; body holds text or JSON text
-
-===/<repository>/ui/pages/relay-stats/===
-alias_usage_chart.svelte[EU6M]: F:Draws the stacked alias usage bar chart with a calls line, window tabs and a hovered-bucket popover | R:code:ui/pages/relay-stats/chart_model.ts,code:ui/pages/relay-stats/usage_model.ts | A:- | S:At most six named aliases plus an Other tail; the chart is driven by derived windows, not by raw trend rows
-chart_model.ts[EU5S]: F:Maps usage points into chart series: keeps the top aliases and folds the rest into a tail series | R:code:ui/pages/relay-stats/usage_model.ts | A:AliasChartSeries,aliasChartModel | S:The series identity belongs to the chart, not to any alias or label; the tail key is reserved
-chart_model_test.ts[TE4M]: F:Tests the alias chart model: series limits, tail folding and locale-independent labels | R:code:ui/pages/relay-stats/chart_model.ts | A:- | S:Uses fixed bucket timestamps so the window derivation stays deterministic
-hooks.svelte.ts[EU5T]: F:Is the stats page state: loads the usage trend and derives the chart windows | R:code:ui/pages/relay-stats/usage_model.ts,code:ui/api/usage.ts | A:StatsStore | S:A sequence number drops stale responses; a failed trend load keeps an empty list rather than fake rows
-index.svelte[EU5T]: F:Is the stats page: loads the trend on mount and renders the alias usage chart with its error state | R:code:ui/pages/relay-stats/hooks.svelte.ts,code:ui/pages/relay-stats/alias_usage_chart.svelte | A:- | S:Only the trend endpoint feeds the page; windows are derived in the store
-stats_skeleton.svelte[EU4T]: F:Is the stats page skeleton: header plus the usage chart card | R:code:ui/kit/skeleton/index.ts | A:- | S:-
-usage_model.ts[EU5T]: F:Folds hourly trend buckets into four chart windows, anchored at the newest bucket in the ledger rather than the wall clock | R:code:ui/api/usage.ts | A:AliasUsagePoint,buildUsageWindows | S:Anchoring at the newest bucket keeps data visible when the ledger is older than now; in a real system the newest bucket is the current hour
 
 ===/<repository>/.agent/skill/zig-concurrency/===
 SKILL.md[SR6S]: F:Documents Zig 0.17 concurrency rules for agents: std.Io structured concurrency, threads, mutexes, conditions, atomics and shutdown | R:- | A:- | S:The examples target std.Io with an io handle rather than the 0.15 Thread.Mutex recipes public references still show; on this phone test binaries need -Dcpu=baseline

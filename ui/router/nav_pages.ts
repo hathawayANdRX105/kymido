@@ -7,7 +7,6 @@ import OverviewSkeleton from '$ui/pages/overview/overview_skeleton.svelte'
 import HarnessChatSkeleton from '$ui/pages/harness-chat/harness_chat_skeleton.svelte'
 import AliasesSkeleton from '$ui/pages/relay-aliases/aliases_skeleton.svelte'
 import ChannelsSkeleton from '$ui/pages/relay-channels/channels_skeleton.svelte'
-import StatsSkeleton from '$ui/pages/relay-stats/stats_skeleton.svelte'
 
 export const pageItems = {
 	overview: {
@@ -40,14 +39,6 @@ export const pageItems = {
 		icon: 'network',
 		page: () => import('$ui/pages/relay-channels/index.svelte'),
 		skeleton: ChannelsSkeleton,
-		requiresAdmin: true,
-	},
-	stats: {
-		id: 'stats',
-		labelKey: 'relay.nav.item.stats',
-		icon: 'chart-bar',
-		page: () => import('$ui/pages/relay-stats/index.svelte'),
-		skeleton: StatsSkeleton,
 		requiresAdmin: true,
 	},
 } satisfies Record<string, NavItem>

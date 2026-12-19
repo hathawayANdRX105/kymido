@@ -231,7 +231,6 @@
       "item": {
         "aliases": "别名",
         "channels": "渠道",
-        "stats": "统计",
         "currency": "货币",
         "gw_health": "网关健康",
         "leaderboard": "排行榜",
@@ -553,24 +552,6 @@
       },
       "unit": {
         "tokens": "tokens"
-      }
-    },
-    "stats": {
-      "title": "统计",
-      "description": "用量与探针图表",
-      "chart": {
-        "title": "别名用量",
-        "description_prefix": "每个模型别名的使用量 · ",
-        "description_suffix": " 窗口",
-        "tab_today": "今天",
-        "tab_week": "本周",
-        "tab_month": "本月",
-        "tab_year": "今年",
-        "tokens": "Tokens",
-        "calls": "调用次数",
-        "usage": "用量",
-        "other": "其他",
-        "empty": "该窗口没有用量记录。"
       }
     },
     "channels": {

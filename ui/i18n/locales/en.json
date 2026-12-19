@@ -231,7 +231,6 @@
       "item": {
         "aliases": "Aliases",
         "channels": "Channels",
-        "stats": "Stats",
         "currency": "Currency",
         "gw_health": "Gateway health",
         "leaderboard": "Leaderboard",
@@ -553,24 +552,6 @@
       },
       "unit": {
         "tokens": "tokens"
-      }
-    },
-    "stats": {
-      "title": "Stats",
-      "description": "Usage and probe charts",
-      "chart": {
-        "title": "Alias usage",
-        "description_prefix": "Usage per model alias · ",
-        "description_suffix": " window",
-        "tab_today": "Today",
-        "tab_week": "This week",
-        "tab_month": "This month",
-        "tab_year": "This year",
-        "tokens": "Tokens",
-        "calls": "Calls",
-        "usage": "Usage",
-        "other": "Other",
-        "empty": "No usage recorded for this window."
       }
     },
     "channels": {

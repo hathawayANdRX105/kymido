@@ -38,7 +38,6 @@ export function navDomains(harnessEnabled = true): NavDomain[] {
 					items: [
 						pageItems.aliases,
 						pageItems.channels,
-						pageItems.stats,
 					],
 				},
 			],

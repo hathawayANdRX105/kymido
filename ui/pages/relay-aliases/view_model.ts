@@ -1,7 +1,7 @@
 // 别名页面视图模型：把 `/api/models` 与 `/api/channel`
 // 汇合成一行卡片数据（价格、上下文、状态与渠道/上游关系）。
 //
-// 用量与探针指标不再进卡片；它们归统计页（见 pages/relay-stats）。
+// 用量与探针指标不进卡片。
 
 import {
 	channelModelAlias,
