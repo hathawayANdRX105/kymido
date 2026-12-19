@@ -144,14 +144,8 @@ start_backend() {
     for attempt in 1 2 3; do
         pick_free_port || { echo "[dev] cannot find a free backend port; aborting." >&2; return 1; }
         BACKEND_PORT="${REPLY}"
-        pick_free_port || { echo "[dev] cannot find a free harness port; aborting." >&2; return 1; }
-        HARNESS_PORT="${REPLY}"
-        pick_free_port || { echo "[dev] cannot find a free gateway port; aborting." >&2; return 1; }
-        GATEWAY_PORT="${REPLY}"
         export KYMIDO_LISTEN="127.0.0.1:${BACKEND_PORT}"
-        export KYMIDO_HARNESS_LISTEN="127.0.0.1:${HARNESS_PORT}"
-        export GATEWAY_LISTEN="127.0.0.1:${GATEWAY_PORT}"
-        echo "[dev] starting bootstrap (http ${KYMIDO_LISTEN}, harness ${KYMIDO_HARNESS_LISTEN}, gateway ${GATEWAY_LISTEN}) ..."
+        echo "[dev] starting single-process backend (http ${KYMIDO_LISTEN}) ..."
         "${BACKEND_BIN}" serve >"${BACKEND_LOG}" 2>&1 &
         BACKEND_PID=$!
         ready=0
@@ -183,10 +177,8 @@ echo "[dev] seeding random demo data ..."
 pick_free_port "${FRONTEND_PORT:-}" || { echo "[dev] cannot find a free frontend port; aborting." >&2; exit 1; }
 FRONTEND_PORT="${REPLY}"
 echo "[dev] session ${SESSION_NAME}"
-echo "[dev]   http     http://127.0.0.1:${BACKEND_PORT}  db=${DB_FILE}"
+echo "[dev]   backend  http://127.0.0.1:${BACKEND_PORT}  models=${DB_FILE}  sessions=${HARNESS_DIR}/sessions.db"
 echo "[dev]   console  http://127.0.0.1:${FRONTEND_PORT}"
-echo "[dev]   harness  http://127.0.0.1:${HARNESS_PORT}  ${HARNESS_DIR}/sessions.db"
-echo "[dev]   gateway  http://127.0.0.1:${GATEWAY_PORT}"
 # 后端看门狗：Vite 运行期间若后端异常退出，记录日志并在同一端口重启
 # （库保留不重置），避免控制台持续 502；前端端口关闭时随之收尾。
 if [ "${KYMIDO_DEV_WATCH:-1}" = "1" ]; then
@@ -225,4 +217,4 @@ if [ "${KYMIDO_DEV_WATCH:-1}" = "1" ]; then
 ) &
   WATCH_PID=$!
 fi
-cd "${REPO_ROOT}/apps/mobile/web" && VITE_API_TARGET="http://127.0.0.1:${BACKEND_PORT}" VITE_HARNESS_TARGET="http://127.0.0.1:${HARNESS_PORT}" VITE_GATEWAY_TARGET="http://127.0.0.1:${GATEWAY_PORT}" pnpm dev --port "${FRONTEND_PORT}" --strictPort
+cd "${REPO_ROOT}/apps/mobile/web" && VITE_API_TARGET="http://127.0.0.1:${BACKEND_PORT}" pnpm dev --port "${FRONTEND_PORT}" --strictPort

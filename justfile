@@ -1,8 +1,7 @@
 # kymido 的日常命令。
 # 语言选择：`just`——支持空格、`.zig-cache` 依赖、以及真正的 shebang 配方。
 #
-# 产品：kymido-mobile（一个可执行文件，多角色：
-#   serve 启动器 / http 管理面 / harness Harness HTTP / gateway 模型网关）。
+# 产品：kymido-mobile（单进程：一个 HTTP 监听承接管理面 + Harness + 内嵌 gateway）。
 
 default:
     @just --list
@@ -27,24 +26,23 @@ test-module module="api" engine="sqlite":
 test-filter filter engine="sqlite":
     zig build test -Dengine={{engine}} -Dtest-filter={{filter}}
 
-# 本地运行（启动器会拉起 http / harness / gateway 三个进程）。
-# 端口可用 KYMIDO_LISTEN / KYMIDO_HARNESS_LISTEN / GATEWAY_LISTEN 覆盖。
+# 本地运行（单进程后端；监听地址可用 KYMIDO_LISTEN 覆盖）。
 run *args:
     zig build run-dev -- {{args}}
 
 # 检查格式。
 fmt:
-    zig fmt --check pkg/g0-core pkg/g1-bootstrap pkg/g1-gateway pkg/g2-harness pkg/g2-reply pkg/g2-presets apps tests build.zig
+    zig fmt --check src apps tests build.zig
 
 # 应用格式。
 fmt-fix:
-    zig fmt pkg/g0-core pkg/g1-bootstrap pkg/g1-gateway pkg/g2-harness pkg/g2-reply pkg/g2-presets apps tests build.zig
+    zig fmt src apps tests build.zig
 
 # 构建前端到 apps/mobile/web/dist。
 web-build:
     pnpm -C apps/mobile/web build
 
-# 开发入口：三个后端进程 + 前端 dev 服务器 + 随机演示数据（需要 pnpm）。
+# 开发入口：单进程后端 + 前端 dev 服务器 + 随机演示数据（需要 pnpm）。
 dev:
     ./apps/mobile/mobile.sh
 

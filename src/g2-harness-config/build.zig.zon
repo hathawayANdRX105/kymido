@@ -1,0 +1,8 @@
+.{
+    .name = .kymido_harness_config,
+    .version = "0.0.0",
+    .fingerprint = 0xaf5f76d1b5de8c57,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{},
+    .paths = .{""},
+}

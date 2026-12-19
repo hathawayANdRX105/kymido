@@ -36,26 +36,30 @@ export default defineConfig({
 		fs: {
 			allow: [path.resolve(import.meta.dirname, '../../..')],
 		},
-		// 仅开发期：开发时前端壳与 API 跑在不同端口；生产环境两者同源提供服务。
+		// 仅开发期：开发时前端壳与后端跑在不同端口；生产环境两者同源提供服务。
+		// 后端是单进程：管理面、Harness 与内嵌 gateway 共用同一个监听端口。
 		proxy: {
-			// Harness 进程（/api/harness/*）：默认 http://127.0.0.1:3001。
 			'/api/harness': {
-				target: process.env.VITE_HARNESS_TARGET ?? 'http://127.0.0.1:3001',
+				target: process.env.VITE_API_TARGET ?? 'http://127.0.0.1:3000',
 				changeOrigin: true,
 			},
 			'/api': {
-				// 管理面进程（reply + presets）：config/server.listen。
+				// 管理面（reply + presets）：config/server.listen。
 				// 仅开发期：可用 VITE_API_TARGET 覆盖，供随机端口的开发启动使用。
 				target: process.env.VITE_API_TARGET ?? 'http://127.0.0.1:3000',
 				changeOrigin: true,
 			},
-			// 网关进程（模型请求）：/v1、/v1/*、/v1beta*。
+			// 内嵌网关（模型请求）：/v1、/v1/*、/v1beta*、/healthz。
 			'/v1': {
-				target: process.env.VITE_GATEWAY_TARGET ?? 'http://127.0.0.1:3002',
+				target: process.env.VITE_API_TARGET ?? 'http://127.0.0.1:3000',
 				changeOrigin: true,
 			},
 			'/v1beta': {
-				target: process.env.VITE_GATEWAY_TARGET ?? 'http://127.0.0.1:3002',
+				target: process.env.VITE_API_TARGET ?? 'http://127.0.0.1:3000',
+				changeOrigin: true,
+			},
+			'/healthz': {
+				target: process.env.VITE_API_TARGET ?? 'http://127.0.0.1:3000',
 				changeOrigin: true,
 			},
 		},

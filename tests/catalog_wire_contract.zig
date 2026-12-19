@@ -1,15 +1,14 @@
-//! 控制面契约的 golden fixture 测试。
+//! 目录记录契约的 golden fixture 测试。
 //!
-//! `fixtures/gateway-catalog.json` 是 `GET /api/gateway/catalog` 响应形状的
-//! 一份冻结样本（全部为假数据）。kymido 管理面仓持有同一份文件，两端以它
-//! 作为契约漂移探测器：任一端改变线上形状（字段增删/改名/单位）都必须同时
-//! 更新两份 fixture 并 bump `SyncMeta.schema_version`，否则本测试失败。
+//! 单进程形态下不再有 `/api/gateway/*` 控制面 HTTP，但管理面与内嵌网关之间
+//! 仍共用 `gateway_catalog_wire` 的目录记录形状：fixture 冻结字段、单位与
+//! schema 版本，改形状必须同步更新 fixture 与解析测试。
 //!
 //! 单位约定：`prices` 的三个字段已是内部单位/M（500_000 内部单位 = $1），
 //! 解析侧不得再乘 `internal_units_per_dollar`。
 
 const std = @import("std");
-const gateway_wire = @import("gateway_wire");
+const gateway_wire = @import("gateway_catalog_wire");
 const CatalogWire = gateway_wire.CatalogWire;
 
 const fixture = @embedFile("fixtures/gateway-catalog.json");

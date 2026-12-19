@@ -15,11 +15,13 @@ pub fn build(b: *std.Build) void {
     const reply_pkg = b.dependency("reply", .{ .target = target, .optimize = optimize });
     const presets_pkg = b.dependency("presets", .{ .target = target, .optimize = optimize });
     const harness_pkg = b.dependency("harness", .{ .target = target, .optimize = optimize });
+    const harness_http_pkg = b.dependency("harness_http", .{ .target = target, .optimize = optimize });
+    const harness_tools_pkg = b.dependency("harness_tools", .{ .target = target, .optimize = optimize });
 
     const reply = reply_pkg.module("reply");
     const presets = presets_pkg.module("presets");
-    const harness = harness_pkg.module("harness");
-    const harness_extension = harness_pkg.module("harness_extension");
+    const harness = harness_http_pkg.module("harness");
+    const harness_extension = harness_http_pkg.module("harness_extension");
     const harness_native = harness_pkg.module("mi_harness");
 
     // 产品自己的 schema 选择：reply + presets 两个账本。
@@ -60,7 +62,7 @@ pub fn build(b: *std.Build) void {
 
     const exe = b.addExecutable(.{ .name = "kymido-mobile", .root_module = exe_module });
     // harness 的 ripgrep 静态库由它自己的 cargo step 构建（若该平台支持）。
-    if (harness_pkg.builder.top_level_steps.get("grep")) |grep| exe.step.dependOn(&grep.step);
+    if (harness_tools_pkg.builder.top_level_steps.get("grep")) |grep| exe.step.dependOn(&grep.step);
     b.installArtifact(exe);
 
     const tests = b.addTest(.{ .root_module = schema_module });

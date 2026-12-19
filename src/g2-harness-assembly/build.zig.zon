@@ -1,0 +1,11 @@
+.{
+    .name = .kymido_harness_assembly,
+    .version = "0.0.0",
+    .fingerprint = 0x1317bf2a39558127,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        .harness_types = .{ .path = "../g2-harness-types" },
+        .harness_tools = .{ .path = "../g2-harness-tools" },
+    },
+    .paths = .{""},
+}
