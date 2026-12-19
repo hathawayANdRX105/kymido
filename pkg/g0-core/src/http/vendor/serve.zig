@@ -246,8 +246,9 @@ const max_auto_workers: usize = 16;
 const fallback_auto_workers: usize = 4;
 
 /// worker 线程栈大小：连接循环只在栈上放两个 4 KiB 的读写缓冲，
-/// h2c 桥接再深一层；512 KiB 留足余量且远小于默认 16 MiB。
-const worker_stack_bytes: usize = 512 * 1024;
+/// h2c 桥接再深一层；但管理面会在线程里发起 TLS 上游请求，
+/// Zig 的 TLS 1.3 ML-KEM 握手在 debug 构建下需要更大的栈，故给 4 MiB。
+const worker_stack_bytes: usize = 4 * 1024 * 1024;
 
 /// 拒绝响应写入用的栈缓冲，503 报文远小于该值。
 const refuse_write_buffer_bytes: usize = 256;

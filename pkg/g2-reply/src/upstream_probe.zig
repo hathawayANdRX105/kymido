@@ -154,6 +154,35 @@ pub fn headersFromSettings(a: std.mem.Allocator, settings: std.json.Value) ![]co
     return out.toOwnedSlice(a);
 }
 
+const HostName = std.Io.net.HostName;
+
+/// Android 上 Zig 的 std 解析器读不到 /etc/resolv.conf，域名解析会 NameServerFailure；
+/// 这里改用 libc 的 getaddrinfo（bionic 走系统 netd）拿到 IPv4 地址。
+fn resolveHostViaLibc(a: std.mem.Allocator, host: []const u8) !?HostName {
+    if (std.Io.net.IpAddress.parseIp4(host, 0)) |_| return null else |_| {}
+    if (std.Io.net.IpAddress.parseIp6(host, 0)) |_| return null else |_| {}
+    var name_buf: [HostName.max_len:0]u8 = undefined;
+    if (host.len > HostName.max_len) return error.InvalidHostName;
+    @memcpy(name_buf[0..host.len], host);
+    name_buf[host.len] = 0;
+    var hints: std.c.addrinfo = std.mem.zeroes(std.c.addrinfo);
+    hints.family = std.c.AF.INET;
+    hints.socktype = std.c.SOCK.STREAM;
+    hints.protocol = std.c.IPPROTO.TCP;
+    var res: ?*std.c.addrinfo = null;
+    const rc = std.c.getaddrinfo(&name_buf, null, &hints, &res);
+    if (rc != @as(std.c.EAI, @fromBackingInt(0))) return error.UnknownHostName;
+    defer std.c.freeaddrinfo(res.?);
+    const addr = res.?.addr orelse return error.UnknownHostName;
+    if (addr.family != std.c.AF.INET) return error.UnknownHostName;
+    const sin: *const std.posix.sockaddr.in = @ptrCast(@alignCast(addr));
+    const octets: *const [4]u8 = @ptrCast(&sin.addr);
+    const ip_text = try std.fmt.allocPrint(a, "{d}.{d}.{d}.{d}", .{
+        octets[0], octets[1], octets[2], octets[3],
+    });
+    return try HostName.init(ip_text);
+}
+
 fn doHttp(
     a: std.mem.Allocator,
     io: std.Io,
@@ -167,6 +196,74 @@ fn doHttp(
 
     var body_writer: std.Io.Writer.Allocating = .init(a);
     errdefer body_writer.deinit();
+
+    // 域名 https 请求：先用 libc 解析成 IPv4 直连，再用域名做 TLS SNI/证书校验。
+    const uri = try std.Uri.parse(url);
+    var custom_connection: ?*std.http.Client.Connection = null;
+    if (std.ascii.eqlIgnoreCase(uri.scheme, "https")) resolved: {
+        var host_buf: [HostName.max_len]u8 = undefined;
+        const host_component = uri.host orelse break :resolved;
+        const host_bytes = host_component.toRaw(&host_buf) catch break :resolved;
+        const ip_host = (resolveHostViaLibc(a, host_bytes) catch break :resolved) orelse break :resolved;
+        const domain_host = HostName.init(try a.dupe(u8, host_bytes)) catch break :resolved;
+        const port: u16 = uri.port orelse 443;
+        // connectTcpOptions 直接建 TLS，需要 client.now / ca_bundle 已就绪（request 才会懒初始化）。
+        if (client.now == null) {
+            var bundle: std.crypto.Certificate.Bundle = .empty;
+            defer bundle.deinit(client.allocator);
+            const now = std.Io.Clock.real.now(io);
+            bundle.rescan(client.allocator, io, now) catch return error.CertificateBundleLoadFailure;
+            try client.ca_bundle_lock.lock(io);
+            defer client.ca_bundle_lock.unlock(io);
+            client.now = now;
+            std.mem.swap(std.crypto.Certificate.Bundle, &client.ca_bundle, &bundle);
+        }
+        custom_connection = client.connectTcpOptions(.{
+            .host = ip_host,
+            .port = port,
+            .protocol = .tls,
+            .proxied_host = domain_host,
+            .proxied_port = port,
+        }) catch break :resolved;
+    }
+
+    if (custom_connection) |connection| {
+        var req = try client.request(method, uri, .{
+            .connection = connection,
+            .keep_alive = false,
+            .redirect_behavior = .unhandled,
+            .extra_headers = headers,
+        });
+        defer req.deinit();
+        if (payload) |body_payload| {
+            req.transfer_encoding = .{ .content_length = body_payload.len };
+            var body = try req.sendBodyUnflushed(&.{});
+            try body.writer.writeAll(body_payload);
+            try body.end();
+            try req.connection.?.flush();
+        } else {
+            try req.sendBodiless();
+        }
+        var response = try req.receiveHead(&.{});
+        const decompress_buffer: []u8 = switch (response.head.content_encoding) {
+            .identity => &.{},
+            .zstd => try client.allocator.alloc(u8, std.compress.zstd.default_window_len),
+            .deflate, .gzip => try client.allocator.alloc(u8, std.compress.flate.max_window_len),
+            .compress => return error.UnsupportedCompressionMethod,
+        };
+        defer if (decompress_buffer.len > 0) client.allocator.free(decompress_buffer);
+        var transfer_buffer: [64]u8 = undefined;
+        var decompress: std.http.Decompress = undefined;
+        const reader = response.readerDecompressing(&transfer_buffer, &decompress, decompress_buffer);
+        _ = reader.streamRemaining(&body_writer.writer) catch |err| switch (err) {
+            error.ReadFailed => return response.bodyErr().?,
+            else => |e| return e,
+        };
+        return .{
+            .status = @backingInt(response.head.status),
+            .body = try body_writer.toOwnedSlice(),
+        };
+    }
 
     const res = try client.fetch(.{
         .location = .{ .url = url },

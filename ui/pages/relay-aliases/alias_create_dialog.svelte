@@ -172,7 +172,6 @@
 				<PresetPicker
 					kind="aliases.description"
 					onapply={(preset) => (description = preset.body)}
-					saveCurrent={() => description.trim() || null}
 				/>
 				<Field.Description class="text-xs">{t('relay.aliases.form.icon_desc')}</Field.Description>
 				<IconPicker bind:value={iconSelection} category="llm" />
