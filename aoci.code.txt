@@ -69,8 +69,8 @@ index.svelte.ts[EL6T]: F:Selects the active locale and exposes the translation f
 resources_test.ts[TL7M]: F:Verifies that both locale catalogues carry the same key set and no empty value | R:code:ui/i18n/locales/en.json,code:ui/i18n/locales/zh.json | A:- | S:This test is the only thing that keeps a translation from drifting into a raw key on screen; the alias routing copy for all four selectors is checked in both locales
 
 ===/<repository>/ui/i18n/locales/===
-en.json[EL7L]: F:Provides the English message catalogue for every console page | R:code:ui/i18n/index.svelte.ts | A:- | S:Key sets must match the Chinese catalogue; a missing key shows the raw key name. The placeholder keeps the project kaomoji, whose rarer marks depend on font coverage.
-zh.json[EL7L]: F:Provides the Chinese message catalogue for every console page | R:code:ui/i18n/index.svelte.ts | A:- | S:Key sets must match the English catalogue; a missing key shows the raw key name. The placeholder keeps the project kaomoji, whose rarer marks depend on font coverage.
+en.json[EL7L]: F:Provides the English message catalogue for every console page | R:code:ui/i18n/index.svelte.ts | A:- | S:Key sets must match the Chinese catalogue exactly, because a missing key falls back to the raw key name on screen.
+zh.json[EL7L]: F:Provides the Chinese message catalogue for every console page | R:code:ui/i18n/index.svelte.ts | A:- | S:Key sets must match the English catalogue exactly, because a missing key falls back to the raw key name on screen.
 
 ===/<repository>/ui/kit/action-icon/===
 action_glyph.svelte[EU4T]: F:Renders the static glyph a three-state action icon shows | R:code:ui/kit/action-icon/action_icon.svelte | A:- | S:-
@@ -128,7 +128,7 @@ chart_utils.ts[EU4T]: F:Provides the chart configuration helpers | R:code:ui/kit
 index.ts[EU3T]: F:Re-exports the chart family | R:code:ui/kit/chart/chart_container.svelte | A:- | S:-
 
 ===/<repository>/ui/kit/chat-composer/===
-chat_composer.svelte[EU5M]: F:Is the chat composer: auto-growing, Enter sends and Shift+Enter breaks the line | R:code:ui/kit/button/button.svelte,code:ui/kit/textarea/textarea.svelte,code:ui/kit/beam/index.ts | A:- | S:It reuses kit controls; while running the send button is the spinner cancel action and only the outer ComposerBeam stays; the placeholder stack starts with Kaomoji Fallback for rare glyphs
+chat_composer.svelte[EU5M]: F:Is the chat composer: auto-growing, Enter sends and Shift+Enter breaks the line | R:code:ui/kit/button/button.svelte,code:ui/kit/textarea/textarea.svelte,code:ui/kit/beam/index.ts | A:- | S:It reuses kit controls; while running the send button becomes the spinner cancel action and the textarea beam is disabled so only the outer border-only ComposerBeam remains
 index.ts[EU3T]: F:Re-exports the chat composer | R:code:ui/kit/chat-composer/chat_composer.svelte | A:- | S:-
 
 ===/<repository>/ui/kit/chat-message/===
@@ -618,7 +618,7 @@ swipe_axis_test.ts[TU3T]: F:Tests the swipe axis decision: horizontal bias, vert
 
 ===/<repository>/ui/theme/===
 index.svelte.ts[EE4T]: F:Switches the theme preset through the data-theme attribute and keeps the user override in local storage | R:- | A:- | S:It writes only data-theme and never the dark class, because the class would detach the preset from Tailwind's dark variant
-tokens.css[FV9L]: F:Defines console theme and layout tokens under the shared shadcn variable contract | R:code:ui/theme/index.svelte.ts | A:- | S:Shared UI sources outside the Vite root must remain in the Tailwind @source scan; the token names support both dark and light presets; overscroll-behavior-x is none on html and body so Android Chrome's horizontal overscroll cannot become back navigation; the Kaomoji Fallback faces are unicode-range subsets (marks, shapes, Tibetan) loaded only when those codepoints render, and the marks subset also carries the middle dot and both subscript parens so combining marks attach within one font
+tokens.css[FV9L]: F:Defines console theme and layout tokens under the shared shadcn variable contract | R:code:ui/theme/index.svelte.ts | A:- | S:Shared UI sources outside the Vite root must remain in the Tailwind @source scan; the token names support both dark and light presets; overscroll-behavior-x is none on html and body so Android Chrome's horizontal overscroll cannot become back navigation
 
 ===/<repository>/ui/icon/animated/===
 index.ts[LA4T]: F:Re-exports the animated icon components, the spinner and the thinking orb with their types | R:code:ui/icon/animated/spinner/index.ts,code:ui/icon/animated/thinking-orb/index.ts | A:- | S:-

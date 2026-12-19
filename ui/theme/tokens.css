@@ -575,24 +575,3 @@
     font-weight: 100 to 900;
     font-display: swap;
 }
-
-/* 颜文字补字：只打包 placeholder 需要的几个非拉丁字形。unicode-range 让
- * 浏览器只在对应码点出现时才下载，中文和正文仍走系统字体与 Geist。 */
-@font-face {
-    font-family: "Kaomoji Fallback";
-    src: url("/fonts/kaomoji-marks.woff") format("woff");
-    unicode-range: U+00B7, U+02C4, U+0311, U+0348, U+208D, U+208E;
-    font-display: swap;
-}
-@font-face {
-    font-family: "Kaomoji Fallback";
-    src: url("/fonts/kaomoji-shapes.woff") format("woff");
-    unicode-range: U+25DE;
-    font-display: swap;
-}
-@font-face {
-    font-family: "Kaomoji Fallback";
-    src: url("/fonts/kaomoji-tibetan.woff") format("woff");
-    unicode-range: U+0F1D;
-    font-display: swap;
-}

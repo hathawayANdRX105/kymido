@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-11-30T14:02:07Z",
-  "updated_at": "2026-12-19T05:23:59Z",
+  "updated_at": "2026-12-19T05:34:50Z",
   "files": {
     ".agent/skill/zig-concurrency/SKILL.md": {
       "role": "index",
@@ -41,9 +41,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "23e6329de2bd12adbcbb4e15f4e1ae19f220e0f657296ea3fd91e3201ad02bf6",
-      "size": 192173,
-      "normalized_sha256": "23e6329de2bd12adbcbb4e15f4e1ae19f220e0f657296ea3fd91e3201ad02bf6"
+      "sha256": "e563298f2a8a1e4742da9b69469b0fac733ba5640faa042abcd1e8abe517697a",
+      "size": 191815,
+      "normalized_sha256": "e563298f2a8a1e4742da9b69469b0fac733ba5640faa042abcd1e8abe517697a"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -7133,21 +7133,6 @@
       "sha256": "e24cec106619c03f0b3519e31b9bc55e0d5e926b6a95b8d798cd8cef215b1505",
       "size": 69436
     },
-    "ui/assets/fonts/kaomoji-marks.woff": {
-      "role": "observe",
-      "sha256": "144a34cb77efbd5a426818fdf29d4c26869056c5a0995861faacb78fcae7cddd",
-      "size": 3440
-    },
-    "ui/assets/fonts/kaomoji-shapes.woff": {
-      "role": "observe",
-      "sha256": "8916718baff76736a7351d21aa8605291d1a7a22523291303d7024e84726ad5c",
-      "size": 1356
-    },
-    "ui/assets/fonts/kaomoji-tibetan.woff": {
-      "role": "observe",
-      "sha256": "731d87f0656ff3b9a7104b14863ebdafed77d116d084fec37f693ef66c7a7ea9",
-      "size": 1808
-    },
     "ui/assets/fonts/space-grotesk-variable.woff2": {
       "role": "observe",
       "sha256": "3a802feb22ac6e9aee6dd9a7b078bb197d353c364418f45fcdcc99b363703d5d",
@@ -7245,15 +7230,15 @@
     },
     "ui/i18n/locales/en.json": {
       "role": "index",
-      "sha256": "035b2bbe9d2b1933ffa99457f4490e8cc0443fd3b072dc9a2b8e88e363c226c4",
-      "size": 51627,
-      "normalized_sha256": "035b2bbe9d2b1933ffa99457f4490e8cc0443fd3b072dc9a2b8e88e363c226c4"
+      "sha256": "5f7ea3a070ad3d707013997f17ae5715928bd783ee4788226ff2b32d7c71ff6f",
+      "size": 51597,
+      "normalized_sha256": "5f7ea3a070ad3d707013997f17ae5715928bd783ee4788226ff2b32d7c71ff6f"
     },
     "ui/i18n/locales/zh.json": {
       "role": "index",
-      "sha256": "b476e962ccb1b4d5427662d02c243a046218a768375c8e612bf0dde3608f6040",
-      "size": 50858,
-      "normalized_sha256": "b476e962ccb1b4d5427662d02c243a046218a768375c8e612bf0dde3608f6040"
+      "sha256": "ed535ca9f68b5cc88a02a8100c8a2d9520adea8be50cd6aed2821e077b6bd08e",
+      "size": 50828,
+      "normalized_sha256": "ed535ca9f68b5cc88a02a8100c8a2d9520adea8be50cd6aed2821e077b6bd08e"
     },
     "ui/i18n/resources_test.ts": {
       "role": "index",
@@ -8271,9 +8256,9 @@
     },
     "ui/kit/chat-composer/chat_composer.svelte": {
       "role": "index",
-      "sha256": "a4933f35ad8a09e03e81f110e780e0445c24e1868fecf7daed9bf701d5a3aa0f",
-      "size": 7855,
-      "normalized_sha256": "a4933f35ad8a09e03e81f110e780e0445c24e1868fecf7daed9bf701d5a3aa0f"
+      "sha256": "0b19bc4a144a9dc82993bf0bd6894a54cfc98c293d3f8b710324adba6fa49ff7",
+      "size": 7628,
+      "normalized_sha256": "0b19bc4a144a9dc82993bf0bd6894a54cfc98c293d3f8b710324adba6fa49ff7"
     },
     "ui/kit/chat-composer/index.ts": {
       "role": "index",
@@ -10665,9 +10650,9 @@
     },
     "ui/theme/tokens.css": {
       "role": "index",
-      "sha256": "e0ef01a5d33ae480b0777d5700c596684c18912199d95936a8e069c564bbbda6",
-      "size": 24979,
-      "normalized_sha256": "e0ef01a5d33ae480b0777d5700c596684c18912199d95936a8e069c564bbbda6"
+      "sha256": "8213c8e44dcd1e3471108c4be0338e14ee4cf8f92c081bcae33534acf563b413",
+      "size": 24258,
+      "normalized_sha256": "8213c8e44dcd1e3471108c4be0338e14ee4cf8f92c081bcae33534acf563b413"
     }
   },
   "managed_scope": {

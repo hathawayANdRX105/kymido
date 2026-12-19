@@ -1396,7 +1396,7 @@
         "output": "Output"
       },
       "composer": {
-        "placeholder": "Type your message here ₍˄·͈༝·͈˄₎◞ ̑̑",
+        "placeholder": "Type your message here",
         "hint": "Enter to send · Shift+Enter for newline",
         "tokens": "~{count} tokens",
         "send": "Send",
