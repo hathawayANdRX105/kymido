@@ -289,9 +289,8 @@
 		}
 	})
 
-	// 渠道卡片：收起菜单后打开该渠道的详情配置。
+	// 渠道卡片：打开该渠道的详情配置；菜单保持显示，直到点其他地方自然收起。
 	async function openChannel(channel: ChannelDto): Promise<void> {
-		open = false
 		await ensureChannelStore()
 		const row = channelStore.findRow(channel.key)
 		if (row) channelDialog?.show(row)
@@ -305,9 +304,8 @@
 		await harnessModelState.refresh()
 	}
 
-	// combo 卡片：收起菜单后打开该别名的配置详情页。
+	// combo 卡片：打开该别名的配置详情页；菜单保持显示直到点其他地方。
 	async function openCombo(card: ModelCard): Promise<void> {
-		open = false
 		await ensureAliasStore()
 		const key = card.source?.model.source_key
 		const row =
