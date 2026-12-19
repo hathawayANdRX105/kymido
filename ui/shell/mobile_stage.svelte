@@ -341,9 +341,11 @@
 	function onTouchMove(event: TouchEvent): void {
 		if (!touchOrigin || event.touches.length !== 1) return
 		const touch = event.touches[0]
-		if (decideSwipeAxis(touch.clientX - touchOrigin.x, touch.clientY - touchOrigin.y) === 'h') {
-			event.preventDefault()
-		}
+		const dx = touch.clientX - touchOrigin.x
+		const dy = touch.clientY - touchOrigin.y
+		// 比翻面更早判定：Chrome 的过度滚动导航在最初几像素就启动，
+		// 等到 10px 再 preventDefault 已经晚了。竖向仍归页面滚动。
+		if (Math.abs(dx) > 2 && Math.abs(dx) >= Math.abs(dy)) event.preventDefault()
 	}
 
 	function onTouchEnd(): void {
