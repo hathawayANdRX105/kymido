@@ -128,7 +128,7 @@ chart_utils.ts[EU4T]: F:Provides the chart configuration helpers | R:code:ui/kit
 index.ts[EU3T]: F:Re-exports the chart family | R:code:ui/kit/chart/chart_container.svelte | A:- | S:-
 
 ===/<repository>/ui/kit/chat-composer/===
-chat_composer.svelte[EU5M]: F:Is the chat composer: auto-growing, Enter sends and Shift+Enter breaks the line | R:code:ui/kit/button/button.svelte,code:ui/kit/textarea/textarea.svelte,code:ui/kit/beam/index.ts | A:- | S:It reuses kit controls; while running the send button becomes the spinner cancel action and the textarea beam is disabled so only the outer border-only ComposerBeam remains
+chat_composer.svelte[EU5M]: F:Is the chat composer: auto-growing, Enter sends and Shift+Enter breaks the line | R:code:ui/kit/button/button.svelte,code:ui/kit/textarea/textarea.svelte,code:ui/kit/beam/index.ts | A:- | S:Kit controls are reused; while running the send button is the spinner cancel action and only the outer ComposerBeam stays; the legacy placeholder kaomoji is kept as a comment with its exact codepoints
 index.ts[EU3T]: F:Re-exports the chat composer | R:code:ui/kit/chat-composer/chat_composer.svelte | A:- | S:-
 
 ===/<repository>/ui/kit/chat-message/===
