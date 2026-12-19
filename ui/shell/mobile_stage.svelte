@@ -26,6 +26,7 @@
 	import DetailDock from './detail_dock.svelte'
 	import DetailPane from './detail_pane.svelte'
 	import { useDetail } from './detail.svelte.js'
+	import { decideSwipeAxis } from './swipe_axis.js'
 
 	let {
 		domains,
@@ -188,7 +189,6 @@
 	}
 	let drag: DragState | null = null
 
-	const SWIPE_START_PX = 10
 	/** 松手前若已静止超过此时长（ms），视为"停下再松手"，不吃甩动投影。 */
 	const FLICK_IDLE_CUTOFF_MS = 80
 
@@ -245,18 +245,23 @@
 		const dx = event.clientX - drag.x0
 		const dy = event.clientY - drag.y0
 		if (!drag.axis) {
-			if (Math.abs(dx) > SWIPE_START_PX && Math.abs(dx) > Math.abs(dy)) {
-				drag.axis = 'h'
-				stageEl?.setPointerCapture(event.pointerId)
-				// 鼠标拖动在锁定方向前会先拉出文本选区；清掉它，让 .dragging 的
-				// user-select:none 生效。
-				window.getSelection()?.removeAllRanges()
-				event.preventDefault()
-			} else if (Math.abs(dy) > SWIPE_START_PX) {
+			switch (decideSwipeAxis(dx, dy)) {
+				case 'h': {
+					drag.axis = 'h'
+					stageEl?.setPointerCapture(event.pointerId)
+					// 鼠标拖动在锁定方向前会先拉出文本选区；清掉它，让 .dragging 的
+					// user-select:none 生效。
+					window.getSelection()?.removeAllRanges()
+					event.preventDefault()
+					break
+				}
 				// 竖向滚动优先，这次手势不属于翻面。
-				drag = null
-				return
-			} else return
+				case 'v': {
+					drag = null
+					return
+				}
+				default: return
+			}
 		}
 		dragging = true
 		// 1:1 跟手；橡皮筋只在越过外侧静止位之后才介入。
@@ -294,6 +299,42 @@
 		drag = null
 		dragging = false
 	}
+
+	// Chrome Android 会把横向拖动读成“过度滚动返回”；非 passive 的 touchmove
+	// 在锁定横向后 preventDefault，才能把这次手势留给翻面。竖向滚动不受影响。
+	let touchOrigin: { x: number; y: number } | null = null
+
+	function onTouchStart(event: TouchEvent): void {
+		const touch = event.touches[0]
+		touchOrigin = touch ? { x: touch.clientX, y: touch.clientY } : null
+	}
+
+	function onTouchMove(event: TouchEvent): void {
+		if (!touchOrigin || event.touches.length !== 1) return
+		const touch = event.touches[0]
+		if (decideSwipeAxis(touch.clientX - touchOrigin.x, touch.clientY - touchOrigin.y) === 'h') {
+			event.preventDefault()
+		}
+	}
+
+	function onTouchEnd(): void {
+		touchOrigin = null
+	}
+
+	$effect(() => {
+		const element = stageEl
+		if (!element) return
+		element.addEventListener('touchstart', onTouchStart, { passive: true })
+		element.addEventListener('touchmove', onTouchMove, { passive: false })
+		element.addEventListener('touchend', onTouchEnd, { passive: true })
+		element.addEventListener('touchcancel', onTouchEnd, { passive: true })
+		return () => {
+			element.removeEventListener('touchstart', onTouchStart)
+			element.removeEventListener('touchmove', onTouchMove)
+			element.removeEventListener('touchend', onTouchEnd)
+			element.removeEventListener('touchcancel', onTouchEnd)
+		}
+	})
 
 	function handleResize(): void {
 		viewportWidth = window.innerWidth
@@ -351,7 +392,7 @@
 				{/if}
 			</div>
 			<div class="mobile-nav-footer">
-				<UserMenu {user} onAccount={() => handleNavigate('settings')} {onLogout} />
+				<UserMenu {user} {onLogout} />
 			</div>
 		</aside>
 

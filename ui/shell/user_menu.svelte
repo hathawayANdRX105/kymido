@@ -20,7 +20,7 @@
 		class: className,
 	}: {
 		user: UserDto | null
-		onAccount: () => void
+		onAccount?: () => void
 		onLogout: () => void
 		class?: string
 	} = $props()
@@ -70,16 +70,18 @@
 				aria-hidden={!open}
 			>
 				<div class="user-menu-actions" bind:clientHeight={panelHeight}>
-					<Button
-						variant="ghost"
-						size="sm"
-						class="w-full justify-start gap-2 font-normal"
-						onclick={onAccount}
-						data-testid="user-menu-account"
-					>
-						<CatIcon name="cat-settings" size={16} hover={false} />
-						{t('relay.nav.group.settings')}
-					</Button>
+					{#if onAccount}
+						<Button
+							variant="ghost"
+							size="sm"
+							class="w-full justify-start gap-2 font-normal"
+							onclick={onAccount}
+							data-testid="user-menu-account"
+						>
+							<CatIcon name="cat-settings" size={16} hover={false} />
+							{t('relay.nav.group.settings')}
+						</Button>
+					{/if}
 					<Button
 						variant="ghost"
 						size="sm"

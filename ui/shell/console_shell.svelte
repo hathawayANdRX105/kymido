@@ -490,7 +490,7 @@
 					{/if}
 				</Sidebar.Content>
 				<Sidebar.Footer>
-					<UserMenu {user} onAccount={() => go('settings')} {onLogout} />
+					<UserMenu {user} {onLogout} />
 				</Sidebar.Footer>
 			</Sidebar.Root>
 			<Sidebar.Inset class="md:mb-0 overflow-hidden">

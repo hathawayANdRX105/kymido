@@ -106,12 +106,6 @@ export function filterNavDomainsForRole(domains: readonly NavDomain[], role: num
 		.filter((domain) => domain.sections.length > 0)
 }
 
-/** 历史别名表：旧 hash 锚点（不带 `#`）→ 规范 item id。 */
-export const HASH_ALIASES: ReadonlyArray<readonly [string, string]> = [
-	['manage', 'users'],
-	['account', 'keys'],
-]
-
 export type ResolvedRoute = {
 	domain: number
 	section: number
@@ -119,26 +113,23 @@ export type ResolvedRoute = {
 }
 
 /** hash →（domain 索引, section 索引, item 索引）。可带或不带 `#`；
- * 空 hash 或 `#` → 首页；别名经 HASH_ALIASES 归一；
- * 未知 → null。
+ * 空 hash 或 `#` → 首页；未知 → null。
  *
  * item id 优先匹配；匹配不到时接受 domain id，落到该域的默认条目
- * （`defaultItem`，否则第一个）。这样 `#forum` 这类"域根"入口不必由
- * 入口写重定向，导航数据一变就自然指向当前第一项。 */
+ * （`defaultItem`，否则第一个），导航数据一变就指向当前第一项。 */
 export function resolveHash(domains: readonly NavDomain[], hash: string): ResolvedRoute | null {
 	const raw = hash.startsWith('#') ? hash.slice(1) : hash
 	const id = raw.split('?', 1)[0] || defaultId(domains, 0)
 	if (id === null) return null
-	const canonical = HASH_ALIASES.find(([from]) => from === id)?.[1] ?? id
 	for (const [d, domain] of domains.entries()) {
 		for (const [s, section] of domain.sections.entries()) {
-			const i = section.items.findIndex((item) => item.id === canonical)
+			const i = section.items.findIndex((item) => item.id === id)
 			if (i !== -1) return { domain: d, section: s, item: i }
 		}
 	}
 	// 域根：把 domain id 解析成它的默认条目。
 	for (const [d, domain] of domains.entries()) {
-		if (domain.id !== canonical) continue
+		if (domain.id !== id) continue
 		const target = defaultId(domains, d)
 		if (target === null) return null
 		for (const [s, section] of domain.sections.entries()) {
