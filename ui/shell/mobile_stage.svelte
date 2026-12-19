@@ -61,8 +61,8 @@
 	let viewportWidth = $state(
 		typeof window === 'undefined' ? FALLBACK_VIEWPORT_PX : window.innerWidth,
 	)
-	// 三个面使用同一视口宽度，翻面落定后不再露出相邻面的边条。
-	const navWidth = $derived(viewportWidth)
+	// 侧栏是抽屉而不是整页：宽度收窄，右侧仍露出一点主面板。
+	const navWidth = $derived(Math.min(viewportWidth * 0.86, 340))
 	const detailWidth = $derived(viewportWidth)
 
 	// 运动：收敛交给弹簧，拖动时用 `instant` 绕过它。
@@ -212,6 +212,32 @@
 		return 0
 	}
 
+	/** 三个静止位：0 详情、1 主面板、2 侧栏。 */
+	function restAt(index: number): number {
+		switch (index) {
+			case 0:
+				return -detailWidth
+			case 1:
+				return 0
+			default:
+				return navWidth
+		}
+	}
+
+	function nearestRest(value: number): number {
+		if (value < -detailWidth / 2) return 0
+		if (value > navWidth / 2) return 2
+		return 1
+	}
+
+	/** 一次手势最多跨一个面：从任何静止位只能到相邻位，甩得再猛也不会连翻两页。 */
+	function oneStep(value: number, origin: number): number {
+		const index = nearestRest(origin)
+		const low = restAt(index == 0 ? 0 : index - 1)
+		const high = restAt(index == 2 ? 2 : index + 1)
+		return Math.min(high, Math.max(low, value))
+	}
+
 	// 指针事件同时覆盖手指、笔与鼠标。单纯点击不捕获指针，按钮照常工作；
 	// 只有拖动锁定水平方向后才开始捕获。
 	function onPointerDown(event: PointerEvent): void {
@@ -258,8 +284,8 @@
 			}
 		}
 		dragging = true
-		// 1:1 跟手；橡皮筋只在越过外侧静止位之后才介入。
-		void shift.set(withRubber(drag.shift0 + dx), { instant: true })
+		// 1:1 跟手；限制在一次手势一个面之内。
+		void shift.set(withRubber(oneStep(drag.shift0 + dx, drag.shift0)), { instant: true })
 		const now = performance.now()
 		drag.velocity = (event.clientX - drag.lastX) / Math.max(now - drag.lastT, 1)
 		drag.lastX = event.clientX
@@ -273,6 +299,7 @@
 		const idleMs = performance.now() - drag.lastT
 		const velocity = idleMs > FLICK_IDLE_CUTOFF_MS ? 0 : drag.velocity
 		const traveled = Math.abs(shiftValue - drag.shift0)
+		const origin = drag.shift0
 		drag = null
 		if (!axis) return
 		// 甩动 = 速度 + 距离：几像素的快抽不能翻页，投影随拖动距离增长。
@@ -281,7 +308,7 @@
 		const projected = flick
 			? shiftValue + velocity * FLICK_PROJECTION_MS * ramp
 			: shiftValue
-		const target = restFor(projected)
+		const target = oneStep(restFor(projected), origin)
 		navOpen = target > 0
 		if (target < 0) detail.openPane()
 		else detail.close()
