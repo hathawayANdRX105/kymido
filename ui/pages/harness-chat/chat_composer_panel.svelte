@@ -10,6 +10,7 @@
 	import ContextMeter from './context_meter.svelte'
 	import DirPicker from './dir_picker.svelte'
 	import ModelCombo from './model_combo.svelte'
+	import NavMenu from './nav_menu.svelte'
 	import { compactUnit, formatCompact } from '$helper/format.js'
 	import type { ContextUsage } from './view_model.js'
 
@@ -91,6 +92,9 @@
 			{/each}
 		</div>
 	{/if}
+	<div class="mb-1.5 flex">
+		<NavMenu />
+	</div>
 	<ChatComposer {running} {onsubmit} {oncancel}>
 		{#snippet toolbar()}
 			<ModelCombo onmanage={() => (window.location.hash = '#channels')} />
