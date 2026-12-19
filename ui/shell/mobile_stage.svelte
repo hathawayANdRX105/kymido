@@ -20,7 +20,6 @@
 	import MotionSwap from './motion_swap.svelte'
 	import DomainSidebar from './domain_sidebar.svelte'
 	import MainDock from './main_dock.svelte'
-	import IconRailDock from './icon_rail_dock.svelte'
 	import DetailDock from './detail_dock.svelte'
 	import DetailPane from './detail_pane.svelte'
 	import { useDetail } from './detail.svelte.js'
@@ -50,10 +49,6 @@
 
 	/** nav 面的静止状态；detail 面的状态在 DetailState 里。 */
 	let navOpen = $state(false)
-	/**
-	 * nav 面打开时列出的域。侧栏 dock 只改它、不路由：浏览域不能移动 main pane。
-	 */
-	let browsingDomainId = $state<string | null>(null)
 	let dragging = $state(false)
 
 	/** 服务端/首帧拿不到视口时的兜底宽度（px）。 */
@@ -61,8 +56,8 @@
 	let viewportWidth = $state(
 		typeof window === 'undefined' ? FALLBACK_VIEWPORT_PX : window.innerWidth,
 	)
-	// 侧栏是抽屉而不是整页：宽度收窄，右侧仍露出一点主面板。
-	const navWidth = $derived(Math.min(viewportWidth * 0.86, 340))
+	// 侧栏是抽屉而不是整页：按手机宽度的白银比（1:√2）取短边，再封顶 340px。
+	const navWidth = $derived(Math.min(viewportWidth / Math.SQRT2, 340))
 	const detailWidth = $derived(viewportWidth)
 
 	// 运动：收敛交给弹簧，拖动时用 `instant` 绕过它。
@@ -92,30 +87,21 @@
 	const navSettled = $derived(!dragging && navProgress > 0.95)
 	const detailSettled = $derived(!dragging && detailProgress > 0.95)
 
-	// 折叠角在过渡中途最大、两端静止位回到 0：停住时是平的，移动时才绕接缝弯折。
-	const navFold = $derived(Math.sin(navProgress * Math.PI) * 14)
-	const detailFold = $derived(Math.sin(detailProgress * Math.PI) * 14)
-	// main pane 绕"正在移动的那条接缝"弯折。静止时两个折叠角都是 0，
-	// 因此切换旋转原点不会产生可见跳动。
-	const pageFold = $derived(detailProgress > 0 ? -detailFold : navFold)
-	const pageOrigin = $derived(detailProgress > 0 ? '100% 50%' : '0% 50%')
+	// 抽屉是覆盖在主页面上的 sheet：主面不动，左右面各自平移。
+	const navOffset = $derived(Math.max(-navWidth, Math.min(0, shiftValue - navWidth)))
+	const detailOffset = $derived(Math.min(detailWidth, Math.max(0, shiftValue + detailWidth)))
 
-	// nav 面列出的域：正在浏览的域优先于路由所在域。
-	const navDomain = $derived(
-		browsingDomainId
-			? (domains.find((domain) => domain.id === browsingDomainId) ?? activeDomain)
-			: activeDomain,
-	)
+	// nav 面列出的域就是路由所在域。
+	const navDomain = $derived(activeDomain)
 	// 每个激活面板一枚 dock；胶囊来自 kit，内容各不相同。
-	const dockKind = $derived(detail.open ? 'detail' : navOpen ? 'icon-rail' : 'main')
+	// 目前只有右侧详情面保留 dock；左侧抽屉只放会话树。
+	const dockKind = $derived(detail.open ? 'detail' : navOpen ? null : 'main')
 	/// Harness 聊天页不显示主导航 dock；详情 dock（关闭按钮）与窗口 dock 仍保留。
 	const dockHidden = $derived(activeDomainId === 'harness' && dockKind === 'main')
 	// detail dock 跟随详情正文的滚动意图让位；icon-rail 是侧栏自己的入口，
 	// 不受 main 面板滚动意图影响，侧栏打开时始终可见。
 	const showDock = $derived(
-		dockKind === 'detail'
-			? detail.intent.dockVisible
-			: dockKind === 'icon-rail' || dockVisible,
+		!dockKind ? false : dockKind === 'detail' ? detail.intent.dockVisible : dockVisible,
 	)
 	const dockPresence = scrollPresence(() => showDock)
 
@@ -139,21 +125,8 @@
 
 	function closeNav(): void {
 		navOpen = false
-		// 离开该面时丢弃"浏览中的域"，下次打开从路由所属域开始。
-		browsingDomainId = null
 	}
 
-	/**
-	 * 侧栏 dock：点域只切换侧栏列表，不路由、不关闭。
-	 * 再点一次已经被列出的域，则进入该域的默认页面（tab 再点回到根页）。
-	 */
-	function browseDomain(id: string): void {
-		if (id === (navDomain?.id ?? activeDomainId)) {
-			handleSelectDomain(id)
-			return
-		}
-		browsingDomainId = id
-	}
 
 	function closeDetail(): void {
 		detail.close()
@@ -163,11 +136,13 @@
 	function handleNavigate(id: string): void {
 		onNavigate(id)
 		closeNav()
+		detail.close()
 	}
 
 	function handleSelectDomain(id: string): void {
 		onSelectDomain(id)
 		closeNav()
+		detail.close()
 	}
 
 	type DragState = {
@@ -421,16 +396,12 @@
 	onpointerup={onPointerUp}
 	onpointercancel={onPointerCancel}
 >
-	<div
-		class={cn('mobile-track', dragging && 'dragging')}
-		style:transform={`translate3d(${shiftValue - navWidth}px, 0, 0)`}
+	<aside
+		class="mobile-nav"
+		style:transform={`translate3d(${navOffset}px, 0, 0)`}
+		inert={navProgress < 0.05 || undefined}
+		data-pane="nav"
 	>
-		<aside
-			class="mobile-nav"
-			style:transform={`rotateY(${-navFold}deg)`}
-			inert={navProgress < 0.05 || undefined}
-			data-pane="nav"
-		>
 			{#if !navDomain?.sidebar}
 				<header
 					class={cn('mobile-nav-header', navDomain?.headerBordered === true && 'border-b border-border/60')}
@@ -456,25 +427,18 @@
 			</div>
 		</aside>
 
-		<div
-			class="mobile-main"
-			style:transform-origin={pageOrigin}
-			style:transform={`rotateY(${pageFold}deg)`}
-			data-pane="main"
-			inert={navSettled || detailSettled || undefined}
-		>
-			{@render pageArea(openNav)}
-		</div>
-
-		<aside
-			class="mobile-detail"
-			style:transform={`rotateY(${detailFold}deg)`}
-			inert={detailProgress < 0.05 || undefined}
-			data-pane="detail"
-		>
-			<DetailPane mobile />
-		</aside>
+	<div class="mobile-main" data-pane="main" inert={navSettled || detailSettled || undefined}>
+		{@render pageArea(openNav)}
 	</div>
+
+	<aside
+		class="mobile-detail"
+		style:transform={`translate3d(${detailOffset}px, 0, 0)`}
+		inert={detailProgress < 0.05 || undefined}
+		data-pane="detail"
+	>
+		<DetailPane mobile />
+	</aside>
 
 	<button
 		type="button"
@@ -498,7 +462,7 @@
 	></button>
 </div>
 
-{#if !dockHidden}
+{#if dockKind && !dockHidden}
 	<div
 		class="dock-visibility"
 		style:opacity={dockPresence.current}
@@ -509,12 +473,6 @@
 		<MotionSwap token={dockKind} preset="rise" duration={260} distance={8} class="dock-swap">
 			{#if dockKind === 'detail'}
 				<DetailDock actions={detail.view?.actions ?? []} onClose={closeDetail} />
-			{:else if dockKind === 'icon-rail'}
-				<IconRailDock
-					{domains}
-					activeDomainId={navDomain?.id ?? activeDomainId}
-					onSelect={browseDomain}
-				/>
 			{:else}
 				<MainDock
 					{domains}
@@ -535,36 +493,28 @@
 		/* 用 clip 而不是 hidden：hidden 仍是滚动容器，聚焦离屏面会把整条轨道
 		 * 横向滚走。 */
 		overflow: clip;
-		perspective: 1100px;
-		perspective-origin: 50% 50%;
 		background-color: var(--background);
 		color: var(--foreground);
-		/* 纵向保持原生滚动；横向拖动归翻面手势。 */
+		/* 纵向保持原生滚动；横向拖动归手势。 */
 		touch-action: pan-y;
 	}
 	.mobile-stage.dragging {
 		user-select: none;
 		-webkit-user-select: none;
 	}
-	.mobile-track {
-		display: flex;
-		width: calc(100% + var(--sw) + var(--dw));
-		height: 100%;
-		/* 故意用 flat：这里的 preserve-3d 会让 Chromium 跳过子面的命中测试，
-		 * 按钮画得出来却点不到。每个面各自 transform，折叠效果不受影响。 */
-		transform-style: flat;
-	}
-
 	.mobile-nav {
+		position: absolute;
+		inset-block: 0;
+		left: 0;
+		z-index: 30;
 		display: flex;
-		flex: none;
 		flex-direction: column;
 		width: var(--sw);
-		height: 100%;
 		overflow: hidden;
 		background-color: var(--background);
-		transform-origin: 100% 50%;
-		backface-visibility: hidden;
+		border-radius: 0 var(--panel-radius) var(--panel-radius) 0;
+		box-shadow: var(--panel-shadow);
+		will-change: transform;
 	}
 
 	.mobile-nav-header {
@@ -586,28 +536,28 @@
 	/* 悬浮 dock 盖在底部，正文由各面自己让出空间。 */
 
 	.mobile-main {
-		position: relative;
+		position: absolute;
+		inset: 0;
+		z-index: 0;
 		display: flex;
-		flex: 1 1 0%;
 		flex-direction: column;
 		min-width: 0;
-		height: 100%;
 		overflow: hidden;
 		background-color: var(--background);
-		backface-visibility: hidden;
-		box-shadow: var(--panel-shadow);
 	}
 
 	.mobile-detail {
+		position: absolute;
+		inset-block: 0;
+		right: 0;
+		z-index: 30;
 		display: flex;
-		flex: none;
 		flex-direction: column;
 		width: var(--dw);
-		height: 100%;
 		overflow: hidden;
 		background-color: var(--background);
-		transform-origin: 0% 50%;
-		backface-visibility: hidden;
+		box-shadow: var(--panel-shadow);
+		will-change: transform;
 	}
 	/* 悬浮 dock 也盖住右侧面，所以正文要预留底部空间。 */
 	.mobile-detail :global(.detail-pane-body) {
@@ -638,7 +588,6 @@
 		pointer-events: auto;
 	}
 	/* 只在真正移动时提升为合成层，静止时不占额外图层。 */
-	.mobile-stage.dragging .mobile-track,
 	.mobile-stage.dragging .mobile-nav,
 	.mobile-stage.dragging .mobile-main,
 	.mobile-stage.dragging .mobile-detail {
