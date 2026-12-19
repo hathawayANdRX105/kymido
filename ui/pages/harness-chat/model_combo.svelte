@@ -1,7 +1,8 @@
 <script lang="ts">
-	// 模型复合菜单：左列渠道 rail 是导航，右列是模型列表。
-	// 顶部一行显示当前渠道名并可按需展开成搜索框。
-	// 每行显示上下文窗口与思考程度；选中的模型可就地用步进滑轨调整 effort。
+	// 模型复合菜单：顶部 tab 在「筛选」与「渠道」两页间横向拖拽切换。
+	// 筛选页：左列渠道 rail 是导航，右列是模型列表。顶部一行显示当前渠道名并可
+	// 按需展开成搜索框；每行显示上下文窗口与思考程度，选中模型可就地调整 effort。
+	// 渠道页：reply 的真实渠道卡片，目前只展示名称与 Base URL。
 	import { onDestroy, onMount } from 'svelte'
 	import { Button } from '$kit/button/index.js'
 	import { Icon } from '$ui/icon/index.js'
@@ -16,6 +17,8 @@
 	import { harnessModelState } from './model_state.svelte.js'
 	import { contextLabel, effectiveThinking, sortEfforts } from './view_model.js'
 	import MotionSwap from '$shell/motion_swap.svelte'
+	import { decideSwipeAxis } from '$shell/swipe_axis.js'
+	import { MODEL_TABS, resolveTabTarget, tabDragOffset, type ModelTab } from './model_tabs.js'
 
 	// 状态：弹层开关、搜索、渠道导航与列表/rail/触发按钮的 DOM 引用。
 	let { onmanage }: { onmanage: () => void } = $props()
@@ -30,6 +33,28 @@
 	let railElement = $state<HTMLElement | null>(null)
 	/// 下拉菜单锚定在触发按钮上，输入框变高时位置也不会漂移。
 	let triggerElement = $state<HTMLElement | null>(null)
+
+	// tab 与横向拖拽：两页并排成一条轨道，松手后吸附到当前页或相邻页。
+	let tab = $state<ModelTab>('filter')
+	let dragOffset = $state(0)
+	let dragging = $state(false)
+	let viewportElement = $state<HTMLElement | null>(null)
+	/// 本次手势已锁定横向：松手后的 click 要被拦掉，避免误选模型。
+	let dragMoved = false
+	type TabDrag = {
+		id: number
+		x0: number
+		y0: number
+		lastX: number
+		lastT: number
+		velocity: number
+		peak_velocity: number
+		axis: 'h' | null
+		baseIndex: number
+		width: number
+	}
+	let tabDrag: TabDrag | null = null
+	const tabIndex = $derived(MODEL_TABS.indexOf(tab))
 
 	/// 移动端横向居中：用视口中心作虚拟锚点，纵向仍贴住按钮。
 	const menuAnchor = $derived.by(() => {
@@ -214,11 +239,14 @@
 		}
 	})
 
-	// 关闭时收起 effort 面板，避免下次打开停在旧行。
+	// 关闭时收起 effort 面板并丢弃未完成的拖拽。
 	$effect(() => {
 		if (!open) {
 			effortTarget = null
 			effortPreview = null
+			tabDrag = null
+			dragging = false
+			dragOffset = 0
 		}
 	})
 
@@ -278,6 +306,110 @@
 		document.addEventListener('pointerdown', onPointerDown, true)
 		return () => document.removeEventListener('pointerdown', onPointerDown, true)
 	})
+
+	// tab 切换：点击 tab 与松手吸附都走这里；离开筛选页时收起 effort 面板。
+	function selectTab(next: ModelTab): void {
+		if (next === tab) return
+		tab = next
+		effortTarget = null
+		effortPreview = null
+	}
+
+	// 横向拖拽：在内容区上按下，方向锁定后跟手移动；竖向手势让给原生滚动。
+	// 搜索输入框、effort 面板与滑轨 chip 保留自己的交互，不作为拖拽起点。
+	function onViewportPointerDown(event: PointerEvent): void {
+		if (!event.isPrimary || event.button !== 0) {
+			tabDrag = null
+			return
+		}
+		const target = event.target as HTMLElement
+		if (target.closest('input, textarea, select, [contenteditable="true"], [data-effort-panel], [data-effort-chip]'))
+			return
+		const width = viewportElement?.clientWidth ?? 0
+		if (width === 0) return
+		dragMoved = false
+		tabDrag = {
+			id: event.pointerId,
+			x0: event.clientX,
+			y0: event.clientY,
+			lastX: event.clientX,
+			lastT: performance.now(),
+			velocity: 0,
+			peak_velocity: 0,
+			axis: null,
+			baseIndex: tabIndex,
+			width,
+		}
+	}
+
+	function onViewportPointerMove(event: PointerEvent): void {
+		if (!tabDrag || event.pointerId !== tabDrag.id) return
+		const dx = event.clientX - tabDrag.x0
+		const dy = event.clientY - tabDrag.y0
+		if (!tabDrag.axis) {
+			switch (decideSwipeAxis(dx, dy)) {
+				case 'h': {
+					tabDrag.axis = 'h'
+					viewportElement?.setPointerCapture(event.pointerId)
+					window.getSelection()?.removeAllRanges()
+					event.preventDefault()
+					dragging = true
+					dragMoved = true
+					break
+				}
+				// 竖向滚动优先，这次手势不属于 tab 切换。
+				case 'v': {
+					tabDrag = null
+					return
+				}
+				default:
+					return
+			}
+		}
+		dragOffset = tabDragOffset(tabDrag.baseIndex, dx, tabDrag.width)
+		const now = performance.now()
+		const instant = (event.clientX - tabDrag.lastX) / Math.max(now - tabDrag.lastT, 1)
+		tabDrag.velocity = tabDrag.velocity * 0.6 + instant * 0.4
+		if (Math.abs(instant) > Math.abs(tabDrag.peak_velocity)) tabDrag.peak_velocity = instant
+		tabDrag.lastX = event.clientX
+		tabDrag.lastT = now
+	}
+
+	function finishTabDrag(event: PointerEvent, cancelled: boolean): void {
+		if (!tabDrag || event.pointerId !== tabDrag.id) return
+		const state = tabDrag
+		tabDrag = null
+		if (!state.axis) return
+		if (viewportElement?.hasPointerCapture(event.pointerId)) {
+			viewportElement.releasePointerCapture(event.pointerId)
+		}
+		dragging = false
+		if (cancelled) {
+			dragOffset = 0
+			return
+		}
+		const idleMs = performance.now() - state.lastT
+		const rawVelocity =
+			Math.abs(state.peak_velocity) > Math.abs(state.velocity)
+				? state.peak_velocity
+				: state.velocity
+		const targetIndex = resolveTabTarget(
+			state.baseIndex,
+			dragOffset,
+			state.width,
+			rawVelocity,
+			idleMs,
+		)
+		dragOffset = 0
+		selectTab(MODEL_TABS[targetIndex])
+	}
+
+	function onViewportClickCapture(event: MouseEvent): void {
+		if (!dragMoved) return
+		dragMoved = false
+		event.preventDefault()
+		event.stopPropagation()
+	}
 </script>
 
 <Popover.Root bind:open>
@@ -306,7 +438,46 @@
 
 <!-- 弹层内容：左 rail 右列表；移动端用 menuAnchor 虚拟锚点居中。 -->
 	<Popover.Content side="top" align={isMobile ? 'center' : 'end'} sideOffset={8} collisionPadding={8} customAnchor={menuAnchor} class="relative w-[27rem] max-w-[calc(100vw-2rem)] p-0">
-		<MotionSwap token={open ? 1 : 0} preset="rise" duration={220} distance={6} class="flex h-[19rem]">
+		<MotionSwap token={open ? 1 : 0} preset="rise" duration={220} distance={6} class="flex flex-col">
+			<!-- tab 栏：筛选页 / 渠道页；内容区也能左右拖拽切换。 -->
+			<div class="flex h-10 shrink-0 items-center gap-1 border-b border-border/70 px-2" role="tablist" aria-label={t('harness.models.title')}>
+				{#each MODEL_TABS as entry (entry)}
+					<button
+						type="button"
+						role="tab"
+						aria-selected={tab === entry}
+						class="h-7 rounded-md px-3 text-xs font-medium transition-colors {tab === entry
+							? 'bg-muted text-foreground'
+							: 'text-muted-foreground hover:text-foreground'}"
+						onclick={() => selectTab(entry)}
+					>
+						{t(`harness.models.tab.${entry}`)}
+					</button>
+				{/each}
+			</div>
+			<!-- 视口：两页并排在轨道上；横向拖动切 tab，竖向让给列表滚动。 -->
+			<div
+				bind:this={viewportElement}
+				role="presentation"
+				class="relative h-[19rem] touch-pan-y overflow-hidden {dragging ? 'select-none' : ''}"
+				onpointerdown={onViewportPointerDown}
+				onpointermove={onViewportPointerMove}
+				onpointerup={(event) => finishTabDrag(event, false)}
+				onpointercancel={(event) => finishTabDrag(event, true)}
+				onclickcapture={onViewportClickCapture}
+			>
+				<div
+					class="tab-track flex h-full"
+					class:tab-track-dragging={dragging}
+					style:transform={`translateX(calc(${-tabIndex * 100}% + ${dragOffset}px))`}
+				>
+			<!-- 第一页：筛选（左 rail + 右模型列表）。 -->
+			<div
+				class="flex h-full w-full shrink-0"
+				role="tabpanel"
+				aria-label={t('harness.models.tab.filter')}
+				inert={tab !== 'filter' ? true : undefined}
+			>
 			<!-- 第一列：渠道 rail，可滚动；点击导航到对应分组 -->
 			<div bind:this={railElement} class="flex w-12 shrink-0 [scrollbar-width:none] flex-col items-center gap-1 overflow-y-auto border-r border-border/70 bg-muted/20 py-2 [&::-webkit-scrollbar]:hidden">
 				{#each harnessModelState.channels as channel, index (channel.key)}
@@ -458,6 +629,42 @@
 					{/each}
 				</div>
 			</div>
+			</div>
+			<!-- 第二页：渠道卡片（只展示名称与 Base URL）。 -->
+			<div
+				class="h-full w-full shrink-0 overflow-y-auto p-2"
+				role="tabpanel"
+				aria-label={t('harness.models.tab.channels')}
+				inert={tab !== 'channels' ? true : undefined}
+			>
+				<div class="flex flex-col gap-2">
+					{#each harnessModelState.configuredChannels as channel (channel.key)}
+						<div class="flex min-w-0 flex-col gap-1 rounded-lg border border-border/70 bg-background/40 px-3 py-2.5">
+							<span class="truncate text-xs font-medium">{channel.name}</span>
+							<span class="truncate font-mono text-[0.62rem] text-muted-foreground" title={channel.base_url}>{channel.base_url}</span>
+						</div>
+					{:else}
+						<p class="px-2 py-4 text-xs text-muted-foreground">{t('harness.models.channels_empty')}</p>
+					{/each}
+				</div>
+			</div>
+				</div>
+			</div>
 		</MotionSwap>
 	</Popover.Content>
 </Popover.Root>
+
+<style>
+	.tab-track {
+		transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+		will-change: transform;
+	}
+	.tab-track-dragging {
+		transition: none;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.tab-track {
+			transition: none;
+		}
+	}
+</style>

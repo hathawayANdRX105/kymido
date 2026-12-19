@@ -1,5 +1,5 @@
 // 模型菜单与配置面板共享的状态：目录来自 reply 的公开模型表，选择只留在本地。
-import { listAliases, type ModelAliasDto } from '$api'
+import { listAliases, listChannels, type ChannelDto, type ModelAliasDto } from '$api'
 import type { HarnessChannelView, HarnessModelView, HarnessSelection, ThinkingLevel } from '$api'
 import { effectiveThinking } from './view_model.js'
 
@@ -94,6 +94,8 @@ function channelsFromAliases(aliases: ModelAliasDto[]): HarnessChannelView[] {
 
 export class HarnessModelState {
 	channels = $state<HarnessChannelView[]>([])
+	/** reply `/api/channel` 的真实渠道；模型菜单的「渠道」tab 用。 */
+	configuredChannels = $state.raw<ChannelDto[]>([])
 	selected = $state<HarnessSelection>(readStoredSelection())
 	loading = $state(false)
 	error = $state<string | null>(null)
@@ -125,7 +127,13 @@ export class HarnessModelState {
 		this.loading = true
 		this.error = null
 		try {
-			this.channels = channelsFromAliases(await listAliases())
+			// 渠道列表单独失败时只影响「渠道」tab，不拖垮模型目录。
+			const [aliases, configuredChannels] = await Promise.all([
+				listAliases(),
+				listChannels().catch(() => [] as ChannelDto[]),
+			])
+			this.channels = channelsFromAliases(aliases)
+			this.configuredChannels = configuredChannels
 			const current = this.current
 			if (current) {
 				this.selected = {

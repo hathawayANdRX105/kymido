@@ -1320,6 +1320,11 @@
       "search": "搜索模型或渠道…",
       "all_channels": "全部渠道",
       "manage": "管理模型…",
+      "tab": {
+        "filter": "筛选",
+        "channels": "渠道"
+      },
+      "channels_empty": "暂无渠道",
       "empty": "没有匹配的模型",
       "context": "上下文窗口",
       "effort": {
