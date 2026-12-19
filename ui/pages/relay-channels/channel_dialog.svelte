@@ -92,7 +92,7 @@
 		name = channel?.name ?? ''
 		channelType = channel?.channelType ?? 'openai'
 		baseUrl = channel?.baseUrl ?? ''
-		keys = ''
+		keys = (channel?.raw.keys ?? []).join('\n')
 		selectedModels = channel?.models ?? []
 		originalModels = (channel?.raw.models ?? [])
 			.map((entry) => ({

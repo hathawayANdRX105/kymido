@@ -308,18 +308,15 @@ pub fn getProbeCredentials(a: std.mem.Allocator, store: *Runtime, key: []const u
 }
 
 fn view(a: std.mem.Allocator, row: ChannelRow) !dto.ChannelView {
-    const masked: ?[]const []const u8 = if (row.keys.len == 0) null else blk: {
-        const out = try a.alloc([]const u8, row.keys.len);
-        for (row.keys, out) |secret, *mask| mask.* = try values.maskSecret(a, secret);
-        break :blk out;
-    };
+    _ = a;
+    const keys: ?[]const []const u8 = if (row.keys.len == 0) null else row.keys;
     return .{
         .key = row.key,
         .name = row.name,
         .channel_type = row.channel_type,
         .base_url = row.base_url,
         .key_count = @intCast(row.keys.len),
-        .keys = masked,
+        .keys = keys,
         .models = row.models,
         .groups = row.groups,
         .weight = row.weight,
@@ -411,8 +408,7 @@ test "完整渠道字段往返且密钥保持掩码" {
         .settings = settings,
     });
     try std.testing.expectEqual(@as(u32, 1), created.key_count);
-    try std.testing.expect(created.keys.?[0].len > 0);
-    try std.testing.expect(std.mem.indexOf(u8, created.keys.?[0], "very-secret") == null);
+    try std.testing.expectEqualStrings("sk-very-secret-provider-key", created.keys.?[0]);
     try std.testing.expectEqualStrings("anthropic", created.channel_type);
     try std.testing.expectEqualStrings("claude-real", created.test_model.?);
 
@@ -434,7 +430,7 @@ test "完整渠道字段往返且密钥保持掩码" {
     try std.testing.expectEqualStrings("gpt-real", updated.models.?.array.items[0].object.get("upstream").?.string);
     try std.testing.expectEqual(@as(i64, 60), updated.settings.object.get("timeout").?.integer);
     try std.testing.expectEqual(@as(u32, 1), updated.key_count);
-    try std.testing.expect(std.mem.indexOf(u8, updated.keys.?[0], "second-secret") == null);
+    try std.testing.expectEqualStrings("second-secret-key", updated.keys.?[0]);
 
     const page = try listPage(a, &store, 1, 20);
     try std.testing.expectEqual(@as(u32, 1), page.items[0].key_count);

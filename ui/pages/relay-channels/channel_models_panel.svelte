@@ -260,7 +260,7 @@
 							</div>
 							<EditorField description={t('harness.models.config.context_window')}>
 								<div class="flex flex-col gap-2">
-									<MultiSelectEditor options={contextOptions} bind:value={contextChoice} size="sm" buttonClass="min-h-0 px-2 py-2" />
+									<MultiSelectEditor options={contextOptions} bind:value={contextChoice} size="sm" buttonClass="min-h-0 px-2 py-1" />
 									{#if contextChoice[0] === 'custom'}
 										<Input type="number" min={0} bind:value={draft.context_window} class="h-8 text-xs" />
 									{/if}
@@ -268,7 +268,7 @@
 							</EditorField>
 							<EditorField description={t('harness.models.config.output_limit')}>
 								<div class="flex flex-col gap-2">
-									<MultiSelectEditor options={outputOptions} bind:value={outputChoice} size="sm" buttonClass="min-h-0 px-2 py-2" />
+									<MultiSelectEditor options={outputOptions} bind:value={outputChoice} size="sm" buttonClass="min-h-0 px-2 py-1" />
 									{#if outputChoice[0] === 'custom'}
 										<Input type="number" min={0} bind:value={draft.output_max} class="h-8 text-xs" />
 									{/if}
@@ -277,7 +277,7 @@
 							<EditorField description={t('harness.models.config.effort')}>
 								<div class="flex items-start gap-2">
 									<div class="min-w-0 flex-1">
-										<MultiSelectEditor options={effortOptions} bind:value={draft.efforts} size="sm" buttonClass="min-h-0 px-2 py-2" />
+										<MultiSelectEditor options={effortOptions} bind:value={draft.efforts} size="sm" buttonClass="min-h-0 px-2 py-1" />
 									</div>
 									<button
 										type="button"
@@ -291,7 +291,7 @@
 							<EditorField description={t('harness.models.config.capability')}>
 								<div class="flex items-start gap-2">
 									<div class="min-w-0 flex-1">
-										<MultiSelectEditor options={capabilityOptions} bind:value={draft.capabilities} size="sm" buttonClass="min-h-0 px-2 py-2" />
+										<MultiSelectEditor options={capabilityOptions} bind:value={draft.capabilities} size="sm" buttonClass="min-h-0 px-2 py-1" />
 									</div>
 									<button
 										type="button"
