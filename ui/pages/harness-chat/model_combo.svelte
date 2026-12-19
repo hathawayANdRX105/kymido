@@ -24,6 +24,7 @@
 	import { buildModelCards, type ModelCard } from './model_cards.js'
 	import ChannelDialog from '$ui/pages/relay-channels/channel_dialog.svelte'
 	import { ChannelsStore } from '$ui/pages/relay-channels/hooks.svelte.js'
+	import { useDetail } from '$shell/detail.svelte.js'
 	import AliasDialog from '$ui/pages/relay-aliases/alias_dialog.svelte'
 	import AliasDeleteDialog from '$ui/pages/relay-aliases/alias_delete_dialog.svelte'
 	import { AliasesStore } from '$ui/pages/relay-aliases/hooks.svelte.js'
@@ -31,6 +32,20 @@
 
 	// 状态：弹层开关、搜索、触发按钮引用与 tab 拖拽状态。
 	let open = $state(false)
+	// 详情页打开时浮层只隐藏、不丢失打开意图；返回聊天页后自动重新显示。
+	function tryUseDetail() {
+		try {
+			return useDetail()
+		} catch {
+			return null
+		}
+	}
+	const detail = tryUseDetail()
+	const detailOpen = $derived(detail?.open ?? false)
+	function setMenuOpen(value: boolean): void {
+		if (detailOpen && !value) return
+		open = value
+	}
 	let searching = $state(false)
 	let query = $state('')
 	const isMobileQuery = new IsMobile()
@@ -329,7 +344,7 @@
 		'grid max-w-full min-w-0 justify-self-start content-start gap-0.5 rounded border border-border/70 bg-background/40 p-1 text-left'
 </script>
 
-<Popover.Root bind:open>
+<Popover.Root bind:open={() => open && !detailOpen, setMenuOpen}>
 	<Popover.Trigger>
 		<!-- 触发按钮：显示当前模型名与思考档位徽标。 -->
 		{#snippet child({ props })}
