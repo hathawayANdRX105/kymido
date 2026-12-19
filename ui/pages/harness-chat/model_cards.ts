@@ -37,7 +37,9 @@ export function buildModelCards(
 				id: `combo:${sourceKey}:${model.model}`,
 				sourceId: sourceKey,
 				name: model.alias || model.model,
-				subtitle: truncateLabel(compactBaseUrl(baseUrl)),
+				subtitle: model.channel_name
+					? truncateLabel(model.channel_name)
+					: truncateLabel(compactBaseUrl(baseUrl)),
 				kind: 'combo',
 				source: { key: group.key, model },
 			})
@@ -51,7 +53,7 @@ export function buildModelCards(
 				id: `channel:${channel.key}:${name}`,
 				sourceId: channel.key,
 				name,
-				subtitle: truncateLabel(compactBaseUrl(channel.base_url)),
+				subtitle: truncateLabel(channel.name),
 				kind: 'channel',
 				source: null,
 			})

@@ -19,11 +19,14 @@
 		selectionMode = 'multiple',
 		onvaluechange,
 		class: className,
+		buttonClass,
 	}: {
 		options: { label: string; value: string; icon?: LlmIconName }[]
 		value?: string[]
 		disabled?: boolean
 		size?: 'default' | 'sm'
+		/** 覆盖单个选项按钮的额外样式（如自定义内边距）。 */
+		buttonClass?: string
 		/** On small screens, options with icons show only the icon. */
 		compactOnMobile?: boolean
 		/** Single-select mode allows clicking the selected option again to clear it. */
@@ -56,6 +59,7 @@
 					'min-w-0 rounded-lg border border-solid text-left font-medium transition-colors outline-none disabled:pointer-events-none disabled:opacity-50 sm:text-center',
 					editorGrowClass,
 					size === 'sm' ? 'min-h-8 px-2 py-1 text-xs' : 'min-h-10 px-3 py-2 text-sm',
+					buttonClass,
 					editorFocusClass,
 					editorReducedFocusClass,
 					// Ghost-card selection ladder: hover raises a gray border and surface,

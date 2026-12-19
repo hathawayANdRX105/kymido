@@ -71,6 +71,8 @@ export interface HarnessModelView {
 	/** 展示用：来源别名的 base_url 与 key（模型卡副标题）。 */
 	base_url?: string
 	source_key?: string
+	/** 展示用：combo 路由到的渠道名（模型卡第二行）。 */
+	channel_name?: string
 }
 
 export interface HarnessChannelView {

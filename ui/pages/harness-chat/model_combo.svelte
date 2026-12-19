@@ -485,7 +485,10 @@
 									class="{cardClass} transition-colors hover:bg-accent/60"
 									onclick={() => void openChannel(channel)}
 								>
-									<span class="truncate text-xs font-medium text-foreground" title={channel.name}>{truncateLabel(channel.name)}</span>
+									<span class="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-1">
+										<span class="truncate text-xs font-medium text-foreground" title={channel.name}>{truncateLabel(channel.name)}</span>
+										<span class="shrink-0 font-mono text-[0.58rem] text-muted-foreground">#{channel.key}</span>
+									</span>
 									<span class="truncate font-mono text-[0.62rem] text-muted-foreground" title={channel.base_url}>{compactBaseUrl(channel.base_url)}</span>
 								</button>
 							{:else}

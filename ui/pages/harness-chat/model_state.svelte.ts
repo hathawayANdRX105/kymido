@@ -1,5 +1,5 @@
 // 模型菜单与配置面板共享的状态：目录来自 reply 的公开模型表，选择只留在本地。
-import { listAliases, listChannels, type ChannelDto, type ModelAliasDto } from '$api'
+import { channelModelAlias, listAliases, listChannels, type ChannelDto, type ModelAliasDto } from '$api'
 import type { HarnessChannelView, HarnessModelView, HarnessSelection, ThinkingLevel } from '$api'
 import { effectiveThinking } from './view_model.js'
 
@@ -59,7 +59,16 @@ function contextWindowOf(alias: ModelAliasDto): number {
 	return window
 }
 
-function channelsFromAliases(aliases: ModelAliasDto[]): HarnessChannelView[] {
+function channelsFromAliases(aliases: ModelAliasDto[], configuredChannels: ChannelDto[]): HarnessChannelView[] {
+	const channelNameByKey = new Map<string, string>()
+	const channelNameByAlias = new Map<string, string>()
+	for (const channel of configuredChannels) {
+		channelNameByKey.set(channel.key, channel.name)
+		for (const entry of channel.models ?? []) {
+			const aliasName = channelModelAlias(entry)
+			if (aliasName && !channelNameByAlias.has(aliasName)) channelNameByAlias.set(aliasName, channel.name)
+		}
+	}
 	const groups = new Map<string, HarnessChannelView>()
 	for (const alias of aliases) {
 		const key = alias.owner || 'reply'
@@ -77,6 +86,11 @@ function channelsFromAliases(aliases: ModelAliasDto[]): HarnessChannelView[] {
 			}
 			groups.set(key, channel)
 		}
+		const routedName = alias.routing?.tiers
+			.flatMap((tier) => tier.routes)
+			.map((entry) => channelNameByKey.get(entry.channel_key))
+			.find((name): name is string => Boolean(name))
+		const resolvedChannelName = routedName ?? channelNameByAlias.get(alias.name)
 		const model: HarnessModelView = {
 			model: alias.name,
 			alias: alias.name,
@@ -88,6 +102,7 @@ function channelsFromAliases(aliases: ModelAliasDto[]): HarnessChannelView[] {
 			configured: true,
 			base_url: alias.base_url,
 			source_key: alias.key,
+			channel_name: resolvedChannelName,
 		}
 		channel.models.push(model)
 	}
@@ -134,7 +149,7 @@ export class HarnessModelState {
 				listAliases(),
 				listChannels().catch(() => [] as ChannelDto[]),
 			])
-			this.channels = channelsFromAliases(aliases)
+			this.channels = channelsFromAliases(aliases, configuredChannels)
 			this.configuredChannels = configuredChannels
 			const current = this.current
 			if (current) {

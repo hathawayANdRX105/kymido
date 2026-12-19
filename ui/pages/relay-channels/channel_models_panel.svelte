@@ -236,7 +236,7 @@
 					</button>
 
 					{#if expanded}
-						<MotionSwap token={modelId} preset="rise" duration={220} distance={5} class="col-span-full grid gap-4 rounded-lg border border-border/60 bg-muted/20 p-2.5">
+						<MotionSwap token={modelId} preset="rise" duration={220} distance={5} class="col-span-full grid gap-2 rounded-lg border border-border/60 bg-muted/20 p-2">
 							<div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
 								<span class="truncate font-mono text-xs font-medium">{modelId}</span>
 								<span role="group" aria-label={t('relay.channels.form.model_actions')} class="grid grid-flow-col auto-cols-max items-center gap-1 justify-self-end">
@@ -260,7 +260,7 @@
 							</div>
 							<EditorField description={t('harness.models.config.context_window')}>
 								<div class="flex flex-col gap-2">
-									<MultiSelectEditor options={contextOptions} bind:value={contextChoice} />
+									<MultiSelectEditor options={contextOptions} bind:value={contextChoice} buttonClass="px-2 py-2" />
 									{#if contextChoice[0] === 'custom'}
 										<Input type="number" min={0} bind:value={draft.context_window} class="h-8 text-xs" />
 									{/if}
@@ -268,7 +268,7 @@
 							</EditorField>
 							<EditorField description={t('harness.models.config.output_limit')}>
 								<div class="flex flex-col gap-2">
-									<MultiSelectEditor options={outputOptions} bind:value={outputChoice} />
+									<MultiSelectEditor options={outputOptions} bind:value={outputChoice} buttonClass="px-2 py-2" />
 									{#if outputChoice[0] === 'custom'}
 										<Input type="number" min={0} bind:value={draft.output_max} class="h-8 text-xs" />
 									{/if}
@@ -277,11 +277,11 @@
 							<EditorField description={t('harness.models.config.effort')}>
 								<div class="flex items-start gap-2">
 									<div class="min-w-0 flex-1">
-										<MultiSelectEditor options={effortOptions} bind:value={draft.efforts} />
+										<MultiSelectEditor options={effortOptions} bind:value={draft.efforts} buttonClass="px-2 py-2" />
 									</div>
 									<button
 										type="button"
-										class="h-8 shrink-0 rounded-lg border border-dashed border-line-default px-2.5 text-xs font-medium text-muted-foreground hover:border-line-hover hover:text-foreground"
+										class="h-8 shrink-0 rounded-lg border border-dashed border-line-default px-2 text-xs font-medium text-muted-foreground hover:border-line-hover hover:text-foreground"
 										onclick={() => (draft.efforts = draft.efforts.length === effortLevels.length ? [draft.efforts[0] ?? effortLevels[0]] : [...effortLevels])}
 									>
 										{t('harness.models.config.select_all')}
@@ -291,11 +291,11 @@
 							<EditorField description={t('harness.models.config.capability')}>
 								<div class="flex items-start gap-2">
 									<div class="min-w-0 flex-1">
-										<MultiSelectEditor options={capabilityOptions} bind:value={draft.capabilities} />
+										<MultiSelectEditor options={capabilityOptions} bind:value={draft.capabilities} buttonClass="px-2 py-2" />
 									</div>
 									<button
 										type="button"
-										class="h-8 shrink-0 rounded-lg border border-dashed border-line-default px-2.5 text-xs font-medium text-muted-foreground hover:border-line-hover hover:text-foreground"
+										class="h-8 shrink-0 rounded-lg border border-dashed border-line-default px-2 text-xs font-medium text-muted-foreground hover:border-line-hover hover:text-foreground"
 										onclick={() => (draft.capabilities = draft.capabilities.length === capabilityOptions.length ? [draft.capabilities[0] ?? capabilityOptions[0].value] : capabilityOptions.map((option) => option.value))}
 									>
 										{t('harness.models.config.select_all')}

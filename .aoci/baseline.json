@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-11-30T14:02:07Z",
-  "updated_at": "2026-12-19T13:33:35Z",
+  "updated_at": "2026-12-19T13:48:44Z",
   "files": {
     ".agent/skill/zig-concurrency/SKILL.md": {
       "role": "index",
@@ -41,9 +41,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "8183ba53b7e55613b64d765a89ddaab5d704cd99d1282930e3e435f0f50e5a7b",
-      "size": 193560,
-      "normalized_sha256": "8183ba53b7e55613b64d765a89ddaab5d704cd99d1282930e3e435f0f50e5a7b"
+      "sha256": "cc726cf5947b5e496000a37985b4bc0a8a3bbee341d4537a898f749a48ff11b7",
+      "size": 193520,
+      "normalized_sha256": "cc726cf5947b5e496000a37985b4bc0a8a3bbee341d4537a898f749a48ff11b7"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -7060,9 +7060,9 @@
     },
     "ui/api/harness.ts": {
       "role": "index",
-      "sha256": "f125abce3f4f0c904ff7fef249fdb1788d3d27d58aa809339c6c0e6a443f34f0",
-      "size": 12168,
-      "normalized_sha256": "f125abce3f4f0c904ff7fef249fdb1788d3d27d58aa809339c6c0e6a443f34f0"
+      "sha256": "bc01904a020c8f24e8daffc9622ec798342d87cf2a559522be0ff48012d4ec7f",
+      "size": 12266,
+      "normalized_sha256": "bc01904a020c8f24e8daffc9622ec798342d87cf2a559522be0ff48012d4ec7f"
     },
     "ui/api/harness_test.ts": {
       "role": "index",
@@ -9024,9 +9024,9 @@
     },
     "ui/kit/form/multi_select_editor.svelte": {
       "role": "index",
-      "sha256": "90e7ed5149e0ebeaea73d83860d7f6808e00a7ab681b5881c02321a5e02c0894",
-      "size": 2983,
-      "normalized_sha256": "90e7ed5149e0ebeaea73d83860d7f6808e00a7ab681b5881c02321a5e02c0894"
+      "sha256": "663010cef1f831a5a673e0438bac9b9f4f0a62b6195f44ccecf45fb79a06ae3f",
+      "size": 3118,
+      "normalized_sha256": "663010cef1f831a5a673e0438bac9b9f4f0a62b6195f44ccecf45fb79a06ae3f"
     },
     "ui/kit/form/range_editor.svelte": {
       "role": "index",
@@ -10098,27 +10098,27 @@
     },
     "ui/pages/harness-chat/model_cards.ts": {
       "role": "index",
-      "sha256": "c4930f36d63da56ffb1a64a5f97d1dc6b8b1965cfcb16359923b41c1285a967c",
-      "size": 1811,
-      "normalized_sha256": "c4930f36d63da56ffb1a64a5f97d1dc6b8b1965cfcb16359923b41c1285a967c"
+      "sha256": "3640fba6a7986355c2487f53e274b5bdd5d794fe13c76683ac93d5de99623138",
+      "size": 1858,
+      "normalized_sha256": "3640fba6a7986355c2487f53e274b5bdd5d794fe13c76683ac93d5de99623138"
     },
     "ui/pages/harness-chat/model_cards_test.ts": {
       "role": "index",
-      "sha256": "821869e82a28257395bfc03052a031837d34e376d06110be307cf43022167fcf",
-      "size": 1739,
-      "normalized_sha256": "821869e82a28257395bfc03052a031837d34e376d06110be307cf43022167fcf"
+      "sha256": "8ace632de580c879a48a3e0a2c35c5b79eee1c533376d5e7b61f12b654e111d1",
+      "size": 1734,
+      "normalized_sha256": "8ace632de580c879a48a3e0a2c35c5b79eee1c533376d5e7b61f12b654e111d1"
     },
     "ui/pages/harness-chat/model_combo.svelte": {
       "role": "index",
-      "sha256": "21aa92f10e51ba30e8d62c43b2522d9d758b59e723bd8ca81cd764c64a9fa178",
-      "size": 20328,
-      "normalized_sha256": "21aa92f10e51ba30e8d62c43b2522d9d758b59e723bd8ca81cd764c64a9fa178"
+      "sha256": "29bd32176e455e9471a12b373753a7406e0604a599b1384208c2ecc7faf41776",
+      "size": 20529,
+      "normalized_sha256": "29bd32176e455e9471a12b373753a7406e0604a599b1384208c2ecc7faf41776"
     },
     "ui/pages/harness-chat/model_state.svelte.ts": {
       "role": "index",
-      "sha256": "6b5feceab5b5f159c09ed5c9f2c2457cf430944e8dbb07daa16801d22fa9c8f2",
-      "size": 5537,
-      "normalized_sha256": "6b5feceab5b5f159c09ed5c9f2c2457cf430944e8dbb07daa16801d22fa9c8f2"
+      "sha256": "c4b76bf8745c24c0f96fc9672dd425ed5989b40eb8bdf5a51e1a0eacd72697d2",
+      "size": 6318,
+      "normalized_sha256": "c4b76bf8745c24c0f96fc9672dd425ed5989b40eb8bdf5a51e1a0eacd72697d2"
     },
     "ui/pages/harness-chat/model_state_test.ts": {
       "role": "index",
@@ -10410,9 +10410,9 @@
     },
     "ui/pages/relay-channels/channel_models_panel.svelte": {
       "role": "index",
-      "sha256": "0ee4f1f770330412c9ca5a27b0f1dce2cda8b2707291469be6f5018e9ce12582",
-      "size": 14111,
-      "normalized_sha256": "0ee4f1f770330412c9ca5a27b0f1dce2cda8b2707291469be6f5018e9ce12582"
+      "sha256": "47d64021f030e3f3cb77f88f4e01eebaa886742b0028f919f356ad323badb830",
+      "size": 14201,
+      "normalized_sha256": "47d64021f030e3f3cb77f88f4e01eebaa886742b0028f919f356ad323badb830"
     },
     "ui/pages/relay-channels/channel_models_panel_test.ts": {
       "role": "index",
