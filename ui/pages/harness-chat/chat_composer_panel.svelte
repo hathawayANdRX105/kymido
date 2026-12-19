@@ -1,7 +1,7 @@
 <script lang="ts">
 	// 输入区：错误提示、输入框、模型菜单与配置入口。
 	// 输入框本身是无业务语义的 kit 组件，这里只负责页面级组合。
-	import { Icon } from '$ui/icon/index.js'
+	import { Icon, NavigationIcon } from '$ui/icon/index.js'
 	import { Button } from '$kit/button/index.js'
 	import { IconButton } from '$kit/icon-button/index.js'
 	import { ChatComposer } from '$kit/chat-composer/index.js'
@@ -10,9 +10,9 @@
 	import ContextMeter from './context_meter.svelte'
 	import DirPicker from './dir_picker.svelte'
 	import ModelCombo from './model_combo.svelte'
-	import NavMenu from './nav_menu.svelte'
 	import { compactUnit, formatCompact } from '$helper/format.js'
 	import type { ContextUsage } from './view_model.js'
+	import { navMenu } from '$shell/nav_menu.svelte.js'
 
 	let {
 		running,
@@ -93,7 +93,14 @@
 		</div>
 	{/if}
 	<div class="mb-1.5 flex">
-		<NavMenu />
+		<button
+			type="button"
+			class="nav-menu-trigger"
+			onclick={() => navMenu.show()}
+			aria-label={t('relay.nav.group.settings')}
+		>
+			<NavigationIcon name="layout-grid" size={15} />
+		</button>
 	</div>
 	<ChatComposer {running} {onsubmit} {oncancel}>
 		{#snippet toolbar()}
@@ -135,3 +142,20 @@
 		</div>
 	</div>
 </div>
+
+<style>
+	.nav-menu-trigger {
+		display: inline-flex;
+		height: 1.75rem;
+		width: 1.75rem;
+		align-items: center;
+		justify-content: center;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		color: var(--muted-foreground);
+	}
+	.nav-menu-trigger:hover {
+		background-color: var(--muted);
+		color: var(--foreground);
+	}
+</style>

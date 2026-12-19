@@ -3,15 +3,11 @@
 	//
 	// dock 的业务半边：有哪些目的地、文案与跳转都归这里。胶囊、bump 与圆盘来自
 	// `$kit/dock`，翻面手势属于 MobileStage。
-	import { usePageActions } from './page_actions.svelte.js'
 	import { t } from '$i18n/index.svelte.js'
 	import { DomainIcon, Icon } from '$ui/icon/index.js'
-	import { CatThemeIcon } from '$ui/icon/cat/index.js'
-	import { Spinner } from '$ui/icon/animated/spinner/index.js'
-	import * as DropdownMenu from '$kit/dropdown-menu/index.js'
 	import * as Dock from '$kit/dock/index.js'
-	import { themeState, toggleTheme } from '$theme/index.svelte.js'
 	import type { NavDomain } from '$router/nav.js'
+	import { navMenu } from './nav_menu.svelte.js'
 
 	let {
 		domains,
@@ -23,7 +19,6 @@
 		onSelect: (id: string) => void
 	} = $props()
 
-	const pageActions = usePageActions()
 	// 设置域在桌面由 rail 覆盖；带 `dockPlacement: 'center'` 的域占中央独立一格。
 	const dockDomains = $derived(
 		domains.filter((domain) => domain.showInDock !== false && domain.dockPlacement !== 'center'),
@@ -72,39 +67,15 @@
 
 	<Dock.Group divider>
 		<Dock.Slot dockKey="control:more">
-			<DropdownMenu.Root>
-				<DropdownMenu.Trigger
-					class="dock-control"
-					aria-label={t('dock.more')}
-					data-testid="dock-more"
-				>
-					<Icon name="more-horizontal" size={18} />
-				</DropdownMenu.Trigger>
-				<DropdownMenu.Content side="top" align="end" sideOffset={10} class="w-56">
-					{#if pageActions.list.length > 0}
-						<DropdownMenu.Label>{t('dock.actions')}</DropdownMenu.Label>
-						{#each pageActions.list as action (action.id)}
-							<DropdownMenu.Item
-								disabled={action.disabled || action.busy}
-								onSelect={() => action.onSelect()}
-								data-testid="dock-page-action"
-							>
-								{#if action.busy}
-									<Spinner size={16} class="animate-spin" />
-								{:else}
-									<Icon name={action.icon} size={16} />
-								{/if}
-								{action.label}
-							</DropdownMenu.Item>
-						{/each}
-						<DropdownMenu.Separator />
-					{/if}
-					<DropdownMenu.Item onSelect={toggleTheme}>
-						<CatThemeIcon name={themeState.current === 'dark' ? 'sun' : 'moon'} size={16} />
-						{t('sidebar.theme.toggle')}
-					</DropdownMenu.Item>
-				</DropdownMenu.Content>
-			</DropdownMenu.Root>
+			<button
+				type="button"
+				class="dock-control"
+				aria-label={t('dock.more')}
+				data-testid="dock-more"
+				onclick={() => navMenu.show()}
+			>
+				<Icon name="more-horizontal" size={18} />
+			</button>
 		</Dock.Slot>
 	</Dock.Group>
 </Dock.Root>

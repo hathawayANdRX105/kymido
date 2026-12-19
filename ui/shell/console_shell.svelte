@@ -22,6 +22,7 @@
 	import IconRail from './icon_rail.svelte'
 	import MobileStage from './mobile_stage.svelte'
 	import DomainSidebar from './domain_sidebar.svelte'
+	import NavMenu from './nav_menu.svelte'
 	import { PageActionState, providePageActions } from './page_actions.svelte.js'
 	import { createPageHeaderStore, providePageHeader } from './page_header.js'
 	import { DetailState, provideDetail } from './detail.svelte.js'
@@ -534,6 +535,8 @@
 		</Sidebar.Provider>
 	</div>
 {/if}
+
+<NavMenu />
 
 <style>
 	/* 外壳布局（自 tokens.css 迁来）：轨道 + 侧边栏 + 内容。 */
