@@ -49,8 +49,10 @@ describe('模型菜单卡片数据', () => {
 	it('汇总 combo 与渠道内部模型，副标题是渠道省略名加 id', () => {
 		const cards = buildModelCards([group], [channel])
 		expect(cards.map((card) => card.name)).toEqual(['Model 1', 'gpt-4o', 'claude'])
-		expect(cards[0].subtitle).toBe('api-2.exam… #1234')
-		expect(cards[1].subtitle).toBe('upstream-1… #5678')
+		expect(cards[0].subtitle).toBe('api-2.exam…')
+		expect(cards[0].sourceId).toBe('alias-key-1234')
+		expect(cards[1].subtitle).toBe('upstream-1…')
+		expect(cards[1].sourceId).toBe('channel-key-5678')
 		expect(cards[1].kind).toBe('channel')
 	})
 

@@ -1,7 +1,6 @@
 //! 上游渠道的完整持久化与掩码读取投影。
 const std = @import("std");
 const route = @import("route");
-const core = @import("core");
 const dto = @import("dto");
 const db = @import("db");
 const upstream_probe = @import("upstream_probe.zig");
@@ -142,7 +141,7 @@ pub fn listPage(a: std.mem.Allocator, store: *Runtime, page: usize, size: usize)
 
     // 分页读取渠道列表，按创建时间和 key 升序排列。
     const channel_list = comptime db.sql(
-        \\SELECT key, name, channel_type, base_url, keys, models, groups, weight, status,
+        \\SELECT CAST(key AS TEXT) AS key, name, channel_type, base_url, keys, models, groups, weight, status,
         \\       tags, settings, test_model, remark, created_at, updated_at
         \\FROM channel
         \\ORDER BY created_at, key
@@ -169,7 +168,7 @@ pub fn listPage(a: std.mem.Allocator, store: *Runtime, page: usize, size: usize)
 pub fn get(a: std.mem.Allocator, store: *Runtime, key: []const u8) !?dto.ChannelView {
     // 按 key 读取渠道当前行，供详情和更新合并字段使用。
     const channel_get = comptime db.sql(
-        \\SELECT key, name, channel_type, base_url, keys, models, groups, weight, status,
+        \\SELECT CAST(key AS TEXT) AS key, name, channel_type, base_url, keys, models, groups, weight, status,
         \\       tags, settings, test_model, remark, created_at, updated_at
         \\FROM channel
         \\WHERE key = ?
@@ -198,19 +197,20 @@ pub fn create(a: std.mem.Allocator, store: *Runtime, req: dto.ChannelCreateReque
     const groups_json = "[]";
     const tags_json = try values.jsonText(a, req.tags);
     const settings_json = try values.jsonText(a, req.settings);
-    const key = try core.newKey(a);
 
-    // 创建渠道，保存 keys、models、groups、tags 和 settings JSON。
+    // 创建渠道，保存 keys、models、groups、tags 和 settings JSON；key 由自增主键生成。
     const channel_insert = comptime db.sql(
         \\INSERT INTO channel
-        \\    (key, name, channel_type, base_url, keys, models, groups, weight, status, tags, settings, test_model, remark, created_at, updated_at)
-        \\VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {now}, {now})
+        \\    (name, channel_type, base_url, keys, models, groups, weight, status, tags, settings, test_model, remark, created_at, updated_at)
+        \\VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {now}, {now})
+        \\RETURNING CAST(key AS TEXT) AS key
     );
 
-    _ = try store.exec(channel_insert, .{
-        key,         req.name,    req.channel_type, req.base_url,  keys_json,      models_json, groups_json,
-        @as(i64, 1), @as(i64, 1), tags_json,        settings_json, req.test_model, req.remark,
+    const inserted = try store.query(a, channel_insert, .{
+        req.name,    req.channel_type, req.base_url,  keys_json,      models_json, groups_json,
+        @as(i64, 1), @as(i64, 1),      tags_json,        settings_json, req.test_model, req.remark,
     });
+    const key = try a.dupe(u8, try inserted[0].getText("key"));
 
     return (try get(a, store, key)).?;
 }
@@ -277,7 +277,7 @@ fn getRow(a: std.mem.Allocator, store: *Runtime, key: []const u8) !?ChannelRow {
 
     // 按 key 读取渠道当前行，供详情和更新合并字段使用。
     const channel_get = comptime db.sql(
-        \\SELECT key, name, channel_type, base_url, keys, models, groups, weight, status,
+        \\SELECT CAST(key AS TEXT) AS key, name, channel_type, base_url, keys, models, groups, weight, status,
         \\       tags, settings, test_model, remark, created_at, updated_at
         \\FROM channel
         \\WHERE key = ?

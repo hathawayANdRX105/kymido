@@ -3,7 +3,7 @@
 
 -- channel：上游渠道，保存地址、密钥数组、模型映射与不透明 settings。
 CREATE TABLE IF NOT EXISTS channel (
-    key          TEXT PRIMARY KEY,              -- UUID v7，以文本存储
+    key          INTEGER PRIMARY KEY AUTOINCREMENT, -- 自增数字 key
     name         TEXT NOT NULL,
     channel_type TEXT NOT NULL DEFAULT 'openai',
     base_url     TEXT NOT NULL,

@@ -11,6 +11,8 @@ import { compactBaseUrl, truncateLabel } from './channel_url.js'
 
 export interface ModelCard {
 	id: string
+	/** 展示在卡片右上角的来源 id（数字 key 的字符串形式）。 */
+	sourceId: string
 	name: string
 	subtitle: string
 	kind: 'combo' | 'channel'
@@ -33,8 +35,9 @@ export function buildModelCards(
 			const sourceKey = model.source_key || group.key
 			cards.push({
 				id: `combo:${sourceKey}:${model.model}`,
+				sourceId: sourceKey,
 				name: model.alias || model.model,
-				subtitle: `${truncateLabel(compactBaseUrl(baseUrl))} #${shortChannelId(sourceKey)}`,
+				subtitle: truncateLabel(compactBaseUrl(baseUrl)),
 				kind: 'combo',
 				source: { key: group.key, model },
 			})
@@ -46,8 +49,9 @@ export function buildModelCards(
 			if (!name) continue
 			cards.push({
 				id: `channel:${channel.key}:${name}`,
+				sourceId: channel.key,
 				name,
-				subtitle: `${truncateLabel(compactBaseUrl(channel.base_url))} #${shortChannelId(channel.key)}`,
+				subtitle: truncateLabel(compactBaseUrl(channel.base_url)),
 				kind: 'channel',
 				source: null,
 			})

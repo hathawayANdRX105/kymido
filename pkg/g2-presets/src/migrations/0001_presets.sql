@@ -3,7 +3,7 @@
 
 -- presets：可复用的文本与结构化配置预设。
 CREATE TABLE IF NOT EXISTS presets (
-    key        TEXT PRIMARY KEY,             -- uuid v7 文本
+    key        INTEGER PRIMARY KEY AUTOINCREMENT, -- 自增数字 key
     kind       TEXT NOT NULL,                -- 预设种类（如 aliases.description、channels.headers）
     name       TEXT NOT NULL,                -- 预设名称（管理面展示）
     body       TEXT NOT NULL DEFAULT '',     -- 预设负载：文本或 JSON 文本

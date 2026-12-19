@@ -3,7 +3,7 @@
 
 -- api_models：公开模型目录，alias 唯一，routing 保存别名路由配置。
 CREATE TABLE IF NOT EXISTS api_models (
-    key        TEXT PRIMARY KEY,             -- uuid v7 文本
+    key        INTEGER PRIMARY KEY AUTOINCREMENT, -- 自增数字 key
     alias      TEXT NOT NULL UNIQUE,         -- 对外暴露的模型名
     description TEXT NOT NULL DEFAULT '',
     upstream   TEXT NOT NULL,                -- 转发到渠道的真实模型 id

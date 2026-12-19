@@ -13,7 +13,6 @@
 
 const std = @import("std");
 const route = @import("route");
-const core = @import("core");
 const dto = @import("dto");
 const db = @import("db");
 
@@ -125,13 +124,13 @@ pub fn listPage(a: std.mem.Allocator, store: *Runtime, kind: []const u8, page: u
 
     const rows = if (filter_by_kind)
         try store.query(a, comptime db.sql(
-            \\SELECT key, kind, name, body, format, created_at, updated_at FROM presets
+            \\SELECT CAST(key AS TEXT) AS key, kind, name, body, format, created_at, updated_at FROM presets
             \\WHERE kind = ?
             \\ORDER BY created_at, key LIMIT ? OFFSET ?
         ), .{ kind, @as(i64, @intCast(limit_size)), db.pageOffset(page_no, limit_size) })
     else
         try store.query(a, comptime db.sql(
-            \\SELECT key, kind, name, body, format, created_at, updated_at FROM presets
+            \\SELECT CAST(key AS TEXT) AS key, kind, name, body, format, created_at, updated_at FROM presets
             \\ORDER BY created_at, key LIMIT ? OFFSET ?
         ), .{ @as(i64, @intCast(limit_size)), db.pageOffset(page_no, limit_size) });
 
@@ -147,7 +146,7 @@ pub fn listPage(a: std.mem.Allocator, store: *Runtime, kind: []const u8, page: u
 /// 读取单个预设；不存在返回 null。
 pub fn get(a: std.mem.Allocator, store: *Runtime, key: []const u8) !?dto.PresetView {
     const rows = try store.query(a, comptime db.sql(
-        \\SELECT key, kind, name, body, format, created_at, updated_at FROM presets WHERE key = ?
+        \\SELECT CAST(key AS TEXT) AS key, kind, name, body, format, created_at, updated_at FROM presets WHERE key = ?
     ), .{key});
     if (rows.len == 0) return null;
     return try viewFromRow(rows[0]);
@@ -155,7 +154,7 @@ pub fn get(a: std.mem.Allocator, store: *Runtime, key: []const u8) !?dto.PresetV
 
 fn kindNameTaken(a: std.mem.Allocator, store: *Runtime, kind: []const u8, name: []const u8, except_key: []const u8) !bool {
     const rows = try store.query(a, comptime db.sql(
-        \\SELECT key FROM presets WHERE kind = ? AND name = ?
+        \\SELECT CAST(key AS TEXT) AS key FROM presets WHERE kind = ? AND name = ?
     ), .{ kind, name });
     for (rows) |row| {
         const key = try row.getText("key");
@@ -169,15 +168,16 @@ pub fn create(a: std.mem.Allocator, store: *Runtime, kind: []const u8, name: []c
     try validatePreset(a, kind, name, body, format);
     if (try kindNameTaken(a, store, kind, name, "")) return error.NameTaken;
 
-    const key = try core.newKey(a);
     const preset_insert = comptime db.sql(
-        \\INSERT INTO presets (key, kind, name, body, format, created_at, updated_at)
-        \\VALUES (?, ?, ?, ?, ?, {now}, {now})
+        \\INSERT INTO presets (kind, name, body, format, created_at, updated_at)
+        \\VALUES (?, ?, ?, ?, {now}, {now})
+        \\RETURNING CAST(key AS TEXT) AS key
     );
-    _ = store.exec(preset_insert, .{ key, kind, name, body, format }) catch |e| {
+    const inserted = store.query(a, preset_insert, .{ kind, name, body, format }) catch |e| {
         if (e == error.DbExecFailed) return error.NameTaken;
         return e;
     };
+    const key = try a.dupe(u8, try inserted[0].getText("key"));
     return (try get(a, store, key)).?;
 }
 

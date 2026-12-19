@@ -142,7 +142,7 @@ fn loadChannels(
     route_sources: *ChannelRouteSources,
 ) !void {
     const rows = try conn.query(a, comptime db.sql(
-        \\SELECT key, name, channel_type, base_url, keys, models, weight,
+        \\SELECT CAST(key AS TEXT) AS key, name, channel_type, base_url, keys, models, weight,
         \\       status, settings
         \\FROM channel
         \\WHERE status = 1
@@ -270,7 +270,7 @@ fn applyAliasRouting(
 
 fn loadAliasRoutingPlans(a: Allocator, conn: *db.engine.Conn) ![]AliasRoutingPlan {
     const rows = try conn.query(a, comptime db.sql(
-        \\SELECT key, alias, status, routing FROM api_models WHERE routing <> 'null' ORDER BY alias
+        \\SELECT CAST(key AS TEXT) AS key, alias, status, routing FROM api_models WHERE routing <> 'null' ORDER BY alias
     ), .{});
     defer db.freeRows(a, rows);
 

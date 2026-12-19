@@ -1,7 +1,7 @@
 -- 用量日志：网关每次请求结束时回传的结算事件（本机存储）。
 -- 数字列：token 计数；cost 为美元；duration/first_token 为毫秒。
 CREATE TABLE IF NOT EXISTS usage_logs (
-    id TEXT PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_key TEXT NOT NULL DEFAULT '',
     token_key TEXT NOT NULL DEFAULT '',
     channel_key TEXT NOT NULL DEFAULT '',

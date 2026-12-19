@@ -1,7 +1,6 @@
 //! 公开模型目录、提供商元数据与定价。
 const std = @import("std");
 const route = @import("route");
-const core = @import("core");
 const dto = @import("dto");
 const db = @import("db");
 const values = @import("helper");
@@ -97,7 +96,7 @@ pub fn listPage(a: std.mem.Allocator, store: *Runtime, public_only: bool, page: 
 
     // 分页读取全部模型，按 alias 和 key 升序排列。
     const model_list_all = comptime db.sql(
-        \\SELECT m.key, m.alias, m.description, m.upstream, m.owner, m.api_key, m.masked_key, m.model_type,
+        \\SELECT CAST(m.key AS TEXT) AS key, m.alias, m.description, m.upstream, m.owner, m.api_key, m.masked_key, m.model_type,
         \\       m.base_url, m.llm_icon, m.capabilities, m.speed, m.rating, m.usage_count, m.max_tokens,
         \\       m.is_vision, m.is_tool, m.status, m.input_per_1k, m.output_per_1k,
         \\       m.multiplier, m.context_window, m.routing, m.created_at, m.updated_at
@@ -108,7 +107,7 @@ pub fn listPage(a: std.mem.Allocator, store: *Runtime, public_only: bool, page: 
 
     // 分页读取公开模型，按 alias 和 key 升序排列。
     const model_list_public = comptime db.sql(
-        \\SELECT m.key, m.alias, m.description, m.upstream, m.owner, m.api_key, m.masked_key, m.model_type,
+        \\SELECT CAST(m.key AS TEXT) AS key, m.alias, m.description, m.upstream, m.owner, m.api_key, m.masked_key, m.model_type,
         \\       m.base_url, m.llm_icon, m.capabilities, m.speed, m.rating, m.usage_count, m.max_tokens,
         \\       m.is_vision, m.is_tool, m.status, m.input_per_1k, m.output_per_1k,
         \\       m.multiplier, m.context_window, m.routing, m.created_at, m.updated_at
@@ -140,7 +139,7 @@ pub fn listPage(a: std.mem.Allocator, store: *Runtime, public_only: bool, page: 
 pub fn get(a: std.mem.Allocator, store: *Runtime, key: []const u8) !?dto.ModelView {
     // 按 key 读取模型详情。
     const model_get = comptime db.sql(
-        \\SELECT m.key, m.alias, m.description, m.upstream, m.owner, m.api_key, m.masked_key, m.model_type,
+        \\SELECT CAST(m.key AS TEXT) AS key, m.alias, m.description, m.upstream, m.owner, m.api_key, m.masked_key, m.model_type,
         \\       m.base_url, m.llm_icon, m.capabilities, m.speed, m.rating, m.usage_count, m.max_tokens,
         \\       m.is_vision, m.is_tool, m.status, m.input_per_1k, m.output_per_1k,
         \\       m.multiplier, m.context_window, m.routing, m.created_at, m.updated_at
@@ -177,28 +176,29 @@ pub fn createRequest(a: std.mem.Allocator, store: *Runtime, req: dto.ModelCreate
     const masked = try values.maskSecret(a, req.api_key orelse "");
     const capabilities = try values.jsonText(a, req.capabilities);
     const rating = try values.jsonText(a, req.rating);
-    const key = try core.newKey(a);
 
-    // 创建模型，保存上游、定价和能力。
+    // 创建模型，保存上游、定价和能力；key 由自增主键生成。
     const model_insert = comptime db.sql(
         \\INSERT INTO api_models
-        \\    (key, alias, description, upstream, owner, llm_icon, api_key, masked_key, model_type, base_url, capabilities,
+        \\    (alias, description, upstream, owner, llm_icon, api_key, masked_key, model_type, base_url, capabilities,
         \\     speed, rating, max_tokens, is_vision, is_tool, status, input_per_1k, output_per_1k,
         \\     multiplier, context_window, routing, created_at, updated_at)
-        \\VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {now}, {now})
+        \\VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {now}, {now})
+        \\RETURNING CAST(key AS TEXT) AS key
     );
 
     _ = try store.exec("BEGIN", .{});
     errdefer _ = store.exec("ROLLBACK", .{}) catch {};
 
-    _ = store.exec(model_insert, .{
-        key,                alias,                                                  req.description, req.upstream,   req.owner,                             req.llm_icon,                        req.api_key,          masked,           req.model_type,    req.base_url,
+    const inserted = store.query(a, model_insert, .{
+        alias,                                                  req.description, req.upstream,   req.owner,                             req.llm_icon,                        req.api_key,          masked,           req.model_type,    req.base_url,
         capabilities,       req.speed,                                              rating,          req.max_tokens, @as(i64, if (req.is_vision) 1 else 0), @as(i64, if (req.is_tool) 1 else 0), @as(i64, req.status), req.input_per_1k, req.output_per_1k, req.multiplier,
         req.context_window, try std.json.Stringify.valueAlloc(a, req.routing, .{}),
     }) catch |e| switch (e) {
         error.DbExecFailed => return error.AliasTaken,
         else => return e,
     };
+    const key = try a.dupe(u8, try inserted[0].getText("key"));
 
     _ = try store.exec("COMMIT", .{});
 
@@ -582,7 +582,7 @@ test "图标与别名路由共同保存且无效路由不产生部分更新" {
     _ = try store.exec(comptime db.sql(
         \\INSERT INTO channel (key, name, base_url, keys, models, created_at, updated_at)
         \\VALUES (?, ?, ?, ?, ?, {now}, {now})
-    ), .{ "channel-1", "Primary", "https://upstream.example.test", "[\"test-key\"]", "[\"upstream-model\"]" });
+    ), .{ @as(i64, 1), "Primary", "https://upstream.example.test", "[\"test-key\"]", "[\"upstream-model\"]" });
 
     const config: dto.ModelRouting = .{
         .strategy = .priority,
@@ -590,7 +590,7 @@ test "图标与别名路由共同保存且无效路由不产生部分更新" {
             .id = "primary",
             .priority = 5,
             .selector = .weighted_random,
-            .routes = &.{.{ .channel_key = "channel-1", .upstream_model = "upstream-model", .weight = 150 }},
+            .routes = &.{.{ .channel_key = "1", .upstream_model = "upstream-model", .weight = 150 }},
         }},
     };
     const created = try createRequest(a, &store, .{
@@ -615,7 +615,7 @@ test "图标与别名路由共同保存且无效路由不产生部分更新" {
         .strategy = .priority,
         .tiers = &.{.{
             .id = "primary",
-            .routes = &.{.{ .channel_key = "channel-1", .upstream_model = "unmapped-model" }},
+            .routes = &.{.{ .channel_key = "1", .upstream_model = "unmapped-model" }},
         }},
     };
     try std.testing.expectError(error.BadRouting, updateRequest(a, &store, created.key, .{

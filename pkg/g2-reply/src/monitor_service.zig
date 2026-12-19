@@ -13,7 +13,6 @@
 
 const std = @import("std");
 const route = @import("route");
-const core = @import("core");
 const dto = @import("dto");
 const db = @import("db");
 const channel = @import("channel_service.zig");
@@ -210,7 +209,7 @@ pub fn availability(
 
     // 统计全部渠道在最近时间窗口内的探活总数、成功数和平均延迟。
     const monitor_availability_all = comptime db.sql(
-        \\SELECT c.key AS channel_key,
+        \\SELECT CAST(c.key AS TEXT) AS channel_key,
         \\       COUNT(m.id) AS total,
         \\       COALESCE(SUM(CASE WHEN m.status = 'ok' THEN 1 ELSE 0 END), 0) AS ok_count,
         \\       AVG(m.latency_ms) AS avg_latency_ms
@@ -249,7 +248,7 @@ pub fn channelAvailability(
 
     // 统计单个渠道在最近时间窗口内的探活总数、成功数和平均延迟。
     const monitor_availability_channel = comptime db.sql(
-        \\SELECT c.key AS channel_key,
+        \\SELECT CAST(c.key AS TEXT) AS channel_key,
         \\       COUNT(m.id) AS total,
         \\       COALESCE(SUM(CASE WHEN m.status = 'ok' THEN 1 ELSE 0 END), 0) AS ok_count,
         \\       AVG(m.latency_ms) AS avg_latency_ms
@@ -298,7 +297,7 @@ pub fn history(
 
     // 分页读取探活历史，按创建时间和 id 倒序排列。
     const rows = try store.query(a, comptime db.sql(
-        \\SELECT m.id, m.channel_key, c.name AS channel_name, m.model,
+        \\SELECT CAST(m.id AS TEXT) AS id, CAST(m.channel_key AS TEXT) AS channel_key, c.name AS channel_name, m.model,
         \\       m.status, m.latency_ms, m.error_msg, m.created_at
         \\FROM monitor_history m JOIN channel c ON c.key = m.channel_key
         \\WHERE m.channel_key = ? ORDER BY m.created_at DESC, m.id DESC LIMIT ? OFFSET ?
@@ -350,27 +349,26 @@ pub fn recordWithError(
     model: []const u8,
     error_msg: []const u8,
 ) !void {
+    _ = a;
     const monitor_insert = comptime db.sql(
-        \\INSERT INTO monitor_history (id, channel_key, status, latency_ms, model, error_msg, created_at)
-        \\VALUES (?, ?, ?, ?, ?, ?, {now})
+        \\INSERT INTO monitor_history (channel_key, status, latency_ms, model, error_msg, created_at)
+        \\VALUES (?, ?, ?, ?, ?, {now})
     );
-    const key = try core.newKey(a);
-    _ = store.exec(monitor_insert, .{ key, channel_key, status, latency_ms, model, error_msg }) catch return error.MonitorWriteFailed;
+    _ = store.exec(monitor_insert, .{ channel_key, status, latency_ms, model, error_msg }) catch return error.MonitorWriteFailed;
 }
 
 /// 测试辅助：按给定时间戳插入一条探活记录。
 fn insertProbeForTest(
     store: *Runtime,
-    id: []const u8,
     channel_key: []const u8,
     status: []const u8,
     latency_ms: i64,
     at: []const u8,
 ) !void {
     _ = try store.exec(comptime db.sql(
-        \\INSERT INTO monitor_history (id, channel_key, status, latency_ms, model, error_msg, created_at)
-        \\VALUES (?, ?, ?, ?, 'gpt-5', '', ?)
-    ), .{ id, channel_key, status, latency_ms, at });
+        \\INSERT INTO monitor_history (channel_key, status, latency_ms, model, error_msg, created_at)
+        \\VALUES (?, ?, ?, 'gpt-5', '', ?)
+    ), .{ channel_key, status, latency_ms, at });
 }
 
 test "无探测记录时可用性指标显式返回 NULL" {
@@ -421,10 +419,10 @@ test "探测时间相同时结果稳定且渠道不重复" {
 
     // 未来时间戳保证落在任何 now-days 窗口内，且多条探活时间完全相等。
     const tied = "2999-01-01T00:00:00Z";
-    try insertProbeForTest(&store, "probe-a", ch1.key, "ok", 10, tied);
-    try insertProbeForTest(&store, "probe-b", ch1.key, "error", 20, tied);
-    try insertProbeForTest(&store, "probe-c", ch1.key, "ok", 30, tied);
-    try insertProbeForTest(&store, "probe-d", ch2.key, "ok", 40, tied);
+    try insertProbeForTest(&store, ch1.key, "ok", 10, tied);
+    try insertProbeForTest(&store, ch1.key, "error", 20, tied);
+    try insertProbeForTest(&store, ch1.key, "ok", 30, tied);
+    try insertProbeForTest(&store, ch2.key, "ok", 40, tied);
 
     // 同一时间戳的探活不会让渠道行重复：每个渠道恰好一行。
     const page = try availability(a, &store, days_fallback, 1, 20);
@@ -442,9 +440,9 @@ test "探测时间相同时结果稳定且渠道不重复" {
     const hist = try history(a, &store, ch1.key, 1, history_size_fallback);
     try std.testing.expectEqual(@as(usize, 3), hist.total);
     try std.testing.expectEqual(@as(usize, 3), hist.items.len);
-    try std.testing.expectEqualStrings("probe-c", hist.items[0].id);
-    try std.testing.expectEqualStrings("probe-b", hist.items[1].id);
-    try std.testing.expectEqualStrings("probe-a", hist.items[2].id);
+    try std.testing.expectEqualStrings("3", hist.items[0].id);
+    try std.testing.expectEqualStrings("2", hist.items[1].id);
+    try std.testing.expectEqualStrings("1", hist.items[2].id);
     try std.testing.expect(hist.items[0].ok);
     try std.testing.expectEqualStrings("error", hist.items[1].error_kind);
 
@@ -453,6 +451,6 @@ test "探测时间相同时结果稳定且渠道不重复" {
     const p2 = try history(a, &store, ch1.key, 2, 2);
     try std.testing.expectEqual(@as(usize, 2), p1.items.len);
     try std.testing.expectEqual(@as(usize, 1), p2.items.len);
-    try std.testing.expectEqualStrings("probe-c", p1.items[0].id);
-    try std.testing.expectEqualStrings("probe-a", p2.items[0].id);
+    try std.testing.expectEqualStrings("3", p1.items[0].id);
+    try std.testing.expectEqualStrings("1", p2.items[0].id);
 }

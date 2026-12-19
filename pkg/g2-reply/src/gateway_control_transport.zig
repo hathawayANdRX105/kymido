@@ -9,7 +9,6 @@
 const std = @import("std");
 const route = @import("route");
 const db = @import("db");
-const core = @import("core");
 const control_wire = @import("gateway_control_wire");
 const gateway_core = @import("gateway_core");
 const db_runtime = @import("db_runtime");
@@ -62,19 +61,16 @@ fn recordUsage(a: Allocator, store: *Runtime, body: []const u8) !void {
     };
     defer event.deinit(a);
 
-    const id = try core.newKey(a);
-    defer a.free(id);
     const total = event.prompt_tokens +| event.completion_tokens;
     const cost_dollars = @as(f64, @floatFromInt(event.cost)) / gateway_core.gate.internal_units_per_dollar;
 
     _ = try store.exec(comptime db.sql(
         \\INSERT INTO usage_logs
-        \\ (id, user_key, token_key, channel_key, model, prompt, completion, cached_tokens,
+        \\ (user_key, token_key, channel_key, model, prompt, completion, cached_tokens,
         \\  cache_creation_tokens, total_tokens, cost, duration_ms, first_token_ms, is_stream,
         \\  status_code, created_at)
-        \\VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {now})
+        \\VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {now})
     ), .{
-        id,
         event.user_key,
         event.token_key,
         event.channel_key,

@@ -135,25 +135,12 @@ describe('调度模型分区', () => {
 		})
 	})
 
-	it('每个模型都有 ghost 名称与复制/删除按钮，默认全部收起', async () => {
+	it('每个模型都有卡片按钮与展开状态，默认全部收起', () => {
 		const models = ['gpt-kept', 'gpt-missing', 'gpt-added']
-		renderPanel({ selectedModels: models })
-		const ghosts = seam.buttons.filter(
-			(btn) => btn['aria-label'] === t('relay.channels.form.model_actions_toggle'),
-		)
-		expect(ghosts).toHaveLength(3)
-		expect(ghosts.every((btn) => btn['aria-expanded'] === false)).toBe(true)
-
-		// 三态组件的无障碍名称放在 ariaLabel prop 上（渲染成 aria-label）。
-		const copies = seam.iconButtons.filter(
-			(btn) => (btn['ariaLabel'] ?? btn['label']) === t('relay.channels.form.model_copy_hint'),
-		)
-		expect(copies).toHaveLength(3)
-		const writeText = vi.fn().mockResolvedValue(undefined)
-		vi.stubGlobal('navigator', { clipboard: { writeText } })
-		await copies[1]!.onclick?.()
-		expect(writeText).toHaveBeenCalledWith('gpt-missing')
-		vi.unstubAllGlobals()
+		const html = renderPanel({ selectedModels: models })
+		expect(html.match(/aria-expanded="false"/g) ?? []).toHaveLength(3)
+		for (const model of models) expect(html).toContain(model)
+		expect(seam.iconButtons).toHaveLength(0)
 	})
 
 	it('全删清空列表，清理缺失仅保留上游返回的模型', () => {
