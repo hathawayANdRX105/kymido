@@ -581,7 +581,7 @@
 @font-face {
     font-family: "Kaomoji Fallback";
     src: url("/fonts/kaomoji-marks.woff") format("woff");
-    unicode-range: U+02C4, U+0311, U+0348, U+208D;
+    unicode-range: U+00B7, U+02C4, U+0311, U+0348, U+208D, U+208E;
     font-display: swap;
 }
 @font-face {

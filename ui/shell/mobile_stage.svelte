@@ -365,6 +365,38 @@
 		}
 	})
 
+	// Android 的返回手势发生在页面之外，页面取消不了。面打开时压一条同 URL 的
+	// 历史哨兵：手势弹掉它时我们关面，URL 不变，也不会离开页面。
+	let historyGuard = false
+
+	function dropHistoryGuard(): void {
+		if (!historyGuard) return
+		historyGuard = false
+		// 栈顶仍是哨兵才回退，避免撤掉一次真实导航。
+		if (history.state?.kymidoPane) history.back()
+	}
+
+	$effect(() => {
+		const open = navOpen || detail.open
+		if (!open) return
+		if (!historyGuard) {
+			history.pushState({ kymidoPane: true }, '', window.location.href)
+			historyGuard = true
+		}
+		return dropHistoryGuard
+	})
+
+	$effect(() => {
+		function onPopState(): void {
+			if (!historyGuard) return
+			historyGuard = false
+			navOpen = false
+			detail.close()
+		}
+		window.addEventListener('popstate', onPopState)
+		return () => window.removeEventListener('popstate', onPopState)
+	})
+
 	function handleResize(): void {
 		viewportWidth = window.innerWidth
 	}
