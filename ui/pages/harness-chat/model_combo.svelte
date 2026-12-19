@@ -25,7 +25,6 @@
 	import { ChannelsStore } from '$ui/pages/relay-channels/hooks.svelte.js'
 
 	// 状态：弹层开关、搜索、触发按钮引用与 tab 拖拽状态。
-	let { onmanage }: { onmanage: () => void } = $props()
 	let open = $state(false)
 	let searching = $state(false)
 	let query = $state('')
@@ -147,6 +146,7 @@
 	// 横向拖拽：在内容区上按下，方向锁定后跟手移动；竖向手势让给原生滚动。
 	// 搜索输入框保留自己的交互，不作为拖拽起点。
 	function onViewportPointerDown(event: PointerEvent): void {
+		event.stopPropagation()
 		if (!event.isPrimary || event.button !== 0) {
 			tabDrag = null
 			return
@@ -172,6 +172,7 @@
 
 	function onViewportPointerMove(event: PointerEvent): void {
 		if (!tabDrag || event.pointerId !== tabDrag.id) return
+		event.stopPropagation()
 		const dx = event.clientX - tabDrag.x0
 		const dy = event.clientY - tabDrag.y0
 		if (!tabDrag.axis) {
@@ -207,6 +208,7 @@
 		if (!tabDrag || event.pointerId !== tabDrag.id) return
 		const state = tabDrag
 		tabDrag = null
+		event.stopPropagation()
 		if (!state.axis) return
 		if (viewportElement?.hasPointerCapture(event.pointerId)) {
 			viewportElement.releasePointerCapture(event.pointerId)
@@ -239,6 +241,39 @@
 		event.stopPropagation()
 	}
 
+	// Chrome Android 会把横向拖动读成“过度滚动返回”，移动端外壳的预防
+	// 只盖住舞台本身；浮层在 portal 里，要自己用非 passive 的 touchmove 拦住。
+	let touchOrigin: { x: number; y: number } | null = null
+	function onViewportTouchStart(event: TouchEvent): void {
+		const touch = event.touches[0]
+		touchOrigin = touch ? { x: touch.clientX, y: touch.clientY } : null
+	}
+	function onViewportTouchMove(event: TouchEvent): void {
+		if (!touchOrigin || event.touches.length !== 1) return
+		const touch = event.touches[0]
+		const dx = touch.clientX - touchOrigin.x
+		const dy = touch.clientY - touchOrigin.y
+		if (Math.abs(dx) > 2 && Math.abs(dx) >= Math.abs(dy)) event.preventDefault()
+	}
+	function onViewportTouchEnd(): void {
+		touchOrigin = null
+	}
+	$effect(() => {
+		if (!open) return
+		const element = viewportElement
+		if (!element) return
+		element.addEventListener('touchstart', onViewportTouchStart, { passive: true })
+		element.addEventListener('touchmove', onViewportTouchMove, { passive: false })
+		element.addEventListener('touchend', onViewportTouchEnd, { passive: true })
+		element.addEventListener('touchcancel', onViewportTouchEnd, { passive: true })
+		return () => {
+			element.removeEventListener('touchstart', onViewportTouchStart)
+			element.removeEventListener('touchmove', onViewportTouchMove)
+			element.removeEventListener('touchend', onViewportTouchEnd)
+			element.removeEventListener('touchcancel', onViewportTouchEnd)
+		}
+	})
+
 	// 渠道卡片：收起菜单后打开该渠道的详情配置。
 	async function openChannel(channel: ChannelDto): Promise<void> {
 		open = false
@@ -255,9 +290,9 @@
 		await harnessModelState.refresh()
 	}
 
-	/// 卡片通用外壳：一列两行的 grid 卡片（不用 flex）。
+	/// 卡片通用外壳：一列两行的 grid 卡片（不用 flex），宽度随内容。
 	const cardClass =
-		'grid min-w-0 content-start gap-0.5 rounded-lg border border-border/70 bg-background/40 px-2.5 py-2 text-left'
+		'grid max-w-full min-w-0 justify-self-start content-start gap-0.5 rounded-lg border border-border/70 bg-background/40 px-2.5 py-2 text-left'
 </script>
 
 <Popover.Root bind:open>
@@ -287,8 +322,8 @@
 	<!-- 弹层内容：tab 栏 + 三页可拖拽的卡片轨道。 -->
 	<Popover.Content side="top" align={isMobile ? 'center' : 'end'} sideOffset={8} collisionPadding={8} customAnchor={menuAnchor} class="relative w-[27rem] max-w-[calc(100vw-2rem)] p-0">
 		<MotionSwap token={open ? 1 : 0} preset="rise" duration={220} distance={6} class="flex flex-col">
-			<!-- 顶部行：tab 栏与右侧管理入口（原 rail 底部齿轮）。 -->
-			<div class="grid h-10 shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-border/70 px-2">
+			<!-- 顶部行：tab 栏。 -->
+			<div class="grid h-10 shrink-0 grid-cols-[minmax(0,1fr)] items-center border-b border-border/70 px-2">
 				<div class="grid grid-flow-col auto-cols-max justify-start gap-1" role="tablist" aria-label={t('harness.models.title')}>
 					{#each MODEL_TABS as entry (entry)}
 						<button
@@ -304,18 +339,6 @@
 						</button>
 					{/each}
 				</div>
-				<button
-					type="button"
-					class="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent/60"
-					onclick={() => {
-						open = false
-						onmanage()
-					}}
-					title={t('harness.models.manage')}
-					aria-label={t('harness.models.manage')}
-				>
-					<Icon name="settings" size={14} />
-				</button>
 			</div>
 			<!-- 视口：三页并排在轨道上；横向拖动切 tab，竖向让给卡片列表滚动。 -->
 			<div
@@ -379,8 +402,8 @@
 								</button>
 							{/if}
 						</div>
-						<div class="min-h-0 overflow-y-auto px-2 pb-2">
-							<div class="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2">
+						<div class="min-h-0 touch-pan-y overflow-y-auto px-2 pb-2">
+							<div class="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] justify-start gap-2">
 								{#each filteredCards as card (card.id)}
 									{#if card.kind === 'combo'}
 										<button
@@ -408,12 +431,12 @@
 
 					<!-- 第二页：渠道卡片（名称 + 短地址），点击进入渠道详情。 -->
 					<div
-						class="h-full w-full shrink-0 overflow-y-auto p-2"
+						class="h-full w-full shrink-0 touch-pan-y overflow-y-auto p-2"
 						role="tabpanel"
 						aria-label={t('harness.models.tab.channels')}
 						inert={tab !== 'channels' ? true : undefined}
 					>
-						<div class="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2">
+						<div class="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] justify-start gap-2">
 							{#each harnessModelState.configuredChannels as channel (channel.key)}
 								<button
 									type="button"
@@ -431,14 +454,14 @@
 
 					<!-- 第三页：combo 卡片（只显示名称）。 -->
 					<div
-						class="h-full w-full shrink-0 overflow-y-auto p-2"
+						class="h-full w-full shrink-0 touch-pan-y overflow-y-auto p-2"
 						role="tabpanel"
 						aria-label={t('harness.models.tab.combo')}
 						inert={tab !== 'combo' ? true : undefined}
 					>
-						<div class="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2">
+						<div class="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] justify-start gap-2">
 							{#each comboCards as card (card.id)}
-								<div class="grid min-w-0 content-center rounded-lg border border-border/70 bg-background/40 px-2.5 py-2">
+								<div class="grid max-w-full min-w-0 justify-self-start content-center rounded-lg border border-border/70 bg-background/40 px-2.5 py-2">
 									<span class="truncate text-xs text-foreground">{card.name}</span>
 								</div>
 							{:else}

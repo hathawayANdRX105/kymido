@@ -104,7 +104,7 @@
 	</div>
 	<ChatComposer {running} {onsubmit} {oncancel}>
 		{#snippet toolbar()}
-			<ModelCombo onmanage={() => (window.location.hash = '#channels')} />
+			<ModelCombo />
 		{/snippet}
 	</ChatComposer>
 	<div
