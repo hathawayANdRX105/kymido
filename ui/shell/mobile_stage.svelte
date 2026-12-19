@@ -365,36 +365,40 @@
 		}
 	})
 
-	// Android 的返回手势发生在页面之外，页面取消不了。面打开时压一条同 URL 的
-	// 历史哨兵：手势弹掉它时我们关面，URL 不变，也不会离开页面。
+	// Android 的返回手势发生在页面之外，页面取消不了。移动端常驻一条同 URL 的
+	// 历史哨兵：手势只会弹掉它，我们立即补回并把面收回 main pane，URL 不变。
+	// 这是有意的“返回键只回 main”：代价是无法用返回键离开控制台。
+	let guardedUrl = ''
 	let historyGuard = false
 
-	function dropHistoryGuard(): void {
-		if (!historyGuard) return
-		historyGuard = false
-		// 栈顶仍是哨兵才回退，避免撤掉一次真实导航。
-		if (history.state?.kymidoPane) history.back()
+	function pushHistoryGuard(): void {
+		history.pushState({ kymidoGuard: true }, '', guardedUrl)
+		historyGuard = true
+	}
+
+	function onPopState(): void {
+		navOpen = false
+		detail.close()
+		pushHistoryGuard()
+	}
+
+	function onHashChange(event: HashChangeEvent): void {
+		// 返回手势引发的 hash 变化：地址已经被推回，忽略。
+		if (window.location.href !== event.newURL) return
+		guardedUrl = window.location.href
+		pushHistoryGuard()
 	}
 
 	$effect(() => {
-		const open = navOpen || detail.open
-		if (!open) return
-		if (!historyGuard) {
-			history.pushState({ kymidoPane: true }, '', window.location.href)
-			historyGuard = true
-		}
-		return dropHistoryGuard
-	})
-
-	$effect(() => {
-		function onPopState(): void {
-			if (!historyGuard) return
-			historyGuard = false
-			navOpen = false
-			detail.close()
-		}
+		guardedUrl = window.location.href
+		pushHistoryGuard()
 		window.addEventListener('popstate', onPopState)
-		return () => window.removeEventListener('popstate', onPopState)
+		window.addEventListener('hashchange', onHashChange)
+		return () => {
+			window.removeEventListener('popstate', onPopState)
+			window.removeEventListener('hashchange', onHashChange)
+			if (historyGuard && history.state?.kymidoGuard) history.back()
+		}
 	})
 
 	function handleResize(): void {

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-11-30T14:02:07Z",
-  "updated_at": "2026-12-19T05:34:50Z",
+  "updated_at": "2026-12-19T05:44:35Z",
   "files": {
     ".agent/skill/zig-concurrency/SKILL.md": {
       "role": "index",
@@ -41,9 +41,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "e563298f2a8a1e4742da9b69469b0fac733ba5640faa042abcd1e8abe517697a",
-      "size": 191815,
-      "normalized_sha256": "e563298f2a8a1e4742da9b69469b0fac733ba5640faa042abcd1e8abe517697a"
+      "sha256": "701e33de0e2afe9e1d1f6d71cd39c578e9b9f91c4db002f749cb3b792f306a09",
+      "size": 191873,
+      "normalized_sha256": "701e33de0e2afe9e1d1f6d71cd39c578e9b9f91c4db002f749cb3b792f306a09"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -10578,9 +10578,9 @@
     },
     "ui/shell/mobile_stage.svelte": {
       "role": "index",
-      "sha256": "fa52f8764f1a272cd4f7f12af19dc61866018bc07a5f8f3ac8a2139319f4223b",
-      "size": 21201,
-      "normalized_sha256": "fa52f8764f1a272cd4f7f12af19dc61866018bc07a5f8f3ac8a2139319f4223b"
+      "sha256": "96b3a618343db710a0cb62d5c65ed6f2ee443f4ee0ebc98389b3a2c532608f4b",
+      "size": 21469,
+      "normalized_sha256": "96b3a618343db710a0cb62d5c65ed6f2ee443f4ee0ebc98389b3a2c532608f4b"
     },
     "ui/shell/motion_swap.svelte": {
       "role": "index",
