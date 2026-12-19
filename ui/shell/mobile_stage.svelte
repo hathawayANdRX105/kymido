@@ -17,6 +17,8 @@
 	import { scrollPresence } from '$helper/scroll_intent.svelte.js'
 	import { cn } from '$helper/utils.js'
 	import type { NavDomain } from '$router/nav.js'
+	import { navItemLabel } from '$router/nav.js'
+	import { NavigationIcon } from '$ui/icon/index.js'
 	import MotionSwap from './motion_swap.svelte'
 	import DomainSidebar from './domain_sidebar.svelte'
 	import MainDock from './main_dock.svelte'
@@ -93,6 +95,19 @@
 
 	// nav 面列出的域就是路由所在域。
 	const navDomain = $derived(activeDomain)
+	/** 抽屉的两种内容：会话树与汇总菜单。 */
+	let navMode = $state<'tree' | 'menu'>('tree')
+	/** 菜单模式汇总的域；harness 自己就是会话树，不再列入。 */
+	const menuGroups = $derived(
+		domains
+			.filter((domain) => domain.id !== 'harness' && !domain.utility)
+			.map((domain) => ({
+				id: domain.id,
+				labelKey: domain.labelKey,
+				items: domain.sections.flatMap((section) => section.items),
+			}))
+			.filter((group) => group.items.length > 0),
+	)
 	// 每个激活面板一枚 dock；胶囊来自 kit，内容各不相同。
 	// 目前只有右侧详情面保留 dock；左侧抽屉只放会话树。
 	const dockKind = $derived(detail.open ? 'detail' : navOpen ? null : 'main')
@@ -125,6 +140,7 @@
 
 	function closeNav(): void {
 		navOpen = false
+		navMode = 'tree'
 	}
 
 
@@ -402,29 +418,70 @@
 		inert={navProgress < 0.05 || undefined}
 		data-pane="nav"
 	>
-			{#if !navDomain?.sidebar}
-				<header
-					class={cn('mobile-nav-header', navDomain?.headerBordered === true && 'border-b border-border/60')}
-				>
-					<h2 class="min-w-0 truncate text-base font-semibold tracking-tight">
-						{navDomain ? t(navDomain.labelKey) : ''}
-					</h2>
-				</header>
-			{/if}
-			<div class="mobile-nav-list">
-				{#if !navDomain?.utility}
-					{#key navDomain?.id}
-						<DomainSidebar
-							domain={navDomain}
-							{activeItemId}
-							onNavigate={handleNavigate}
-							onOpenRequest={openNav}
-							showShortcutHint={false}
-							searchable={navDomain?.searchable !== false}
-						/>
-					{/key}
+		{#if navMode === 'menu'}
+			<header class="mobile-nav-header">
+				<h2 class="min-w-0 truncate text-base font-semibold tracking-tight">
+					{t('relay.nav.group.settings')}
+				</h2>
+			</header>
+		{:else if !navDomain?.sidebar}
+			<header
+				class={cn('mobile-nav-header', navDomain?.headerBordered === true && 'border-b border-border/60')}
+			>
+				<h2 class="min-w-0 truncate text-base font-semibold tracking-tight">
+					{navDomain ? t(navDomain.labelKey) : ''}
+				</h2>
+			</header>
+		{/if}
+		<div class="mobile-nav-list">
+			<MotionSwap token={navMode} preset="rise" duration={220} distance={6}>
+				{#if navMode === 'tree'}
+					{#if !navDomain?.utility}
+						{#key navDomain?.id}
+							<DomainSidebar
+								domain={navDomain}
+								{activeItemId}
+								onNavigate={handleNavigate}
+								onOpenRequest={openNav}
+								showShortcutHint={false}
+								searchable={navDomain?.searchable !== false}
+							/>
+						{/key}
+					{/if}
+				{:else}
+					<div class="mobile-nav-menu">
+						{#each menuGroups as group (group.id)}
+							<p class="mobile-nav-menu-group">{t(group.labelKey)}</p>
+							{#each group.items as item (item.id)}
+								<button
+									type="button"
+									class="mobile-nav-menu-item"
+									onclick={() => handleNavigate(item.id)}
+								>
+									<NavigationIcon name={item.icon} size={16} />
+									<span class="truncate">{navItemLabel(item)}</span>
+								</button>
+							{/each}
+						{/each}
+					</div>
 				{/if}
-			</div>
+			</MotionSwap>
+		</div>
+		<div class="mobile-nav-footer">
+			<button
+				type="button"
+				class="mobile-nav-mode"
+				onclick={() => (navMode = navMode === 'tree' ? 'menu' : 'tree')}
+			>
+				{#if navMode === 'tree'}
+					<NavigationIcon name="layout-grid" size={16} />
+					<span>{t('relay.nav.group.settings')}</span>
+				{:else}
+					<NavigationIcon name="messages-square" size={16} />
+					<span>{t('harness.sessions.title')}</span>
+				{/if}
+			</button>
+		</div>
 		</aside>
 
 	<div class="mobile-main" data-pane="main" inert={navSettled || detailSettled || undefined}>
@@ -442,7 +499,7 @@
 
 	<button
 		type="button"
-		class="scrim"
+		class="scrim scrim-clear"
 		style="left: var(--sw); opacity: {Math.min(1, Math.max(0, (navProgress - 0.5) * 2))}; pointer-events: {navSettled ? 'auto' : 'none'};"
 		onclick={closeNav}
 		aria-label={t('common.close')}
@@ -534,6 +591,55 @@
 	}
 
 	/* 悬浮 dock 盖在底部，正文由各面自己让出空间。 */
+	.mobile-nav-footer {
+		flex: none;
+		padding: 0.5rem;
+		border-top: 1px solid var(--border);
+	}
+
+	.mobile-nav-mode {
+		display: flex;
+		width: 100%;
+		height: 2.25rem;
+		align-items: center;
+		gap: 0.5rem;
+		border-radius: calc(var(--radius) - 2px);
+		padding: 0 0.625rem;
+		font-size: 0.8rem;
+		color: var(--muted-foreground);
+	}
+	.mobile-nav-mode:hover {
+		background-color: var(--sidebar-accent);
+		color: var(--sidebar-accent-foreground);
+	}
+
+	.mobile-nav-menu {
+		display: flex;
+		flex-direction: column;
+		gap: 0.125rem;
+		padding: 0 0.75rem 1rem;
+	}
+	.mobile-nav-menu-group {
+		margin-top: 0.75rem;
+		padding: 0 0.5rem 0.25rem;
+		font-size: 0.62rem;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--muted-foreground);
+	}
+	.mobile-nav-menu-item {
+		display: flex;
+		height: 1.875rem;
+		align-items: center;
+		gap: 0.5rem;
+		border-radius: calc(var(--radius) - 2px);
+		padding: 0 0.5rem;
+		font-size: 0.8rem;
+		color: var(--foreground);
+	}
+	.mobile-nav-menu-item:hover {
+		background-color: var(--sidebar-accent);
+	}
 
 	.mobile-main {
 		position: absolute;
@@ -611,5 +717,10 @@
 	}
 	.scrim:hover {
 		background-color: var(--scrim);
+	}
+	/* 左侧抽屉不再压暗主页面，只保留一个透明的点击接收层。 */
+	.scrim-clear,
+	.scrim-clear:hover {
+		background-color: transparent;
 	}
 </style>
