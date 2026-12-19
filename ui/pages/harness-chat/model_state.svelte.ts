@@ -131,6 +131,40 @@ export class HarnessModelState {
 			for (const channel of this.channels) {
 				if (channel.models.length > 0) return { channel, model: channel.models[0] }
 			}
+			return null
+		}
+		// 渠道内部模型：按渠道 key + 模型名从真实渠道列表里解析。
+		for (const channel of this.configuredChannels) {
+			if (channel.key !== this.selected.channel_key) continue
+			for (const entry of channel.models ?? []) {
+				const name = channelModelAlias(entry)
+				if (name !== this.selected.model) continue
+				return {
+					channel: {
+						key: channel.key,
+						name: channel.name,
+						icon: '',
+						channel_type: channel.channel_type,
+						base_url: channel.base_url,
+						models: [],
+						key_count: channel.key_count,
+						headers: null,
+					},
+					model: {
+						model: name,
+						alias: name,
+						context_window: 0,
+						output_max: 0,
+						efforts: [],
+						supports_text: true,
+						supports_vision: false,
+						configured: false,
+						base_url: channel.base_url,
+						source_key: channel.key,
+						channel_name: channel.name,
+					},
+				}
+			}
 		}
 		return null
 	})

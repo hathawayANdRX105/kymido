@@ -49,13 +49,26 @@ export function buildModelCards(
 		for (const entry of channel.models ?? []) {
 			const name = channelModelAlias(entry) || channelModelUpstream(entry)
 			if (!name) continue
+			const model: HarnessModelView = {
+				model: name,
+				alias: name,
+				context_window: 0,
+				output_max: 0,
+				efforts: [],
+				supports_text: true,
+				supports_vision: false,
+				configured: false,
+				base_url: channel.base_url,
+				source_key: channel.key,
+				channel_name: channel.name,
+			}
 			cards.push({
 				id: `channel:${channel.key}:${name}`,
 				sourceId: channel.key,
 				name,
 				subtitle: truncateLabel(channel.name),
 				kind: 'channel',
-				source: null,
+				source: { key: channel.key, model },
 			})
 		}
 	}

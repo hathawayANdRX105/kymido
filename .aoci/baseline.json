@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-11-30T14:02:07Z",
-  "updated_at": "2026-12-19T14:57:55Z",
+  "updated_at": "2026-12-19T15:37:54Z",
   "files": {
     ".agent/skill/zig-concurrency/SKILL.md": {
       "role": "index",
@@ -41,9 +41,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "a80e1f5933c8035ed3dedf9ed51160391a8962b20d61b5eb88cf1bdbf5428e96",
-      "size": 193722,
-      "normalized_sha256": "a80e1f5933c8035ed3dedf9ed51160391a8962b20d61b5eb88cf1bdbf5428e96"
+      "sha256": "c4f01ebdda0cea89afca01d1a21a643edce5f24d281d4eb05250e0312797f157",
+      "size": 193715,
+      "normalized_sha256": "c4f01ebdda0cea89afca01d1a21a643edce5f24d281d4eb05250e0312797f157"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -10098,9 +10098,9 @@
     },
     "ui/pages/harness-chat/model_cards.ts": {
       "role": "index",
-      "sha256": "3640fba6a7986355c2487f53e274b5bdd5d794fe13c76683ac93d5de99623138",
-      "size": 1858,
-      "normalized_sha256": "3640fba6a7986355c2487f53e274b5bdd5d794fe13c76683ac93d5de99623138"
+      "sha256": "9c9faa6163781faae2ca04c2cc19a0f55b10112e4b1fc825b2cce4855d5d9b03",
+      "size": 2185,
+      "normalized_sha256": "9c9faa6163781faae2ca04c2cc19a0f55b10112e4b1fc825b2cce4855d5d9b03"
     },
     "ui/pages/harness-chat/model_cards_test.ts": {
       "role": "index",
@@ -10110,15 +10110,15 @@
     },
     "ui/pages/harness-chat/model_combo.svelte": {
       "role": "index",
-      "sha256": "187c32e88a276147f31c5f75cc82a156e6465779af6c36808c52d50a35bf129c",
-      "size": 21039,
-      "normalized_sha256": "187c32e88a276147f31c5f75cc82a156e6465779af6c36808c52d50a35bf129c"
+      "sha256": "ae184111a338a1ea2417626c73d46eff107cf84c487101e26abdf88d051a6437",
+      "size": 20658,
+      "normalized_sha256": "ae184111a338a1ea2417626c73d46eff107cf84c487101e26abdf88d051a6437"
     },
     "ui/pages/harness-chat/model_state.svelte.ts": {
       "role": "index",
-      "sha256": "c4b76bf8745c24c0f96fc9672dd425ed5989b40eb8bdf5a51e1a0eacd72697d2",
-      "size": 6318,
-      "normalized_sha256": "c4b76bf8745c24c0f96fc9672dd425ed5989b40eb8bdf5a51e1a0eacd72697d2"
+      "sha256": "b85a61f0d4d370a1a98e2c621e0c9090200d06c18879326a9db2b09d95ac7e9e",
+      "size": 7239,
+      "normalized_sha256": "b85a61f0d4d370a1a98e2c621e0c9090200d06c18879326a9db2b09d95ac7e9e"
     },
     "ui/pages/harness-chat/model_state_test.ts": {
       "role": "index",

@@ -176,7 +176,6 @@
 	// 横向拖拽：在内容区上按下，方向锁定后跟手移动；竖向手势让给原生滚动。
 	// 搜索输入框保留自己的交互，不作为拖拽起点。
 	function onViewportPointerDown(event: PointerEvent): void {
-		event.stopPropagation()
 		if (!event.isPrimary || event.button !== 0) {
 			tabDrag = null
 			return
@@ -202,7 +201,6 @@
 
 	function onViewportPointerMove(event: PointerEvent): void {
 		if (!tabDrag || event.pointerId !== tabDrag.id) return
-		event.stopPropagation()
 		const dx = event.clientX - tabDrag.x0
 		const dy = event.clientY - tabDrag.y0
 		if (!tabDrag.axis) {
@@ -238,7 +236,6 @@
 		if (!tabDrag || event.pointerId !== tabDrag.id) return
 		const state = tabDrag
 		tabDrag = null
-		event.stopPropagation()
 		if (!state.axis) return
 		if (viewportElement?.hasPointerCapture(event.pointerId)) {
 			viewportElement.releasePointerCapture(event.pointerId)
@@ -280,6 +277,9 @@
 	}
 	function onViewportTouchMove(event: TouchEvent): void {
 		if (!touchOrigin || event.touches.length !== 1) return
+		// 只在横向拖拽已经锁定后才拦默认行为；轻点时几像素的抖动不能 preventDefault，
+		// 否则浏览器不再派发 click，卡片就点不动。
+		if (tabDrag?.axis !== 'h') return
 		const touch = event.touches[0]
 		const dx = touch.clientX - touchOrigin.x
 		const dy = touch.clientY - touchOrigin.y
@@ -454,29 +454,19 @@
 						<div class="min-h-0 touch-pan-y overflow-y-auto px-2 pb-2">
 							<div class="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] justify-start gap-2">
 								{#each filteredCards as card (card.id)}
-									{#if card.kind === 'combo'}
-										<button
-											type="button"
-											class="{cardClass} transition-colors hover:bg-accent/60 {isSelected(card)
-												? 'border-foreground/25 bg-accent/50'
-												: ''}"
-											onclick={() => pick(card)}
-										>
-											<span class="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-1">
-												<span class="truncate text-xs text-foreground">{card.name}</span>
-												<span class="shrink-0 font-mono text-[0.58rem] text-muted-foreground">#{card.sourceId}</span>
-											</span>
-											<span class="truncate text-[0.62rem] text-muted-foreground">{card.subtitle}</span>
-										</button>
-									{:else}
-										<div class={cardClass}>
-											<span class="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-1">
-												<span class="truncate text-xs text-foreground">{card.name}</span>
-												<span class="shrink-0 font-mono text-[0.58rem] text-muted-foreground">#{card.sourceId}</span>
-											</span>
-											<span class="truncate text-[0.62rem] text-muted-foreground">{card.subtitle}</span>
-										</div>
-									{/if}
+									<button
+										type="button"
+										class="{cardClass} transition-colors hover:bg-accent/60 {isSelected(card)
+											? 'border-foreground/25 bg-accent/50'
+											: ''}"
+										onclick={() => pick(card)}
+									>
+										<span class="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-1">
+											<span class="truncate text-xs text-foreground">{card.name}</span>
+											<span class="shrink-0 font-mono text-[0.58rem] text-muted-foreground">#{card.sourceId}</span>
+										</span>
+										<span class="truncate text-[0.62rem] text-muted-foreground">{card.subtitle}</span>
+									</button>
 								{:else}
 									<p class="px-1 py-4 text-xs text-muted-foreground">{t('harness.models.empty')}</p>
 								{/each}
