@@ -10,7 +10,7 @@
 	import * as Popover from '$kit/popover/index.js'
 	import { t } from '$i18n/index.svelte.js'
 	import { IsMobile } from '$kit/sidebar/hooks/is_mobile.svelte.js'
-	import type { HarnessModelView, ThinkingLevel } from '$api'
+	import type { ChannelCreateRequest, ChannelDto, ChannelUpdateRequest, HarnessModelView, ThinkingLevel } from '$api'
 	import EffortSlider from './effort_slider.svelte'
 	import ChannelIcon from './channel_icon.svelte'
 	import { resolveChannelPreset } from './channel_icons.js'
@@ -19,6 +19,9 @@
 	import MotionSwap from '$shell/motion_swap.svelte'
 	import { decideSwipeAxis } from '$shell/swipe_axis.js'
 	import { MODEL_TABS, resolveTabTarget, tabDragOffset, type ModelTab } from './model_tabs.js'
+	import { compactBaseUrl } from './channel_url.js'
+	import ChannelDialog from '$ui/pages/relay-channels/channel_dialog.svelte'
+	import { ChannelsStore } from '$ui/pages/relay-channels/hooks.svelte.js'
 
 	// 状态：弹层开关、搜索、渠道导航与列表/rail/触发按钮的 DOM 引用。
 	let { onmanage }: { onmanage: () => void } = $props()
@@ -55,6 +58,16 @@
 	}
 	let tabDrag: TabDrag | null = null
 	const tabIndex = $derived(MODEL_TABS.indexOf(tab))
+
+	// 渠道详情：复用渠道页的 ChannelDialog 与 ChannelsStore（移动端进 DetailPane，
+	// 桌面为右侧 Sheet）。数据在第一次打开渠道配置时懒加载。
+	let channelDialog = $state<ReturnType<typeof ChannelDialog>>()
+	const channelStore = new ChannelsStore()
+	let channelStorePromise: Promise<void> | null = null
+	function ensureChannelStore(): Promise<void> {
+		channelStorePromise ??= channelStore.load()
+		return channelStorePromise
+	}
 
 	/// 移动端横向居中：用视口中心作虚拟锚点，纵向仍贴住按钮。
 	const menuAnchor = $derived.by(() => {
@@ -410,6 +423,22 @@
 		event.preventDefault()
 		event.stopPropagation()
 	}
+
+	// 渠道卡片：收起菜单后打开该渠道的详情配置。
+	async function openChannel(channel: ChannelDto): Promise<void> {
+		open = false
+		await ensureChannelStore()
+		const row = channelStore.findRow(channel.key)
+		if (row) channelDialog?.show(row)
+	}
+
+	async function saveChannel(
+		key: string | null,
+		body: ChannelCreateRequest | ChannelUpdateRequest,
+	): Promise<void> {
+		await channelStore.save(key, body)
+		await harnessModelState.refresh()
+	}
 </script>
 
 <Popover.Root bind:open>
@@ -639,10 +668,14 @@
 			>
 				<div class="flex flex-col gap-2">
 					{#each harnessModelState.configuredChannels as channel (channel.key)}
-						<div class="flex min-w-0 flex-col gap-1 rounded-lg border border-border/70 bg-background/40 px-3 py-2.5">
-							<span class="truncate text-xs font-medium">{channel.name}</span>
-							<span class="truncate font-mono text-[0.62rem] text-muted-foreground" title={channel.base_url}>{channel.base_url}</span>
-						</div>
+						<button
+							type="button"
+							class="flex min-w-0 items-center gap-2 rounded-lg border border-border/70 bg-background/40 px-3 py-2 text-left transition-colors hover:bg-accent/60"
+							onclick={() => void openChannel(channel)}
+						>
+							<span class="min-w-0 flex-1 truncate text-xs font-medium">{channel.name}</span>
+							<span class="max-w-[55%] shrink-0 truncate font-mono text-[0.62rem] text-muted-foreground" title={channel.base_url}>{compactBaseUrl(channel.base_url)}</span>
+						</button>
 					{:else}
 						<p class="px-2 py-4 text-xs text-muted-foreground">{t('harness.models.channels_empty')}</p>
 					{/each}
@@ -653,6 +686,15 @@
 		</MotionSwap>
 	</Popover.Content>
 </Popover.Root>
+
+<ChannelDialog
+	bind:this={channelDialog}
+	headerPresets={channelStore.headerPresets}
+	aliases={channelStore.aliases}
+	monitors={channelStore.monitors}
+	onsubmit={saveChannel}
+	onprobe={(key, model) => channelStore.probe(key, model)}
+/>
 
 <style>
 	.tab-track {
