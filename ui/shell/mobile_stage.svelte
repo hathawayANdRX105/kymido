@@ -17,10 +17,8 @@
 	import { scrollPresence } from '$helper/scroll_intent.svelte.js'
 	import { cn } from '$helper/utils.js'
 	import type { NavDomain } from '$router/nav.js'
-	import type { UserDto } from '$api'
 	import MotionSwap from './motion_swap.svelte'
 	import DomainSidebar from './domain_sidebar.svelte'
-	import UserMenu from './user_menu.svelte'
 	import MainDock from './main_dock.svelte'
 	import IconRailDock from './icon_rail_dock.svelte'
 	import DetailDock from './detail_dock.svelte'
@@ -30,24 +28,20 @@
 
 	let {
 		domains,
-		user,
 		activeDomain,
 		activeDomainId,
 		activeItemId,
 		onSelectDomain,
 		onNavigate,
-		onLogout,
 		pageArea,
 		dockVisible,
 	}: {
 		domains: NavDomain[]
-		user: UserDto | null
 		activeDomain: NavDomain | undefined
 		activeDomainId: string
 		activeItemId: string
 		onSelectDomain: (id: string) => void
 		onNavigate: (id: string) => void
-		onLogout: () => void
 		pageArea: Snippet<[openSidebar: () => void]>
 		dockVisible: boolean
 	} = $props()
@@ -77,17 +71,17 @@
 	/** 越过外侧静止位后的阻尼行程上限（px），到顶后不再跟随。 */
 	const OVERDRAG_PX = 90
 	/** 决断性甩动的前向投影时长（ms）。 */
-	const FLICK_PROJECTION_MS = 160
+	const FLICK_PROJECTION_MS = 180
 	/** 松手速度（px/ms）低于此值只按距离吸附。 */
-	const FLICK_MIN = 1.2
+	const FLICK_MIN = 1.0
 	/**
 	 * 甩动还必须"走过一段"：短促一抽不算翻页。低于 FLICK_MIN_TRAVEL 完全不投影；
 	 * 投影按距离线性爬坡到 FLICK_FULL_TRAVEL，甩得不够远就只带一半。
 	 */
-	const FLICK_MIN_TRAVEL = 90
-	const FLICK_FULL_TRAVEL = 150
-	/** 离开中间位需要跨过的面板宽度比例（越大越难翻页）。 */
-	const SNAP_RATIO = 0.62
+	const FLICK_MIN_TRAVEL = 60
+	const FLICK_FULL_TRAVEL = 120
+	/** 离开中间位需要跨过的面板宽度比例（越大越难翻页）；0.38 让手机宽度下的一次正常拖动就能过半。 */
+	const SNAP_RATIO = 0.38
 
 	const shiftValue = $derived(shift.current)
 	// 同一时刻只有一个面展开，因此两个进度不会同时增长。
@@ -391,9 +385,6 @@
 					{/key}
 				{/if}
 			</div>
-			<div class="mobile-nav-footer">
-				<UserMenu {user} {onLogout} />
-			</div>
 		</aside>
 
 		<div
@@ -523,14 +514,7 @@
 		touch-action: pan-y;
 	}
 
-	/* 账户菜单固定在 nav 面底部；列表自己滚动，不带动它。
-	 * 悬浮 dock 盖在底部，身份行让出 dock 的高度，避免被胶囊遮住。 */
-	.mobile-nav-footer {
-		flex: none;
-		padding: 0.5rem;
-		padding-bottom: calc(0.5rem + 4.75rem + env(safe-area-inset-bottom));
-		border-top: 1px solid var(--border);
-	}
+	/* 悬浮 dock 盖在底部，正文由各面自己让出空间。 */
 
 	.mobile-main {
 		position: relative;

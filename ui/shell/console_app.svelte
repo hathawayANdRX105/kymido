@@ -35,8 +35,6 @@
 			.catch(() => false)
 	}
 
-	function onLogout(): void {}
-
 	function go(id: string) {
 		window.location.hash = `#${id}`
 	}
@@ -73,5 +71,5 @@
 {:else if router.errorStatus === 'under_maintenance'}
 	<UnderMaintenance onHome={goHome} />
 {:else}
-	<ConsoleShell {domains} {onLogout} user={null} />
+	<ConsoleShell {domains} />
 {/if}
