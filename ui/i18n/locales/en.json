@@ -1321,8 +1321,9 @@
       "all_channels": "All channels",
       "manage": "Manage models…",
       "tab": {
-        "filter": "Filter",
-        "channels": "Channels"
+        "models": "Models",
+        "channels": "Channels",
+        "combo": "Combo"
       },
       "channels_empty": "No channels",
       "empty": "No matching models",

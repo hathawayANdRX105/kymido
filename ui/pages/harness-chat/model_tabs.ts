@@ -1,10 +1,10 @@
 // 模型菜单顶部 tab 的横向拖拽判定。
 //
-// 两页并排在一条轨道上：松手时按距离或甩动速度决定停在原页还是翻到另一页；
-// 越出两端静止位时给橡皮筋阻尼，拖过头读作阻力而不是硬停。
+// 三页（模型 / 渠道 / combo）并排在一条轨道上：松手时按距离或甩动速度决定
+// 停在原页还是翻到相邻页；越出两端静止位时给橡皮筋阻尼。
 
-export type ModelTab = 'filter' | 'channels'
-export const MODEL_TABS: readonly ModelTab[] = ['filter', 'channels']
+export type ModelTab = 'models' | 'channels' | 'combo'
+export const MODEL_TABS: readonly ModelTab[] = ['models', 'channels', 'combo']
 
 const OVERDRAG_PX = 90
 const SNAP_RATIO = 0.26

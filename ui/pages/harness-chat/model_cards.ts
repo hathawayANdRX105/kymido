@@ -1,0 +1,57 @@
+// 模型菜单的卡片数据：模型 tab 汇总 combo（别名）与渠道内部模型，
+// combo tab 只取 combo。卡片副标题是「渠道省略名 + id」。
+import {
+	channelModelAlias,
+	channelModelUpstream,
+	type ChannelDto,
+	type HarnessChannelView,
+	type HarnessModelView,
+} from '$api'
+import { compactBaseUrl } from './channel_url.js'
+
+export interface ModelCard {
+	id: string
+	name: string
+	subtitle: string
+	kind: 'combo' | 'channel'
+	/** combo 卡片保留来源分组与模型，用于选中逻辑；渠道内部模型暂为 null。 */
+	source: { key: string; model: HarnessModelView } | null
+}
+
+export function shortChannelId(key: string): string {
+	return key.slice(-4)
+}
+
+export function buildModelCards(
+	groups: readonly HarnessChannelView[],
+	configuredChannels: readonly ChannelDto[],
+): ModelCard[] {
+	const cards: ModelCard[] = []
+	for (const group of groups) {
+		for (const model of group.models) {
+			const baseUrl = model.base_url || group.base_url
+			const sourceKey = model.source_key || group.key
+			cards.push({
+				id: `combo:${sourceKey}:${model.model}`,
+				name: model.alias || model.model,
+				subtitle: `${compactBaseUrl(baseUrl)} #${shortChannelId(sourceKey)}`,
+				kind: 'combo',
+				source: { key: group.key, model },
+			})
+		}
+	}
+	for (const channel of configuredChannels) {
+		for (const entry of channel.models ?? []) {
+			const name = channelModelAlias(entry) || channelModelUpstream(entry)
+			if (!name) continue
+			cards.push({
+				id: `channel:${channel.key}:${name}`,
+				name,
+				subtitle: `${compactBaseUrl(channel.base_url)} #${shortChannelId(channel.key)}`,
+				kind: 'channel',
+				source: null,
+			})
+		}
+	}
+	return cards
+}

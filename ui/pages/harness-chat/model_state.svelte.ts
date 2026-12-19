@@ -86,6 +86,8 @@ function channelsFromAliases(aliases: ModelAliasDto[]): HarnessChannelView[] {
 			supports_text: true,
 			supports_vision: alias.is_vision,
 			configured: true,
+			base_url: alias.base_url,
+			source_key: alias.key,
 		}
 		channel.models.push(model)
 	}

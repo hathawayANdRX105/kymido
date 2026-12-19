@@ -68,6 +68,9 @@ export interface HarnessModelView {
 	supports_text: boolean
 	supports_vision: boolean
 	configured: boolean
+	/** 展示用：来源别名的 base_url 与 key（模型卡副标题）。 */
+	base_url?: string
+	source_key?: string
 }
 
 export interface HarnessChannelView {
