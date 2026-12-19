@@ -71,14 +71,14 @@
 	/** 越过外侧静止位后的阻尼行程上限（px），到顶后不再跟随。 */
 	const OVERDRAG_PX = 90
 	/** 决断性甩动的前向投影时长（ms）。 */
-	const FLICK_PROJECTION_MS = 200
+	const FLICK_PROJECTION_MS = 220
 	/** 松手速度（px/ms）低于此值只按距离吸附。 */
-	const FLICK_MIN = 0.6
+	const FLICK_MIN = 0.5
 	/**
 	 * 甩动还必须"走过一段"：短促一抽不算翻页。低于 FLICK_MIN_TRAVEL 完全不投影；
 	 * 投影按距离线性爬坡到 FLICK_FULL_TRAVEL，甩得不够远就只带一半。
 	 */
-	const FLICK_MIN_TRAVEL = 40
+	const FLICK_MIN_TRAVEL = 24
 	const FLICK_FULL_TRAVEL = 100
 	/** 离开中间位需要跨过的面板宽度比例（越大越难翻页）；0.26 约一百像素即可过线，但小抖动仍会弹回。 */
 	const SNAP_RATIO = 0.26
@@ -179,12 +179,14 @@
 		lastX: number
 		lastT: number
 		velocity: number
+		/** 本次手势里观察到的最快瞬时速度，松手时比最后一次增量更可靠。 */
+		peak_velocity: number
 		axis: 'h' | null
 	}
 	let drag: DragState | null = null
 
 	/** 松手前若已静止超过此时长（ms），视为"停下再松手"，不吃甩动投影。 */
-	const FLICK_IDLE_CUTOFF_MS = 80
+	const FLICK_IDLE_CUTOFF_MS = 120
 
 	/**
 	 * 橡皮筋：越过外侧静止位后轨道仍会移动，但收益递减——拖过头读作阻力而不是
@@ -256,6 +258,7 @@
 			lastX: event.clientX,
 			lastT: performance.now(),
 			velocity: 0,
+			peak_velocity: 0,
 			axis: null,
 		}
 	}
@@ -287,7 +290,10 @@
 		// 1:1 跟手；限制在一次手势一个面之内。
 		void shift.set(withRubber(oneStep(drag.shift0 + dx, drag.shift0)), { instant: true })
 		const now = performance.now()
-		drag.velocity = (event.clientX - drag.lastX) / Math.max(now - drag.lastT, 1)
+		const instant = (event.clientX - drag.lastX) / Math.max(now - drag.lastT, 1)
+		// 指数平滑抑制单次事件的抖动；峰值保留整段手势的最快一刻。
+		drag.velocity = drag.velocity * 0.6 + instant * 0.4
+		if (Math.abs(instant) > Math.abs(drag.peak_velocity)) drag.peak_velocity = instant
 		drag.lastX = event.clientX
 		drag.lastT = now
 	}
@@ -295,9 +301,11 @@
 	function onPointerUp(event: PointerEvent): void {
 		if (!drag || event.pointerId !== drag.id) return
 		const axis = drag.axis
-		// 停住再松手不算甩动：最后一次 move 可能已经过去很久，速度必须按时效衰减。
+		// 停住再松手不算猛甩：速度按离最后一次移动的时长线性衰减。
 		const idleMs = performance.now() - drag.lastT
-		const velocity = idleMs > FLICK_IDLE_CUTOFF_MS ? 0 : drag.velocity
+		const decay = idleMs > FLICK_IDLE_CUTOFF_MS ? 0 : 1 - idleMs / FLICK_IDLE_CUTOFF_MS
+		const rawVelocity = Math.abs(drag.peak_velocity) > Math.abs(drag.velocity) ? drag.peak_velocity : drag.velocity
+		const velocity = rawVelocity * decay
 		const traveled = Math.abs(shiftValue - drag.shift0)
 		const origin = drag.shift0
 		drag = null
