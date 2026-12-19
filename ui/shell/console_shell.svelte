@@ -22,7 +22,6 @@
 	import IconRail from './icon_rail.svelte'
 	import MobileStage from './mobile_stage.svelte'
 	import DomainSidebar from './domain_sidebar.svelte'
-	import UserMenu from './user_menu.svelte'
 	import { PageActionState, providePageActions } from './page_actions.svelte.js'
 	import { createPageHeaderStore, providePageHeader } from './page_header.js'
 	import { DetailState, provideDetail } from './detail.svelte.js'
@@ -30,14 +29,14 @@
 	import Page from './page.svelte'
 	import NavigationLoading from './navigation_loading.svelte'
 	import DetailPane from './detail_pane.svelte'
-	import { getApiRequestSequence, waitForApiIdle, type UserDto } from '$api'
+	import { getApiRequestSequence, waitForApiIdle } from '$api'
 	import { cn } from '$helper/utils.js'
 	import { scrollPresence } from '$helper/scroll_intent.svelte.js'
 	import { Tween } from 'svelte/motion'
 	import { cubicInOut } from 'svelte/easing'
 	import { onDestroy } from 'svelte'
 
-	let { domains, user, onLogout }: { domains: NavDomain[]; user: UserDto | null; onLogout: () => void } = $props()
+	let { domains }: { domains: NavDomain[] } = $props()
 
 	providePageActions(new PageActionState())
 	const pageHeader = createPageHeaderStore()
@@ -405,10 +404,8 @@
 			{activeDomain}
 			activeDomainId={activeDomain?.id ?? ''}
 			activeItemId={activeId}
-			{user}
 			onSelectDomain={selectDomain}
 			onNavigate={go}
-			onLogout={onLogout}
 			dockVisible={mainPaneScroll.intent.dockVisible}
 		>
 			{#snippet pageArea(openSidebar)}
@@ -489,9 +486,6 @@
 						{/key}
 					{/if}
 				</Sidebar.Content>
-				<Sidebar.Footer>
-					<UserMenu {user} onAccount={() => go('settings')} {onLogout} />
-				</Sidebar.Footer>
 			</Sidebar.Root>
 			<Sidebar.Inset class="md:mb-0 overflow-hidden">
 				<!-- 两个等宽面排成一条轨道：详情打开时整条轨道左移一格，

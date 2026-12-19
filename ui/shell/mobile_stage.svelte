@@ -17,36 +17,31 @@
 	import { scrollPresence } from '$helper/scroll_intent.svelte.js'
 	import { cn } from '$helper/utils.js'
 	import type { NavDomain } from '$router/nav.js'
-	import type { UserDto } from '$api'
 	import MotionSwap from './motion_swap.svelte'
 	import DomainSidebar from './domain_sidebar.svelte'
-	import UserMenu from './user_menu.svelte'
 	import MainDock from './main_dock.svelte'
 	import IconRailDock from './icon_rail_dock.svelte'
 	import DetailDock from './detail_dock.svelte'
 	import DetailPane from './detail_pane.svelte'
 	import { useDetail } from './detail.svelte.js'
+	import { decideSwipeAxis } from './swipe_axis.js'
 
 	let {
 		domains,
-		user,
 		activeDomain,
 		activeDomainId,
 		activeItemId,
 		onSelectDomain,
 		onNavigate,
-		onLogout,
 		pageArea,
 		dockVisible,
 	}: {
 		domains: NavDomain[]
-		user: UserDto | null
 		activeDomain: NavDomain | undefined
 		activeDomainId: string
 		activeItemId: string
 		onSelectDomain: (id: string) => void
 		onNavigate: (id: string) => void
-		onLogout: () => void
 		pageArea: Snippet<[openSidebar: () => void]>
 		dockVisible: boolean
 	} = $props()
@@ -76,17 +71,17 @@
 	/** 越过外侧静止位后的阻尼行程上限（px），到顶后不再跟随。 */
 	const OVERDRAG_PX = 90
 	/** 决断性甩动的前向投影时长（ms）。 */
-	const FLICK_PROJECTION_MS = 160
+	const FLICK_PROJECTION_MS = 200
 	/** 松手速度（px/ms）低于此值只按距离吸附。 */
-	const FLICK_MIN = 1.2
+	const FLICK_MIN = 0.6
 	/**
 	 * 甩动还必须"走过一段"：短促一抽不算翻页。低于 FLICK_MIN_TRAVEL 完全不投影；
 	 * 投影按距离线性爬坡到 FLICK_FULL_TRAVEL，甩得不够远就只带一半。
 	 */
-	const FLICK_MIN_TRAVEL = 90
-	const FLICK_FULL_TRAVEL = 150
-	/** 离开中间位需要跨过的面板宽度比例（越大越难翻页）。 */
-	const SNAP_RATIO = 0.62
+	const FLICK_MIN_TRAVEL = 40
+	const FLICK_FULL_TRAVEL = 100
+	/** 离开中间位需要跨过的面板宽度比例（越大越难翻页）；0.26 约一百像素即可过线，但小抖动仍会弹回。 */
+	const SNAP_RATIO = 0.26
 
 	const shiftValue = $derived(shift.current)
 	// 同一时刻只有一个面展开，因此两个进度不会同时增长。
@@ -188,7 +183,6 @@
 	}
 	let drag: DragState | null = null
 
-	const SWIPE_START_PX = 10
 	/** 松手前若已静止超过此时长（ms），视为"停下再松手"，不吃甩动投影。 */
 	const FLICK_IDLE_CUTOFF_MS = 80
 
@@ -245,18 +239,23 @@
 		const dx = event.clientX - drag.x0
 		const dy = event.clientY - drag.y0
 		if (!drag.axis) {
-			if (Math.abs(dx) > SWIPE_START_PX && Math.abs(dx) > Math.abs(dy)) {
-				drag.axis = 'h'
-				stageEl?.setPointerCapture(event.pointerId)
-				// 鼠标拖动在锁定方向前会先拉出文本选区；清掉它，让 .dragging 的
-				// user-select:none 生效。
-				window.getSelection()?.removeAllRanges()
-				event.preventDefault()
-			} else if (Math.abs(dy) > SWIPE_START_PX) {
+			switch (decideSwipeAxis(dx, dy)) {
+				case 'h': {
+					drag.axis = 'h'
+					stageEl?.setPointerCapture(event.pointerId)
+					// 鼠标拖动在锁定方向前会先拉出文本选区；清掉它，让 .dragging 的
+					// user-select:none 生效。
+					window.getSelection()?.removeAllRanges()
+					event.preventDefault()
+					break
+				}
 				// 竖向滚动优先，这次手势不属于翻面。
-				drag = null
-				return
-			} else return
+				case 'v': {
+					drag = null
+					return
+				}
+				default: return
+			}
 		}
 		dragging = true
 		// 1:1 跟手；橡皮筋只在越过外侧静止位之后才介入。
@@ -294,6 +293,42 @@
 		drag = null
 		dragging = false
 	}
+
+	// Chrome Android 会把横向拖动读成“过度滚动返回”；非 passive 的 touchmove
+	// 在锁定横向后 preventDefault，才能把这次手势留给翻面。竖向滚动不受影响。
+	let touchOrigin: { x: number; y: number } | null = null
+
+	function onTouchStart(event: TouchEvent): void {
+		const touch = event.touches[0]
+		touchOrigin = touch ? { x: touch.clientX, y: touch.clientY } : null
+	}
+
+	function onTouchMove(event: TouchEvent): void {
+		if (!touchOrigin || event.touches.length !== 1) return
+		const touch = event.touches[0]
+		if (decideSwipeAxis(touch.clientX - touchOrigin.x, touch.clientY - touchOrigin.y) === 'h') {
+			event.preventDefault()
+		}
+	}
+
+	function onTouchEnd(): void {
+		touchOrigin = null
+	}
+
+	$effect(() => {
+		const element = stageEl
+		if (!element) return
+		element.addEventListener('touchstart', onTouchStart, { passive: true })
+		element.addEventListener('touchmove', onTouchMove, { passive: false })
+		element.addEventListener('touchend', onTouchEnd, { passive: true })
+		element.addEventListener('touchcancel', onTouchEnd, { passive: true })
+		return () => {
+			element.removeEventListener('touchstart', onTouchStart)
+			element.removeEventListener('touchmove', onTouchMove)
+			element.removeEventListener('touchend', onTouchEnd)
+			element.removeEventListener('touchcancel', onTouchEnd)
+		}
+	})
 
 	function handleResize(): void {
 		viewportWidth = window.innerWidth
@@ -349,9 +384,6 @@
 						/>
 					{/key}
 				{/if}
-			</div>
-			<div class="mobile-nav-footer">
-				<UserMenu {user} onAccount={() => handleNavigate('settings')} {onLogout} />
 			</div>
 		</aside>
 
@@ -482,14 +514,7 @@
 		touch-action: pan-y;
 	}
 
-	/* 账户菜单固定在 nav 面底部；列表自己滚动，不带动它。
-	 * 悬浮 dock 盖在底部，身份行让出 dock 的高度，避免被胶囊遮住。 */
-	.mobile-nav-footer {
-		flex: none;
-		padding: 0.5rem;
-		padding-bottom: calc(0.5rem + 4.75rem + env(safe-area-inset-bottom));
-		border-top: 1px solid var(--border);
-	}
+	/* 悬浮 dock 盖在底部，正文由各面自己让出空间。 */
 
 	.mobile-main {
 		position: relative;
