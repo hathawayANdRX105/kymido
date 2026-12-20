@@ -1,14 +1,14 @@
 //! 产品只选择业务 schema，不定义 SQL、版本号或账本名称。
 const std = @import("std");
 const db = @import("db");
-const reply = @import("reply");
+const model = @import("model");
 const presets = @import("presets");
 const Runtime = @import("db_runtime").Runtime;
 
 /// 包根同时提供本域迁移账本与清单，产品只决定装配哪些业务。
-/// Reply 包根一次应用 relay 账本；不重复 apply。
+/// 模型管理包根一次应用 relay 账本；不重复 apply。
 const selected = .{
-    reply,
+    model,
     presets,
 };
 

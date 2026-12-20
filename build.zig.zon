@@ -22,9 +22,9 @@
     // `zig build --fetch` 可用于递归拉取一个包的全部依赖。
     // 全部依赖拉取完成后，`zig build` 不再需要联网。
     .dependencies = .{
-        // 只剩两个非 kymido 所有的外部依赖；mi-http / mi-gateway / mi-harness
-        // 的源码都已在仓内（pkg/g0-core、pkg/g2-reply、pkg/g2-harness）。
-        // httpx.zig：HTTP/2 协议引擎。mi-http 源码已镜像进 pkg/g0-core/src/http/vendor，
+        // 外部依赖统一只在根声明；src/ 下各目录都是根构建里的 module，
+        // 不再是独立 Zig 项目，也没有各自的 build.zig / build.zig.zon。
+        // httpx.zig：HTTP/2 协议引擎。mi-http 源码已镜像进 src/g0-core/http/vendor，
         // 升级 mi-http = 覆盖该目录并同步 core 的基线注释。
         .httpx = .{
             .url = "https://github.com/muhammad-fiaz/httpx.zig/archive/fefbe6309aef7dd2666927167b387fe3dcc46054.tar.gz",
@@ -34,8 +34,11 @@
     .paths = .{
         "build.zig",
         "build.zig.zon",
-        "pkg",
+        "src",
         "apps",
         "tests",
+        "ui",
+        "scripts",
+        "config",
     },
 }

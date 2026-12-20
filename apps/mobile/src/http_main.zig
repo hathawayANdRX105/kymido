@@ -2,9 +2,9 @@
 //! Harness（/api/harness/*）与内嵌 gateway（/v1*、/healthz）。
 //!
 //! 不再拉起 http/harness/gateway 三个子进程，也不再有 `/api/gateway/*`
-//! 控制面 HTTP：目录由 `reply.gateway_catalog` 同进程直接构建给 gateway，
+//! 控制面 HTTP：目录由 `model.gateway_catalog` 同进程直接构建给 gateway，
 //! 结算事件直接写入同一个 models.db。Harness 模型请求直接调用内嵌 gateway
-//! router（见 g2-harness-model），不经过本机端口。
+//! router（见 g2-harness-runtime/model.zig），不经过本机端口。
 const std = @import("std");
 const config = @import("config");
 const process_config = @import("process_config");
@@ -13,12 +13,16 @@ const db_runtime = @import("db_runtime");
 const route = @import("route");
 const http = @import("http");
 const http_serve = @import("http_serve");
-const reply = @import("reply");
+const model = @import("model");
 const presets = @import("presets");
 const harness = @import("harness");
-const harness_native = @import("harness_native");
-const extension = @import("harness_extension");
-const gateway_host = @import("gateway_host");
+const extension = @import("harness");
+const harness_runtime = @import("harness_runtime");
+const harness_tools = @import("harness_tools");
+const gateway_runtime_mod = @import("gateway_runtime.zig");
+const gateway_config = @import("gateway_config.zig");
+const gateway_catalog_mod = @import("gateway_catalog.zig");
+const gateway_http = @import("gateway_http.zig");
 const schema = @import("server_schema");
 
 const config_spec = [_]config.Spec{
@@ -58,13 +62,13 @@ const CatalogLoaderContext = struct {
     store: *db_runtime.Runtime,
 };
 
-fn loadCatalog(context: *anyopaque, a: std.mem.Allocator) anyerror!gateway_host.Catalog {
+fn loadCatalog(context: *anyopaque, a: std.mem.Allocator) anyerror!gateway_catalog_mod.Catalog {
     const self: *CatalogLoaderContext = @ptrCast(@alignCast(context));
     var leased = try self.store.acquireRequest();
     defer leased.releaseRequest();
-    var wire = try reply.gateway_catalog.load(a, &leased.conn.?);
+    var wire = try model.gateway_catalog.load(a, &leased.conn.?);
     defer wire.deinit(a);
-    return gateway_host.Catalog.fromWire(a, &wire);
+    return gateway_catalog_mod.Catalog.fromWire(a, &wire);
 }
 
 /// 同进程结算 Recorder context：结算工作线程直接写 models.db 的 usage_logs。
@@ -72,22 +76,22 @@ const UsageRecorderContext = struct {
     store: *db_runtime.Runtime,
 };
 
-fn recordUsage(context: *anyopaque, event: *const gateway_host.UsageEvent) anyerror!void {
+fn recordUsage(context: *anyopaque, event: *const gateway_catalog_mod.UsageEvent) anyerror!void {
     const self: *UsageRecorderContext = @ptrCast(@alignCast(context));
     var leased = try self.store.acquireRequest();
     defer leased.releaseRequest();
-    try reply.usage.recordGatewayEvent(&leased, event);
+    try model.usage.recordGatewayEvent(&leased, event);
 }
 
 /// 同一个监听上的路径分流：数据面路径交给内嵌 gateway，其余走管理面管线。
 const CombinedHandler = struct {
     io: std.Io,
     options: http.Options,
-    gateway: *gateway_host.Gateway,
+    gateway: *gateway_runtime_mod.Gateway,
 
     pub fn handle(self: *CombinedHandler, a: std.mem.Allocator, request: http_serve.Request) anyerror!http_serve.Response {
         if (isGatewayPath(request.path)) {
-            return gateway_host.handleGateway(a, self.gateway, request);
+            return gateway_http.handleGateway(a, self.gateway, request);
         }
         return http.handleAdmin(a, self.io, request, self.options);
     }
@@ -103,12 +107,14 @@ fn isGatewayPath(path: []const u8) bool {
 pub fn run(init: std.process.Init) !void {
     const allocator = init.arena.allocator();
     const args = try init.minimal.args.toSlice(allocator);
-    // harness 的 spec 与 core 的 Spec 同形但不同名义类型：逐条转换后合并。
-    var harness_specs: [harness_native.config_spec.len]config.Spec = undefined;
-    for (harness_native.config_spec, 0..) |spec, i| {
-        harness_specs[i] = .{ .key = spec.key, .env = spec.env, .fallback = spec.fallback };
-    }
-    const spec_sets = [_]config.Set{ process_config.process_config, &config_spec, harness_specs[0..] };
+    const harness_spec = [_]config.Spec{
+        .{ .key = "config.harness.enabled", .env = "KYMIDO_HARNESS_ENABLED", .fallback = "false" },
+        .{ .key = "config.harness.owner_key", .env = "KYMIDO_HARNESS_OWNER_KEY", .fallback = "" },
+        .{ .key = "config.harness.cwd", .env = "KYMIDO_HARNESS_CWD", .fallback = "" },
+        .{ .key = "config.harness.preset", .env = "KYMIDO_HARNESS_PRESET", .fallback = "" },
+        .{ .key = "config.harness.max_concurrent_sessions", .env = "KYMIDO_HARNESS_MAX_CONCURRENT_SESSIONS", .fallback = "128" },
+    };
+    const spec_sets = [_]config.Set{ process_config.process_config, &config_spec, &harness_spec };
     var cfg = config.loadAllGroups(allocator, init.minimal.environ, args, spec_sets[0..]);
     defer cfg.deinit(allocator);
     const jwt_secret: []const u8 = cfg.value("config.auth.jwt_secret") orelse "";
@@ -117,7 +123,7 @@ pub fn run(init: std.process.Init) !void {
     var env = try std.process.Environ.createMap(init.minimal.environ, allocator);
     defer env.deinit();
 
-    // 统一数据根目录：models.db 归管理面（reply+presets），sessions.db 归 harness。
+    // 统一数据根目录：models.db 归管理面（model+presets），sessions.db 归 harness。
     const root = cfg.value("config.paths.data_dir") orelse ".kymido";
     const server_dir = try std.fs.path.join(allocator, &.{ root, "server" });
     try std.Io.Dir.cwd().createDirPath(init.io, server_dir);
@@ -131,10 +137,10 @@ pub fn run(init: std.process.Init) !void {
     loader_ctx.* = .{ .store = &store };
     const recorder_ctx = try allocator.create(UsageRecorderContext);
     recorder_ctx.* = .{ .store = &store };
-    const gateway_cfg = gateway_host.Config.load(allocator, init.minimal.environ);
+    const gateway_cfg = gateway_config.Config.load(allocator, init.minimal.environ);
     var out_buf: [4096]u8 = undefined;
     var out_writer: std.Io.File.Writer = .init(.stdout(), init.io, &out_buf);
-    var gateway_runtime = try gateway_host.Runtime.init(
+    var gateway_runtime = try gateway_runtime_mod.Runtime.init(
         init.io,
         gateway_cfg,
         .{ .context = loader_ctx, .load_fn = loadCatalog },
@@ -146,7 +152,7 @@ pub fn run(init: std.process.Init) !void {
     try gateway_runtime.startReload();
 
     // Harness 运行时：自己持有 sessions.db，模型请求直接走内嵌 gateway。
-    var assembled_tools: ?harness.mi.assembly.Toolset = null;
+    var assembled_tools: ?harness_tools.Toolset = null;
     defer if (assembled_tools) |*value| value.deinit();
     var instance: ?harness.Runtime = null;
     defer if (instance) |*value| value.deinit();
@@ -158,12 +164,12 @@ pub fn run(init: std.process.Init) !void {
         if (!std.fs.path.isAbsolute(cwd)) return error.InvalidHarnessCwd;
 
         const preset_name = cfg.value("config.harness.preset") orelse "";
-        const configured_preset = if (preset_name.len == 0) null else harness.mi.assembly.UsagePreset.parse(preset_name) orelse return error.InvalidHarnessPreset;
-        var profile = try harness.mi.assembly.PlatformProfile.detect(std.heap.page_allocator, init.io, &env);
+        const configured_preset = if (preset_name.len == 0) null else harness_tools.UsagePreset.parse(preset_name) orelse return error.InvalidHarnessPreset;
+        var profile = try harness_tools.PlatformProfile.detect(std.heap.page_allocator, init.io, &env);
         defer profile.deinit();
         const host_os = profile.os;
-        const preset = configured_preset orelse harness.mi.assembly.UsagePreset.initial(host_os, profile.pwsh != null);
-        assembled_tools = try harness.mi.assembly.ToolsetBuilder.init(&profile, preset).build(std.heap.page_allocator);
+        const preset = configured_preset orelse harness_tools.UsagePreset.initial(host_os, profile.pwsh != null);
+        assembled_tools = try harness_tools.ToolsetBuilder.init(&profile, preset).build(std.heap.page_allocator);
         for (assembled_tools.?.diagnostics) |diagnostic| {
             std.debug.print("Harness: {s}\n", .{diagnostic.message()});
         }
@@ -184,7 +190,7 @@ pub fn run(init: std.process.Init) !void {
         }, cfg.value("config.harness.owner_key") orelse "");
     }
 
-    const groups = [_][]const route.Route{ &reply.routes, &presets.routes, &extension.routes };
+    const groups = [_][]const route.Route{ &model.routes, &presets.routes, &extension.routes };
     const router = try allocator.create(route.Router);
     router.* = try route.Router.init(allocator, &groups);
     const assembly = http.pipeline.Assembly{ .router = router, .app_context = if (instance) |*value| @ptrCast(value) else null };

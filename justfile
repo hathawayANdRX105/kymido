@@ -46,6 +46,6 @@ web-build:
 dev:
     ./apps/mobile/mobile.sh
 
-# 单独构建移动端入口（apps/mobile 自己的 build.zig）。
+# 单独构建移动端产品（仍是同一个根构建，模块都在 src/ 下）。
 mobile *args:
-    cd apps/mobile && zig build {{args}}
+    zig build -Dapp=mobile {{args}}

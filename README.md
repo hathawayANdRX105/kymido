@@ -20,7 +20,7 @@
 ## 模型请求链路
 
 ```
-harness（g2-harness-model） ──同进程 gateway.router.dispatch──▶ 内嵌 gateway 引擎
+harness（g2-harness-runtime） ──同进程 gateway.router.dispatch──▶ 内嵌 gateway 引擎
                                                                   │ 协议桥/选路/重试
                                                                   ▼
                                                      渠道 / combo ──▶ 上游
@@ -35,23 +35,22 @@ harness（g2-harness-model） ──同进程 gateway.router.dispatch──▶ �
 ## 目录结构
 
 ```
+src/ 下每个目录都是根构建里的一个 **module**（不再有各自独立的 build.zig / build.zig.zon）；
+外部依赖只在根 `build.zig.zon` 声明，各模块实例由根 `build.zig` 统一装配：
+
+```
 src/
-  g0-core/           基础层：config / db / http 管线 / route / dto / helper / mi-http 镜像
+  g0-core/           基础层：config / db / http 管线 / route / dto / helper / mi-http 镜像 / harness_types 共享契约
   g1-bootstrap/      进程启动配置
-  g1-gateway/        网关引擎（纯引擎，已内嵌进单进程）
-  g2-model-reply/    模型域管理面：渠道、combo、价格、探针、用量、目录
+  g1-gateway/        网关引擎（纯引擎，已内嵌进单进程；不含进程 host）
+  g2-model/          模型管理面：渠道、combo、价格、探针、用量、目录、catalog wire
   g2-presets/        模型预设
-  g2-harness-types/  Harness 共享契约（Model / Tool / Record / ContextOptions）
   g2-harness-context/      上下文压缩阶梯
   g2-harness-storage/      会话存储（SQLite + zstd 归档）
-  g2-harness-runtime/      Agent 状态机与 Scheduler
-  g2-harness-tools/        内置工具 + PlatformProfile + grep 集成
-  g2-harness-assembly/     ToolsetBuilder 按用途/平台装配工具
-  g2-harness-config/       Harness ZON/环境/CLI 配置
-  g2-harness-model/        模型请求层（OpenAI 兼容 SSE、直连内嵌 gateway）
+  g2-harness-runtime/      Agent 状态机、Scheduler、Host Runtime、workspace 与模型请求实现
+  g2-harness-tools/        内置工具 + PlatformProfile + ToolsetBuilder/UsagePreset + grep 集成
   g2-harness-http/         Harness HTTP 适配层（/api/harness/*）
-  g2-harness/              Harness 入口/宿主（host、workspace、acp、main）
-apps/mobile/         移动端产品：单进程入口 + 前端控制台（web/）
+apps/mobile/         移动端产品入口源码 + 前端控制台（web/）；由根构建产出
 ui/                  前端共享层（kit / theme / shell / router / pages …）
 tests/               根测试与 wire fixtures
 scripts/             本地种子与校验脚本
@@ -76,10 +75,10 @@ zig build -Dengine=sqlite -Dapp=mobile            # 产物在 zig-out/bin/kymido
 zig build -Dengine=sqlite -Dapp=mobile -Doptimize=ReleaseFast
 ```
 
-移动端入口也可以单独构建（`apps/mobile` 是它自己的 zig 项目）：
+移动端产品也由同一个根构建产出（没有单独的 apps/mobile/build.zig）：
 
 ```sh
-cd apps/mobile && zig build                      # 产物在 apps/mobile/zig-out/bin/kymido-mobile
+zig build -Dengine=sqlite -Dapp=mobile --prefix .kymido/dev/run-7448/zig-out
 ```
 
 存储端只有 SQLite（嵌入式）。依赖（httpx）由 `build.zig.zon` 声明；可用

@@ -8,7 +8,7 @@
 //! 解析侧不得再乘 `internal_units_per_dollar`。
 
 const std = @import("std");
-const gateway_wire = @import("gateway_catalog_wire");
+const gateway_wire = @import("catalog_wire");
 const CatalogWire = gateway_wire.CatalogWire;
 
 const fixture = @embedFile("fixtures/gateway-catalog.json");
