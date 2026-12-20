@@ -1,7 +1,7 @@
 <script lang="ts">
 	// 模型复合菜单：顶部三个 tab（模型 / 渠道 / combo）可点击也可横向拖拽切换。
 	// 三个 tab 都是平铺卡片（CSS grid）；模型 tab 汇总 combo 与渠道内部模型，
-	// 渠道 tab 列出 reply 渠道（点击打开渠道详情），combo tab 只列 combo 名称。
+	// 渠道 tab 列出真实渠道（点击打开渠道详情），combo tab 只列公开模型别名。
 	import { onMount } from 'svelte'
 	import { Button } from '$kit/button/index.js'
 	import { Icon } from '$ui/icon/index.js'

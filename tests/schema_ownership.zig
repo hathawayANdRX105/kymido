@@ -5,10 +5,9 @@ const migration = @import("migration");
 const Runtime = @import("db_runtime").Runtime;
 const schema = @import("server_schema");
 
-/// 各业务账本名与本域迁移条数，与 apps/dev/src/schema.zig 的 domains 一一对应
-/// （Reply 包根持有 relay 账本）。
+/// 各业务账本名与本域迁移条数：模型管理持有 model_migrations，presets 持有 presets_migrations。
 const ledgers = [_]struct { table: []const u8, versions: i64 }{
-    .{ .table = "relay_migrations", .versions = 5 },
+    .{ .table = "model_migrations", .versions = 5 },
     .{ .table = "presets_migrations", .versions = 1 },
 };
 
@@ -66,7 +65,7 @@ test "a business ledger holds only its own versions" {
     try schema.apply(std.testing.allocator, &runtime);
 
     // 每个版本名只出现在拥有它的业务账本里。
-    const owned = try runtime.query(std.testing.allocator, "SELECT COUNT(*) AS count FROM relay_migrations WHERE version = '0001_channel'", .{});
+    const owned = try runtime.query(std.testing.allocator, "SELECT COUNT(*) AS count FROM model_migrations WHERE version = '0001_channel'", .{});
     defer db.freeRows(std.testing.allocator, owned);
     try std.testing.expectEqual(@as(i64, 1), try owned[0].getInt("count"));
 }

@@ -1,6 +1,6 @@
 // 开发入口的全路由导航 spec。
 //
-// 这里只组装页面目录与共享页面域；role 过滤、论坛频道与 harness 侧栏都在
+// 这里只组装页面目录与共享页面域；role 过滤与 harness 侧栏都在
 // `ui`，产品入口不接触具体 DTO 或权限规则。
 import type { NavDomain } from '$router/nav.js'
 import { filterNavDomainsForRole } from '$router/nav.js'

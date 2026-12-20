@@ -238,7 +238,7 @@ describe('渠道抽屉的纯配置提交', () => {
 	})
 	// Purpose：历史分组目录移除后，无分组渠道仍可编辑保存，不被空分组拦截锁死。
 	// Scenario：后端返回 groups: [] 的渠道，即使编辑器中没有任何分组选中，只修改备注并提交。
-	// Acceptance：更新提交放行并保留 groups: []，不阻塞常规字段修改。
+	// Acceptance：更新提交放行并只含渠道配置字段，不携带 groups/weight/status。
 	it('允许编辑无分组渠道而不阻塞保存', async () => {
 		const row = buildChannelRows([{ ...catalogWire.nullableChannel, groups: [] }], {})[0]!
 		const dialog = createDialog(row)
@@ -252,6 +252,10 @@ describe('渠道抽屉的纯配置提交', () => {
 			remark: '',
 			settings: {},
 		})
+		const submitted = dialog.onsubmit.mock.calls[0]![1]
+		expect(submitted).not.toHaveProperty('groups')
+		expect(submitted).not.toHaveProperty('weight')
+		expect(submitted).not.toHaveProperty('status')
 		expect(dialog.root.open).toBe(false)
 	})
 

@@ -22,9 +22,9 @@ pub const usage = @import("usage_service.zig");
 /// 本域迁移清单，按应用顺序排列，SQL 文件在 `src/migrations/`。
 pub const all = schema.all;
 
-/// 应用 relay 账本未执行的迁移，失败时回滚当前迁移及其版本记录。
+/// 应用模型管理账本（model_migrations）未执行的迁移，失败时回滚当前迁移及其版本记录。
 pub fn apply(allocator: std.mem.Allocator, conn: *db.engine.Conn) !void {
-    try migration.run("relay_migrations", conn, allocator, &all);
+    try migration.run("model_migrations", conn, allocator, &all);
 }
 
 pub const routes = channel.routes ++ model.routes ++ monitor.routes ++ usage.routes;

@@ -11,10 +11,6 @@ const control_wire = @import("catalog_wire");
 
 const Allocator = std.mem.Allocator;
 
-/// 单个目录响应的大小上限。目录是低频控制数据，不应接近进程内存上限；显式
-/// 拒绝超限响应，避免错误的对端把数据面拖进 OOM。
-pub const max_catalog_bytes: usize = 64 * 1024 * 1024;
-
 /// 结算队列容量。事件在 `submit` 中深拷贝后入队，满队列丢弃新事件，转发热路径
 /// 只做一次可能有界的内存分配。
 pub const queue_capacity: usize = 1024;
@@ -297,28 +293,6 @@ fn moveQuotas(allocator: Allocator, out: *assembly.QuotaSnapshot, slice: *[]cont
     slice.* = &.{};
 }
 
-/// 把目录 JSON 解析成可发布的快照集合。格式错误返回 `error.InvalidControlCatalog`，
-/// 原始解析原因记录到日志；调用方据此保留旧目录而不是发布半套快照。
-pub fn parseCatalog(allocator: Allocator, text: []const u8) !Catalog {
-    const outcome = try control_wire.CatalogWire.fromJson(allocator, text);
-    switch (outcome) {
-        .value => |wire| {
-            var owned = wire;
-            defer owned.deinit(allocator);
-            return Catalog.fromWire(allocator, &owned) catch |err| switch (err) {
-                error.InvalidLayerStrategy, error.InvalidSelectorKind => error.InvalidControlCatalog,
-                else => err,
-            };
-        },
-        .failure => |failure| {
-            var failed = failure;
-            std.log.scoped(.gateway_control).warn("invalid gateway catalog: {s}", .{failed.text()});
-            failed.deinit(allocator);
-            return error.InvalidControlCatalog;
-        },
-    }
-}
-
 /// 内嵌结算的写入端口：由产品注入，把一条网关用量事件直接写入本地库。
 pub const Recorder = struct {
     context: *anyopaque,
@@ -462,21 +436,6 @@ pub const UsageSink = struct {
     }
 };
 
-fn dupeStringList(allocator: Allocator, items: []const []const u8) Allocator.Error![]const []const u8 {
-    const out = try allocator.alloc([]const u8, items.len);
-    var filled: usize = 0;
-    errdefer {
-        for (out[0..filled]) |item| allocator.free(item);
-        allocator.free(out);
-    }
-
-    for (items, 0..) |item, index| {
-        out[index] = try allocator.dupe(u8, item);
-        filled = index + 1;
-    }
-    return out;
-}
-
 fn parseSha256Hex(text: []const u8) ![32]u8 {
     if (text.len != 64) return error.InvalidTokenHash;
     var out: [32]u8 = undefined;
@@ -485,59 +444,4 @@ fn parseSha256Hex(text: []const u8) ![32]u8 {
             return error.InvalidTokenHash;
     }
     return out;
-}
-
-test "目录 json 解析为快照并可发布" {
-    const allocator = std.testing.allocator;
-    const hash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-    const text =
-        \\{"channels":[{"meta":{"key":"ch-1","schemaVersion":1,"logicalVersion":1,"origin":"center","updatedAt":"2024-01-01T00:00:00Z"},
-        \\"name":"main","providerType":"openai","baseUrl":"https://api.example.com",
-        \\"keys":[{"index":0,"secret":"sk-x","rpmLimit":0}],"maxConcurrency":8,"status":1,"settings":{}}],
-        \\"units":[{"meta":{"key":"unit-1","schemaVersion":1,"logicalVersion":1,"origin":"center","updatedAt":"2024-01-01T00:00:00Z"},
-        \\"group":"default","publicModel":"gpt-4o","channelKey":"ch-1","keyIndex":0,"upstreamModel":"gpt-4o","weight":1,"status":1}],
-        \\"users":[{"meta":{"key":"user-1","schemaVersion":1,"logicalVersion":1,"origin":"center","updatedAt":"2024-01-01T00:00:00Z"},
-        \\"username":"u","displayName":"U","email":"u@example.com","quota":1000,"usedQuota":0,"requestCount":0,"group":"default","status":1,"role":1,"createdAt":"2024-01-01T00:00:00Z"}],
-        \\"tokens":[{"hash":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-        \\"record":{"meta":{"key":"token-1","schemaVersion":1,"logicalVersion":1,"origin":"center","updatedAt":"2024-01-01T00:00:00Z"},
-        \\"userKey":"user-1","name":"t","keyHash":"hash","keyPreview":"sk-...","group":null,"quota":1000,"unlimitedQuota":false,"usedQuota":0,"expiresAt":null,"status":1},
-        \\"allowedModels":null}],
-        \\"quotas":[{"tokenKey":"token-1","remaining":1000}],
-        \\"prices":[{"model":"gpt-4o","group":"","input_per_m":750000,"output_per_m":1500000,"cache_per_m":0}]}
-    ;
-
-    var catalog = try parseCatalog(allocator, text);
-    defer catalog.deinit(allocator);
-
-    try std.testing.expectEqual(@as(usize, 1), catalog.dispatch.channelCount());
-    try std.testing.expectEqual(@as(usize, 1), catalog.dispatch.unitCount());
-    try std.testing.expectEqual(@as(usize, 1), catalog.tokens.count());
-    try std.testing.expectEqual(@as(usize, 1), catalog.users.count());
-    try std.testing.expectEqual(@as(i64, 1000), catalog.quotas.remaining("token-1"));
-    try std.testing.expectEqual(@as(usize, 1), catalog.pricing.count());
-    try std.testing.expectEqual(@as(f64, 1_500_000.0), catalog.pricing.lookup("gpt-4o", "default").?.output_per_m);
-
-    // hash 必须能被 token 闸门查出。
-    var parsed_hash: [32]u8 = undefined;
-    _ = try std.fmt.hexToBytes(&parsed_hash, hash);
-    try std.testing.expect(catalog.tokens.lookup(&parsed_hash) != null);
-}
-
-test "目录装载拒绝未知分层和选择器标签" {
-    const allocator = std.testing.allocator;
-    const prefix =
-        \\{"channels":[],"units":[{"meta":{"key":"route","schemaVersion":4,"logicalVersion":0,"origin":"test","updatedAt":"2024-01-01T00:00:00Z"},
-        \\"group":"default","publicModel":"model","channelKey":"channel","keyIndex":0,"upstreamModel":"upstream","weight":1,"status":1,
-    ;
-
-    for ([_][]const u8{
-        "\"layerStrategy\":\"unknown\"",
-        "\"layerStrategy\":\"priority\",\"selector\":\"unknown\"",
-    }) |fields| {
-        const suffix = "}],\"users\":[],\"tokens\":[],\"quotas\":[],\"prices\":[]}";
-        const text = try std.fmt.allocPrint(allocator, "{s}{s}{s}", .{ prefix, fields, suffix });
-        defer allocator.free(text);
-
-        try std.testing.expectError(error.InvalidControlCatalog, parseCatalog(allocator, text));
-    }
 }

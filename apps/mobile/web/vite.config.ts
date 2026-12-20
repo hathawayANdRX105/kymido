@@ -44,7 +44,7 @@ export default defineConfig({
 				changeOrigin: true,
 			},
 			'/api': {
-				// 管理面（reply + presets）：config/server.listen。
+				// 管理面（模型管理 + presets）：config/server.listen。
 				// 仅开发期：可用 VITE_API_TARGET 覆盖，供随机端口的开发启动使用。
 				target: process.env.VITE_API_TARGET ?? 'http://127.0.0.1:3000',
 				changeOrigin: true,

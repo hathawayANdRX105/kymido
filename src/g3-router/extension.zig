@@ -65,7 +65,9 @@ fn handleSessions(a: std.mem.Allocator, req: *const route.Request, _: *const rou
 fn handleRename(a: std.mem.Allocator, req: *const route.Request, _: *const route.PathParams) !route.Response {
     const runtime = access.runtime(req) catch |err| return access.failure(a, err);
     const input = std.json.parseFromSliceLeaky(dto.HarnessRenameRequest, a, req.body, .{}) catch return route.badRequest(a, "invalid JSON body");
-    runtime.host.renameSession(try runtime_mod.parseSessionId(input.session_id), input.title) catch |err| return access.failure(a, err);
+    // parseSessionId 失败也是请求错误，必须走 access.failure 映射成 4xx，不能冒泡成 500。
+    const id = runtime_mod.parseSessionId(input.session_id) catch |err| return access.failure(a, err);
+    runtime.host.renameSession(id, input.title) catch |err| return access.failure(a, err);
     return json(a, .{});
 }
 

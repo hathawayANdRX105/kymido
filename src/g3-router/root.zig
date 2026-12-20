@@ -6,3 +6,11 @@ pub const PromptStream = @import("stream.zig").PromptStream;
 pub const event = @import("event.zig");
 pub const extension = @import("extension.zig");
 pub const routes = extension.routes;
+
+test {
+    _ = @import("extension_test.zig");
+}
+test {
+    _ = @import("views.zig");
+    _ = @import("event.zig");
+}

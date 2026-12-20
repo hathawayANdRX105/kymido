@@ -14,6 +14,7 @@
 	import { t } from '$i18n/index.svelte.js'
 	import { errorMessage, fetchChannelModels, type ModelAliasDto } from '$api'
 	import MotionSwap from '$shell/motion_swap.svelte'
+	import { isMissingModel, keepFetchedModels, mergeFetchedModels } from './model_utils.js'
 
 	let {
 		selectedModels = $bindable([]),
@@ -122,8 +123,7 @@
 	}
 
 	function isMissingFromUpstream(id: string): boolean {
-		if (missingModels !== null) return missingModels.includes(id)
-		return hasFetchedModels && !fetchedModels.includes(id)
+		return isMissingModel(id, missingModels, hasFetchedModels, fetchedModels)
 	}
 	function missingModelCount(): number {
 		if (missingModels !== null) return missingModels.length
@@ -146,7 +146,7 @@
 	function cleanupMissingModels(): void {
 		if (!hasFetchedModels) return
 		const removed = selectedModels.filter((id) => !fetchedModels.includes(id))
-		selectedModels = selectedModels.filter((id) => fetchedModels.includes(id))
+		selectedModels = keepFetchedModels(selectedModels, fetchedModels)
 		if (expandedModel !== null && removed.includes(expandedModel)) expandedModel = null
 	}
 
@@ -179,11 +179,7 @@
 			})
 			fetchedModels = upstream
 			hasFetchedModels = true
-			const next = [...selectedModels]
-			for (const id of upstream) {
-				if (!next.includes(id)) next.push(id)
-			}
-			selectedModels = next
+			selectedModels = mergeFetchedModels(selectedModels, upstream)
 			if (upstream.length === 0) {
 				fetchError = t('relay.channels.form.fetch_models_empty')
 			}

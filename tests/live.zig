@@ -1,27 +1,20 @@
-//! 连真实端点（wildtoken / beam）的集成测试模板。
+//! 连真实 OpenAI 兼容端点的集成测试模板（独立步骤 `zig build test-live`）。
 //!
 //! 这些测试会发真实 HTTP 请求，慢且依赖外部服务，所以默认全部跳过：
-//! 每个测试先要求 KYMIDO_LIVE=1，否则 SkipZigTest。
+//! 每个测试先要求 KYMIDO_LIVE=1，否则 SkipZigTest。它们不再并入默认 `zig build test`。
 //!
-//! 运行方式（build.zig 已把本文件并进默认 test 步骤）：
-//!   zig build test                                   # 全部单元测试 + 本文件全 skip
-//!   KYMIDO_LIVE=1 WILDTOKEN_API_KEY=<密钥> zig build test
-//!   KYMIDO_LIVE=1 WILDTOKEN_API_KEY=<密钥> zig build test --summary all
+//! 运行方式：
+//!   KYMIDO_LIVE=1 WILDTOKEN_API_KEY=<密钥> zig build test-live
+//!   KYMIDO_LIVE=1 WILDTOKEN_API_KEY=<密钥> KYMIDO_BASE_URL=<地址> KYMIDO_LIVE_MODEL=<模型> zig build test-live --summary all
 //!
-//! 可用环境变量（变量名统一在 src/config/env.zig 声明，这里只做间接引用）：
+//! 可用环境变量（本文件内联声明）：
 //!   KYMIDO_LIVE=1       强制运行（不设置就是 skip）
 //!   WILDTOKEN_API_KEY   密钥（必填）
 //!   KYMIDO_BASE_URL     端点，默认 http://127.0.0.1:3100/v1
 //!   KYMIDO_LIVE_MODEL   模型名，默认 beam
 //!
-//! 环境变量通过 std.testing.environ 读取：测试 runner 在每个测试开始前
-//! 把它设成本进程环境，这是测试里读 env 的官方途径。
-//!
 //! 注意：zig build 的缓存 key 不含环境变量。切换 KYMIDO_LIVE 后如果
-//! 显示 "run test cached"，说明沿用了上一次的结果；删除 .zig-cache 或
-//! 修改本文件内容后才会真正重跑。
-//! 想看完整协议帧（含思维链分片），用 ACP 模式更直观：
-//!   KYMIDO_HOME=$(mktemp -d) KYMIDO_CONFIG_CONTENT='...' ./zig-out/bin/mi-harness --acp
+//! 显示 "run test cached"，说明沿用了上一次的结果；切换缓存目录或修改本文件后才会真正重跑。
 
 const std = @import("std");
 const harness_runtime = @import("harness_runtime");
@@ -29,7 +22,12 @@ const harness_context = @import("harness_context");
 const harness_storage = @import("harness_storage");
 const harness_tools = @import("harness_tools");
 const core = @import("core");
-const env = struct { pub const live = "KYMIDO_LIVE"; pub const live_model = "KYMIDO_LIVE_MODEL"; pub const live_api_key = "WILDTOKEN_API_KEY"; pub const base_url = "KYMIDO_BASE_URL"; };
+const env = struct {
+    pub const live = "KYMIDO_LIVE";
+    pub const live_model = "KYMIDO_LIVE_MODEL";
+    pub const live_api_key = "WILDTOKEN_API_KEY";
+    pub const base_url = "KYMIDO_BASE_URL";
+};
 
 const Model = harness_runtime.Model;
 const model_request = @import("model_request");
@@ -378,59 +376,6 @@ test "live：S3 摘要检查点写入后，真实 turn 继续可用" {
     const reason = agent.run(&model, &.{}, "Reply with the single word: ok", .{}, .{}, .{ .io = io, .cwd = "." });
     try std.testing.expect(std.meta.activeTag(reason) == .completed);
     std.debug.print("[live] 压缩后 turn 完成，新增 {d} 条记录\n", .{agent.records.items.len - summary_index.? - 1});
-}
-
-test "live：S4 文件清单折叠（零模型）" {
-    var live = try requireLive();
-    defer live.deinit();
-
-    const a = std.testing.allocator;
-    const file_a = try liveFill(a, 30_000, 'x');
-    defer a.free(file_a);
-    const file_b = try liveFill(a, 30_000, 'y');
-    defer a.free(file_b);
-    const filler = try liveFill(a, 20_000, 'z');
-    defer a.free(filler);
-
-    var agent = Agent{ .id = 1, .allocator = a };
-    defer agent.deinit();
-    // 只有 2 个 turn：S3 的切点不存在；
-    // 历史含 read 调用且窗口占比 > 0.9 → S4 折叠。
-    try agent.append(1, .{ .input = "读两个文件" });
-    try agent.append(1, .{ .tool_call = .{ .id = "r1", .name = "read", .arguments = "{\"path\":\"a.txt\"}" } });
-    try agent.append(1, .{ .tool_result = .{ .call_id = "r1", .output = file_a, .failed = false } });
-    try agent.append(1, .{ .tool_call = .{ .id = "r2", .name = "read", .arguments = "{\"path\":\"b.txt\"}" } });
-    try agent.append(1, .{ .tool_result = .{ .call_id = "r2", .output = file_b, .failed = false } });
-    try agent.append(1, .{ .turn_end = .completed });
-    try agent.append(2, .{ .input = filler });
-    try agent.append(2, .{ .assistant = "好的" });
-    try agent.append(2, .{ .turn_end = .completed });
-
-    // 总 80k 字符 ≈ 20k token；窗口 20k → 占比 > 1.0，越过 90%。
-    const options = Context.Options{ .window_tokens = 20_000 };
-    const compacted = try Context.compactIfNeeded(a, &modelStubForS4(), &agent, 3, 0, options, .{});
-    try std.testing.expect(compacted);
-
-    const last = agent.records.items[agent.records.items.len - 1];
-    try std.testing.expect(std.mem.indexOf(u8, last.part.summary.text, "File inventory") != null);
-    // N4 修复后折叠输出保留用户/assistant 对话文本，不只清单。
-    try std.testing.expect(std.mem.indexOf(u8, last.part.summary.text, "读两个文件") != null);
-    try std.testing.expect(std.mem.indexOf(u8, last.part.summary.text, "a.txt") != null);
-    try std.testing.expect(std.mem.indexOf(u8, last.part.summary.text, "b.txt") != null);
-    std.debug.print("\n[live] S4 清单 until={d}，前 160 字: {s}\n", .{
-        last.part.summary.until, last.part.summary.text[0..@min(last.part.summary.text.len, 160)],
-    });
-}
-
-fn modelStubForS4() Model {
-    return .{ .context = undefined, .request_fn = unreachableRequest };
-}
-
-fn unreachableRequest(context: *anyopaque, allocator: std.mem.Allocator, value: Model.Request) Model.CallError!Model.Response {
-    _ = context;
-    _ = allocator;
-    _ = value;
-    return error.Failed; // S4 是零模型阶段；被调到就说明阶梯顺序错了。
 }
 
 test "live：S5 整体重写（beam）" {

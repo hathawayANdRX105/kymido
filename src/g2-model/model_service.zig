@@ -156,11 +156,6 @@ pub fn get(a: std.mem.Allocator, store: *Runtime, key: []const u8) !?dto.ModelVi
     return try view(a, record);
 }
 
-/// 为管线兼容保留的旧别名入口。
-pub fn create(a: std.mem.Allocator, store: *Runtime, alias: []const u8, upstream: []const u8) !dto.ModelView {
-    return createRequest(a, store, .{ .alias = alias, .upstream = upstream });
-}
-
 pub fn createRequest(a: std.mem.Allocator, store: *Runtime, req: dto.ModelCreateRequest) !dto.ModelView {
     const alias = resolveCreateAlias(req) catch |e| switch (e) {
         error.AliasRequired => return error.BadAlias,
@@ -192,9 +187,9 @@ pub fn createRequest(a: std.mem.Allocator, store: *Runtime, req: dto.ModelCreate
     errdefer _ = store.exec("ROLLBACK", .{}) catch {};
 
     const inserted = store.query(a, model_insert, .{
-        alias,                                                  req.description, req.upstream,   req.owner,                             req.llm_icon,                        req.api_key,          masked,           req.model_type,    req.base_url,
-        capabilities,       req.speed,                                              rating,          req.max_tokens, @as(i64, if (req.is_vision) 1 else 0), @as(i64, if (req.is_tool) 1 else 0), @as(i64, req.status), req.input_per_1k, req.output_per_1k, req.multiplier,
-        req.context_window, try std.json.Stringify.valueAlloc(a, req.routing, .{}),
+        alias,          req.description,    req.upstream,                                           req.owner,      req.llm_icon,                          req.api_key,                         masked,               req.model_type,   req.base_url,
+        capabilities,   req.speed,          rating,                                                 req.max_tokens, @as(i64, if (req.is_vision) 1 else 0), @as(i64, if (req.is_tool) 1 else 0), @as(i64, req.status), req.input_per_1k, req.output_per_1k,
+        req.multiplier, req.context_window, try std.json.Stringify.valueAlloc(a, req.routing, .{}),
     }) catch |e| switch (e) {
         error.DbExecFailed => return error.AliasTaken,
         else => return e,
@@ -204,15 +199,6 @@ pub fn createRequest(a: std.mem.Allocator, store: *Runtime, req: dto.ModelCreate
     _ = try store.exec("COMMIT", .{});
 
     return (try get(a, store, key)).?;
-}
-
-/// 为管线兼容保留的旧部分更新入口。
-pub fn update(a: std.mem.Allocator, store: *Runtime, key: []const u8, alias: ?[]const u8, upstream: ?[]const u8, status: ?i16) !dto.ModelView {
-    return updateRequest(a, store, key, .{
-        .alias = if (alias) |al| core_dto.Patch([]const u8).set(al) else .{},
-        .upstream = if (upstream) |up| core_dto.Patch([]const u8).set(up) else .{},
-        .status = if (status) |s| core_dto.Patch(i16).set(s) else .{},
-    });
 }
 
 pub fn updateRequest(a: std.mem.Allocator, store: *Runtime, key: []const u8, req: dto.ModelUpdateRequest) !dto.ModelView {
@@ -557,18 +543,22 @@ test "别名完整字段与持久化往返" {
     try std.testing.expectEqual(@as(usize, 0), (try listPage(a, &store, true, 1, 20)).items.len);
 }
 
-test "旧别名 CRUD 保持兼容" {
+test "别名创建更新删除与重名拒绝" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
     var store = try @import("test_bootstrap").open(a, std.testing.io, ":memory:");
     defer store.close();
-    const model = try create(a, &store, "gpt-5", "gpt-5-upstream");
+    const model = try createRequest(a, &store, .{ .name = "gpt-5", .upstream = "gpt-5-upstream" });
     try std.testing.expectEqual(@as(i16, 1), model.status);
-    try std.testing.expectError(error.AliasTaken, create(a, &store, "gpt-5", "other"));
-    const updated = try update(a, &store, model.key, null, "new-upstream", 0);
+    try std.testing.expectError(error.AliasTaken, createRequest(a, &store, .{ .name = "gpt-5", .upstream = "other" }));
+    const updated = try updateRequest(a, &store, model.key, .{
+        .upstream = core_dto.Patch([]const u8).set("new-upstream"),
+        .status = core_dto.Patch(i16).set(0),
+    });
     try std.testing.expectEqualStrings("new-upstream", updated.upstream);
-    try std.testing.expectError(error.NotFound, update(a, &store, "missing", "x", "y", null));
+    try std.testing.expectEqual(@as(i16, 0), updated.status);
+    try std.testing.expectError(error.NotFound, updateRequest(a, &store, "missing", .{ .upstream = core_dto.Patch([]const u8).set("x") }));
     try std.testing.expect(try remove(&store, model.key));
     try std.testing.expect(!try remove(&store, model.key));
 }

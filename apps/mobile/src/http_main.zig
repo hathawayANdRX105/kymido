@@ -94,7 +94,8 @@ const CombinedHandler = struct {
     }
 };
 
-fn isGatewayPath(path: []const u8) bool {
+/// 数据面路径分流判定（测试与 CombinedHandler 共用）。
+pub fn isGatewayPath(path: []const u8) bool {
     return std.mem.eql(u8, path, "/healthz") or
         std.mem.eql(u8, path, "/v1") or
         std.mem.startsWith(u8, path, "/v1/") or

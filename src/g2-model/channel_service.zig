@@ -208,8 +208,8 @@ pub fn create(a: std.mem.Allocator, store: *Runtime, req: dto.ChannelCreateReque
     );
 
     const inserted = try store.query(a, channel_insert, .{
-        req.name,    req.channel_type, req.base_url,  keys_json,      models_json, groups_json,
-        @as(i64, 1), @as(i64, 1),      tags_json,        settings_json, req.test_model, req.remark,
+        req.name,    req.channel_type, req.base_url, keys_json,     models_json,    groups_json,
+        @as(i64, 1), @as(i64, 1),      tags_json,    settings_json, req.test_model, req.remark,
     });
     const key = try a.dupe(u8, try inserted[0].getText("key"));
 

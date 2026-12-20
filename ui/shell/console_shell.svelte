@@ -96,8 +96,8 @@
 		if (d >= 0) go(domainDefaultHash(domains, d))
 	}
 
-	// 以当前 domains 解析：router 内部的 domains 可能在论坛频道等动态导航
-	// 数据并入前就固定下来，越界索引会让主面板整个不渲染。
+	// 以当前 domains 解析：router 内部的 domains 可能在动态导航数据
+	// 并入前就固定下来，越界索引会让主面板整个不渲染。
 	const route = $derived(resolveHash(domains, router.activeHash))
 
 	function itemById(id: string): NavItem | undefined {
@@ -356,7 +356,7 @@
 	})
 
 
-	// 冷启动时 router 可能持有过期导航结构（如论坛频道尚未并入 domains），
+	// 冷启动时 router 可能持有过期导航结构（如动态条目尚未并入 domains），
 	// 把当前 hash 解析成越界条目，主面板不渲染任何页面。落到默认条目自愈：
 	// hashchange 会让 router 用同一份结构重新解析，越界条目回到有效索引。
 	$effect(() => {

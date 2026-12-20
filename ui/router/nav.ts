@@ -9,7 +9,11 @@
 import type { Component } from 'svelte'
 import type { NavigationIconName } from '$ui/icon/catalog.js'
 import { t } from '$i18n/index.svelte.js'
-import { isAdminRole } from '$api'
+
+/** 管理员角色边界；真正的授权仍由服务端掌握。 */
+function isAdminRole(role: number): boolean {
+	return role >= 10
+}
 
 export type NavItem = {
 	/** Hash 锚点（`#id`）——路由键与行标识二合一。 */
@@ -17,7 +21,7 @@ export type NavItem = {
 	/** 文案键（`relay.nav.item.*`）；由 shell 在渲染时解析，因此切换语言会
 	 * 重新渲染每个标签。 */
 	labelKey: string
-	/** 字面量文案（数据库支持的条目，如论坛频道名）。存在时优先于
+	/** 字面量文案（数据库支持的条目名）。存在时优先于
 	 * `labelKey`，由 shell 直接展示，不经 i18n 解析。 */
 	label?: string
 	/** 前置图标名（kit 图标注册表键）。 */

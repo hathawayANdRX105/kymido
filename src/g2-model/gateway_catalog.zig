@@ -419,20 +419,6 @@ fn meta(a: Allocator, key: []const u8, version: u32) !gateway_core.SyncMeta {
     };
 }
 
-fn optionalText(row: db.Row, name: []const u8) ?[]const u8 {
-    const value = row.get(name) orelse return null;
-    return switch (value) {
-        .text => |text| if (text.len == 0) null else text,
-        else => null,
-    };
-}
-
-/// 把 RFC3339 时间戳解析成契约使用的毫秒时钟。无法解析的行回落到 epoch，
-/// 与历史加载器一致：单条坏行不能拖垮整份目录。
-fn parseTimestamp(text: []const u8) !gateway_core.DateTime {
-    return gateway_core.DateTime.parse(text) catch .epoch;
-}
-
 /// 解析 JSON 字符串数组。非数组或畸形载荷返回空列表，而不是加载失败；
 /// 返回值始终由分配器拥有。
 fn parseStringList(a: Allocator, text: []const u8) ![]const []const u8 {
@@ -466,20 +452,6 @@ fn parseStringList(a: Allocator, text: []const u8) ![]const []const u8 {
 fn freeStringList(a: Allocator, items: []const []const u8) void {
     for (items) |item| a.free(item);
     a.free(items);
-}
-
-fn dupeStringList(a: Allocator, items: []const []const u8) ![]const []const u8 {
-    const out = try a.alloc([]const u8, items.len);
-    var filled: usize = 0;
-    errdefer {
-        for (out[0..filled]) |item| a.free(item);
-        a.free(out);
-    }
-    for (items, 0..) |item, index| {
-        out[index] = try a.dupe(u8, item);
-        filled = index + 1;
-    }
-    return out;
 }
 
 /// 同一次解析同时供旧路由展开和别名可用模型索引使用。
@@ -610,22 +582,6 @@ fn parseSettings(a: Allocator, text: []const u8) !ParsedSettings {
     };
 }
 
-/// 校验 SHA-256 十六进制摘要并返回规范小写形式。线上契约要求小写拼写；
-/// 记录本体仍保留数据库原文，避免展示字段悄悄改变。
-fn canonicalTokenHash(a: Allocator, text: []const u8) ![]const u8 {
-    if (text.len != 64) return error.InvalidKeyHash;
-
-    var digest: [32]u8 = undefined;
-    for (0..32) |index| {
-        digest[index] = std.fmt.parseInt(u8, text[index * 2 .. index * 2 + 2], 16) catch
-            return error.InvalidKeyHash;
-    }
-
-    const out = try a.alloc(u8, 64);
-    _ = std.fmt.bufPrint(out, "{s}", .{std.fmt.bytesToHex(digest, .lower)}) catch unreachable;
-    return out;
-}
-
 test "目录模型匹配兼容旧字符串和无 upstream 的 alias 对象" {
     const a = std.testing.allocator;
     const text = "[\"gpt-legacy\",{\"alias\":\"gpt-alias\"},{\"alias\":\"gpt-null\",\"upstream\":null},{\"alias\":\"gpt-invalid-upstream\",\"upstream\":42},{\"alias\":\"gpt-empty-upstream\",\"upstream\":\"\"},{\"alias\":\"gpt-mapped\",\"upstream\":\"provider-model\"},{\"alias\":\"\",\"upstream\":\"empty-alias-upstream\"},{\"upstream\":\"orphan-upstream\"},{\"alias\":42,\"upstream\":\"invalid-alias-upstream\"},false]";
@@ -646,4 +602,99 @@ test "目录模型匹配兼容旧字符串和无 upstream 的 alias 对象" {
     try std.testing.expect(!source.upstream_models.contains("orphan-upstream"));
     try std.testing.expect(!source.upstream_models.contains("invalid-alias-upstream"));
     try std.testing.expect(!source.upstream_models.contains("missing-model"));
+}
+
+fn testInsertChannel(store: *@import("db_runtime").Runtime, name: []const u8, channel_type: []const u8, base_url: []const u8, keys: []const u8, models: []const u8, weight: i32, status: i16) !i64 {
+    const rows = try store.query(std.testing.allocator, comptime db.sql(
+        \\INSERT INTO channel (name, channel_type, base_url, keys, models, weight, status, created_at, updated_at)
+        \\VALUES (?, ?, ?, ?, ?, ?, ?, {now}, {now})
+        \\RETURNING CAST(key AS INTEGER) AS id
+    ), .{ name, channel_type, base_url, keys, models, weight, status });
+    defer db.freeRows(std.testing.allocator, rows);
+    return rows[0].getInt("id");
+}
+
+test "目录加载：渠道展开单位为路由单元、禁用渠道跳过、价格为通配分组内部单位" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var store = try @import("test_bootstrap").open(a, std.testing.io, ":memory:");
+    defer store.close();
+
+    _ = try testInsertChannel(&store, "Primary", "openai-responses", "https://up.example/v1", "[\"sk-a\",\"sk-b\"]", "[{\"alias\":\"gpt-public\",\"upstream\":\"gpt-real\"},\"plain-model\"]", 5, 1);
+    _ = try testInsertChannel(&store, "Disabled", "openai", "https://off.example/v1", "[\"sk-x\"]", "[\"gpt-public\"]", 9, 0);
+
+    _ = try store.exec(comptime db.sql(
+        \\INSERT INTO model_prices (model, input, output, cache) VALUES (?, ?, ?, ?)
+    ), .{ "gpt-real", @as(f64, 2.5), @as(f64, 10.0), @as(f64, 0.5) });
+
+    var leased = try store.acquireRequest();
+    defer leased.releaseRequest();
+    var wire = try load(a, &leased.conn.?);
+    defer wire.deinit(a);
+
+    try std.testing.expectEqual(@as(usize, 1), wire.channels.len);
+    try std.testing.expectEqualStrings("Primary", wire.channels[0].name);
+    try std.testing.expectEqualStrings("openai-responses", wire.channels[0].provider_type);
+    try std.testing.expectEqual(@as(usize, 2), wire.channels[0].keys.len);
+    // 1 个渠道 × 2 个 key × 2 个模型 = 4 个路由单元。
+    try std.testing.expectEqual(@as(usize, 4), wire.units.len);
+    for (wire.units) |unit| {
+        try std.testing.expectEqualStrings("default", unit.group);
+        try std.testing.expectEqual(@as(i64, 1), unit.status);
+        try std.testing.expectEqual(@as(u32, 5), unit.weight);
+        try std.testing.expectEqual(@as(u32, 5), unit.meta.schema_version);
+        try std.testing.expect(std.mem.eql(u8, unit.layer_strategy, ""));
+    }
+    // 两个 key 下标都展开。
+    var key_indexes = [_]bool{ false, false };
+    for (wire.units) |unit| key_indexes[unit.key_index] = true;
+    try std.testing.expect(key_indexes[0] and key_indexes[1]);
+
+    try std.testing.expectEqual(@as(usize, 1), wire.prices.len);
+    try std.testing.expectEqualStrings("gpt-real", wire.prices[0].model);
+    try std.testing.expectEqualStrings("", wire.prices[0].group);
+    // $2.5/M × 500_000 = 1_250_000 内部单位/M
+    try std.testing.expectApproxEqAbs(@as(f64, 2.5 * gateway_core.gate.internal_units_per_dollar), wire.prices[0].input_per_m, 1e-3);
+    try std.testing.expectApproxEqAbs(@as(f64, 10.0 * gateway_core.gate.internal_units_per_dollar), wire.prices[0].output_per_m, 1e-3);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.5 * gateway_core.gate.internal_units_per_dollar), wire.prices[0].cache_per_m, 1e-3);
+}
+
+test "目录加载：别名路由替换渠道默认单元并投影分层策略" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var store = try @import("test_bootstrap").open(a, std.testing.io, ":memory:");
+    defer store.close();
+
+    const channel_id = try testInsertChannel(&store, "Primary", "openai", "https://up.example/v1", "[\"sk-a\"]", "[{\"alias\":\"gpt-public\",\"upstream\":\"gpt-real\"}]", 1, 1);
+    const channel_key = try std.fmt.allocPrint(a, "{d}", .{channel_id});
+
+    const routing =
+        \\{"strategy":"priority","tiers":[
+        \\ {"id":"primary","priority":10,"context_window":0,"selector":"round_robin","routes":[{"channel_key":"CH","upstream_model":"gpt-real","weight":3}]},
+        \\ {"id":"fallback","priority":1,"context_window":0,"selector":"p2c","routes":[]}
+        \\ ]}
+    ;
+    const routing_json = try std.mem.replaceOwned(u8, a, routing, "CH", channel_key);
+    _ = try store.exec(comptime db.sql(
+        \\INSERT INTO api_models (alias, upstream, status, routing, created_at, updated_at)
+        \\VALUES (?, ?, ?, ?, {now}, {now})
+    ), .{ "gpt-public", "gpt-real", @as(i64, 1), routing_json });
+
+    var leased = try store.acquireRequest();
+    defer leased.releaseRequest();
+    var wire = try load(a, &leased.conn.?);
+    defer wire.deinit(a);
+
+    // 原渠道默认单元被别名路由替换，只剩一条带分层的单元。
+    try std.testing.expectEqual(@as(usize, 1), wire.units.len);
+    const unit = wire.units[0];
+    try std.testing.expectEqualStrings("gpt-public", unit.public_model);
+    try std.testing.expectEqualStrings("gpt-real", unit.upstream_model);
+    try std.testing.expectEqualStrings("priority", unit.layer_strategy);
+    try std.testing.expectEqualStrings("round_robin", unit.selector.?);
+    try std.testing.expectEqual(@as(i64, 10), unit.priority);
+    try std.testing.expectEqual(@as(u32, 3), unit.weight);
+    try std.testing.expectEqual(@as(u32, 5), unit.meta.schema_version);
 }

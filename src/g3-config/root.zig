@@ -20,3 +20,30 @@ pub fn load(allocator: std.mem.Allocator, environ: std.process.Environ, args: []
     return config.loadAllGroups(allocator, environ, args, &sets);
 }
 const std = @import("std");
+
+test "load 聚合进程、认证、Harness 配置并应用环境变量覆盖" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var env = std.process.Environ.Map.init(a);
+    defer env.deinit();
+    try env.put("KYMIDO_LISTEN", "0.0.0.0:9999");
+    // 空值视为未设置，回落到 fallback。
+    try env.put("KYMIDO_HARNESS_MAX_CONCURRENT_SESSIONS", "");
+    try env.put("KYMIDO_HARNESS_OWNER_KEY", "owner-1");
+    const block = try env.createPosixBlock(a, .{});
+    defer block.deinit(a);
+    const environ: std.process.Environ = .{ .block = block };
+
+    var cfg = load(a, environ, &.{ "kymido", "serve" });
+    defer cfg.deinit(a);
+    try std.testing.expectEqualStrings("0.0.0.0:9999", cfg.value("config.server.listen").?);
+    try std.testing.expectEqual(config.Source.env, cfg.source("config.server.listen").?);
+    try std.testing.expectEqualStrings("owner-1", cfg.value("config.harness.owner_key").?);
+    // 空环境变量回落默认值。
+    try std.testing.expectEqualStrings("128", cfg.value("config.harness.max_concurrent_sessions").?);
+    try std.testing.expectEqualStrings("false", cfg.value("config.harness.enabled").?);
+    try std.testing.expectEqualStrings("", cfg.value("config.auth.jwt_secret").?);
+    try std.testing.expectEqualStrings(".kymido", cfg.value("config.paths.data_dir").?);
+    try std.testing.expectEqual(config.Source.fallback, cfg.source("config.paths.data_dir").?);
+}

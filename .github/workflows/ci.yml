@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "ui/swipe-and-dead-links"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  zig-test:
+    name: Zig tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      # zig 版本跟随 build.zig.zon 的 minimum_zig_version。
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+
+      - name: Install system libraries (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsqlite3-dev zstd libzstd-dev
+
+      - name: Install system libraries (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install zstd
+          echo "LIBRARY_PATH=$(brew --prefix zstd)/lib" >> "$GITHUB_ENV"
+          echo "CPATH=$(brew --prefix zstd)/include" >> "$GITHUB_ENV"
+
+      - name: Cache Zig global cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/zig
+          key: ${{ runner.os }}-zig-0.17.1-${{ hashFiles('build.zig.zon', 'build.zig') }}
+          restore-keys: |
+            ${{ runner.os }}-zig-0.17.1-
+
+      # grep 工具在桌面 Linux/macOS 上通过 Rust 静态库链接（build.zig buildGrepIntegration）。
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src/g1-harness-tools/integration/grep/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('src/g1-harness-tools/integration/grep/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
+      - name: zig build test
+        run: zig build test -Dcpu=baseline --summary all
+
+      - name: zig build mobile
+        run: zig build -Dengine=sqlite -Dapp=mobile -Dcpu=baseline
+
+  zig-format:
+    name: Zig format check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      - run: zig fmt --check src apps tests build.zig
+
+  frontend:
+    name: Frontend check and tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile/web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.26.0
+          run_install: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: apps/mobile/web/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # package.json 的 check：svelte-check（tsconfig.app.json）+ tsc（tsconfig.node.json）。
+      - name: Type check
+        run: pnpm run check
+
+      - name: Vitest
+        run: pnpm exec vitest run

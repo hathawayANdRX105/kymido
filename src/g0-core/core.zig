@@ -88,4 +88,3 @@ test "只有瞬时错误码可重试" {
     try std.testing.expect(!Code.invalid_api_key.retryable());
     try std.testing.expect(!Code.bad_request.retryable());
 }
-

@@ -676,4 +676,3 @@ test "传输失败：响应头前断开可重试，协议与鉴权失败不重�
     try std.testing.expectEqual(error.Failed, transportError(error.TlsInitializationFailed));
     try std.testing.expectEqual(error.OutOfMemory, transportError(error.OutOfMemory));
 }
-

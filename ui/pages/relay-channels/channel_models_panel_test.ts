@@ -6,7 +6,7 @@ import { render } from 'svelte/server'
 import type { FetchChannelModelsRequest } from '$api'
 import { t } from '$i18n/index.svelte.js'
 import ChannelModelsPanel from './channel_models_panel.svelte'
-import SnippetHarness from '../../../tests/snippet-harness_test.svelte'
+import { keepFetchedModels, mergeFetchedModels } from './model_utils.js'
 
 type ChildProps = { children?: Snippet & ((internals: ComponentInternals) => void) }
 type ButtonProps = {
@@ -143,7 +143,7 @@ describe('调度模型分区', () => {
 		expect(seam.iconButtons).toHaveLength(0)
 	})
 
-	it('全删清空列表，清理缺失仅保留上游返回的模型', () => {
+	it('全删清空列表，拉取后清理只保留上游返回的模型', async () => {
 		renderPanel({ selectedModels: ['gpt-kept', 'gpt-missing'] })
 		findBtn(t('relay.channels.form.models_delete_all'))!.onclick?.()
 		const cleared = renderPanel({ selectedModels: [] })
@@ -151,7 +151,28 @@ describe('调度模型分区', () => {
 
 		// 清理按钮在未拉取上游时禁用。
 		renderPanel({ selectedModels: ['gpt-kept'] })
-		const cleanup = findBtn(t('relay.channels.form.models_cleanup'))
-		expect(cleanup?.disabled).toBe(true)
+		expect(findBtn(t('relay.channels.form.models_cleanup'))?.disabled).toBe(true)
+
+		// 通过按钮真正拉取一次上游。
+		const upstream = ['gpt-kept', 'gpt-added']
+		seam.fetchModelsMock.mockResolvedValueOnce(upstream)
+		renderPanel({
+			selectedModels: ['gpt-kept', 'gpt-missing'],
+			editing: { key: 'ch-1', keyCount: 1 },
+			baseUrl: 'https://upstream.example.test',
+		})
+		await findBtn(t('relay.channels.form.fetch_models'))!.onclick?.()
+		expect(seam.fetchModelsMock).toHaveBeenCalledOnce()
+
+		// SSR 下 bindable prop 的变更无法跨 render 读取，因此用抽出的纯函数
+		// 断言拉取后的合并与清理结果：合并去重，清理只留上游项。
+		const merged = mergeFetchedModels(['gpt-kept', 'gpt-missing'], upstream)
+		expect(merged).toEqual(['gpt-kept', 'gpt-missing', 'gpt-added'])
+		expect(keepFetchedModels(merged, upstream)).toEqual(['gpt-kept', 'gpt-added'])
+
+		// 拉取后的等价状态再渲染：清理按钮可用且新模型已展示。
+		const html = renderPanel({ selectedModels: merged, missingModels: ['gpt-missing'] })
+		expect(findBtn(t('relay.channels.form.models_cleanup'))?.disabled).toBe(false)
+		expect(html).toContain('gpt-added')
 	})
 })

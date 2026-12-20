@@ -136,4 +136,3 @@ pub const HarnessDirectoriesView = struct {
     path: []const u8,
     dirs: []const HarnessDirEntryView,
 };
-

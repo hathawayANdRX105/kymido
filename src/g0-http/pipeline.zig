@@ -180,7 +180,6 @@ fn fakeVerify(ctx: *anyopaque, a: std.mem.Allocator, _: *db_runtime.Runtime, _: 
     return claims;
 }
 
-
 fn claimSub(claims: *const anyopaque) []const u8 {
     return @as(*const FakeClaims, @ptrCast(@alignCast(claims))).sub;
 }
@@ -287,4 +286,3 @@ test "认证步骤区分公开、用户、管理员与控制面访问" {
     var as_admin = Request{ .method = .get, .path = "/api/channel", .headers = &admin_headers };
     try std.testing.expect((try authStep(a, &as_admin, &assembly)) == null);
 }
-

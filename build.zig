@@ -538,11 +538,10 @@ pub fn build(b: *std.Build) void {
 
     for ([_]*std.Build.Module{ model, presets }) |module| addTests(b, module, test_api, filters);
     for ([_]*std.Build.Module{ db, db_runtime, migration, foundation_sqlite }) |module| addTests(b, module, test_db, filters);
-    for ([_]*std.Build.Module{ core, dto, config, helper, route, http_serve, http_pipeline }) |module| addTests(b, module, test_core, filters);
+    for ([_]*std.Build.Module{ core, dto, config, helper, route, http_router, http_serve, http_pipeline }) |module| addTests(b, module, test_core, filters);
     for ([_]*std.Build.Module{ harness_http, harness_context, harness_storage, harness_runtime, model_request, g3_config, g3_migration }) |module| addTestsWithDeps(b, module, test_harness, filters, harness_deps);
     addTestsWithDeps(b, harness_tools, test_harness, filters, harness_deps);
-    addTests(b, model_catalog_wire, test_contract, filters);
-    for ([_]*std.Build.Module{ gateway_core, gateway_dispatch, gateway_assembly, gateway_forward }) |module| addTests(b, module, test_contract, filters);
+    for ([_]*std.Build.Module{ gateway_core, gateway_dispatch, gateway_assembly, gateway_forward, gateway_gate, gateway_pipeline, gateway_metering, gateway_cache, gateway_security, gateway_proxy, gateway_protocol_bridge }) |module| addTests(b, module, test_contract, filters);
 
     const ownership_tests = b.createModule(.{
         .root_source_file = b.path("tests/schema_ownership.zig"),
@@ -555,12 +554,6 @@ pub fn build(b: *std.Build) void {
         },
     });
     addTests(b, ownership_tests, test_db, filters);
-    const catalog_tests = b.createModule(.{
-        .root_source_file = b.path("tests/catalog_wire_contract.zig"),
-        .target = target,
-        .imports = &.{.{ .name = "catalog_wire", .module = model_catalog_wire }},
-    });
-    addTests(b, catalog_tests, test_contract, filters);
     const access_tests = b.createModule(.{
         .root_source_file = b.path("tests/http_access.zig"),
         .target = target,
@@ -585,7 +578,7 @@ pub fn build(b: *std.Build) void {
     tool_tests.linkSystemLibrary("sqlite3", .{});
     tool_tests.linkSystemLibrary("zstd", .{});
     addTestsWithDeps(b, tool_tests, test_harness, filters, harness_deps);
-    // 连真实端点的集成测试：默认全 skip，需 KYMIDO_LIVE=1。
+    // 连真实端点的集成测试：独立步骤，需 KYMIDO_LIVE=1；不并入默认 test。
     const live_tests = b.createModule(.{
         .root_source_file = b.path("tests/live.zig"),
         .target = target,
@@ -594,7 +587,10 @@ pub fn build(b: *std.Build) void {
     });
     live_tests.linkSystemLibrary("sqlite3", .{});
     live_tests.linkSystemLibrary("zstd", .{});
-    addTestsWithDeps(b, live_tests, test_harness, filters, harness_deps);
+    const test_live = b.step("test-live", "Run live endpoint integration tests (requires KYMIDO_LIVE=1)");
+    addTestsWithDeps(b, live_tests, test_live, filters, harness_deps);
+    // 单进程 apps 测试：http_main 分流、gateway_catalog/fromWire、UsageSink、gateway_runtime 重载与本地闸门。
+    addTestsWithDeps(b, mobile_app, test_harness, filters, harness_deps);
 }
 
 fn addTests(b: *std.Build, module: *std.Build.Module, step: *std.Build.Step, filters: []const []const u8) void {

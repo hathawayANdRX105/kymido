@@ -3,10 +3,7 @@
 // 路由状态只有一个 `activeHash`（归一化后的 hash：别名已展开，
 // 空 hash 回落到首页）。当前域 / 分区 / 条目以及内容区都由它
 // 经 resolveHash 推导，而不是各自保存一份。未知 hash 会置
-// errorStatus = 'not_found'（错误页由入口渲染；外壳只负责
-// 布局）。外壳切到 #auth/#signup/#login 时
-// 控制台会卸载；监听器会忽略这些 hash。
-// 路由状态因此只有一个来源，不会被多处各存一份。
+// errorStatus = 'not_found'（错误页由入口渲染；外壳只负责布局）。
 import { currentHash } from './current_hash.js'
 import {
 	domainDefaultHash,
@@ -17,21 +14,11 @@ import {
 } from './nav.js'
 import type { ErrorStatus } from '../kit/error/status.js'
 
-/** 属于认证界面而非控制台的 hash。 */
-const AUTH_HASH: Record<string, true> = {
-	'#auth': true,
-	'#signup': true,
-	'#login': true,
-}
-
 class RouterState {
-	/** 原始请求的 hash，包含认证与受限/未知的目标。 */
+	/** 原始请求的 hash，包含未知/受限的目标。 */
 	requestedHash = $state('')
 	activeHash = $state('')
 	errorStatus = $state<ErrorStatus | null>(null)
-	/** 认证界面（#auth/#signup/#login）：控制台卸载，入口
-	 * 渲染认证页。 */
-	isAuth = $state(false)
 	domains: NavDomain[] = []
 
 	get notFound(): boolean {
@@ -53,17 +40,9 @@ class RouterState {
 		return () => window.removeEventListener('hashchange', sync)
 	}
 
-	/** 把一个 hash 解析为路由状态。认证 hash 会卸载控制台
-	 * （activeHash = ''）；未知 hash 置 404 错误状态。 */
+	/** 把一个 hash 解析为路由状态；未知 hash 置 404 错误状态。 */
 	private sync(hash: string): void {
 		this.requestedHash = hash
-		if (AUTH_HASH[hash]) {
-			this.isAuth = true
-			this.errorStatus = null
-			this.activeHash = ''
-			return
-		}
-		this.isAuth = false
 		const route = normalizeHash(this.domains, hash)
 		this.errorStatus = route === null ? 'not_found' : null
 		if (route !== null) this.activeHash = route

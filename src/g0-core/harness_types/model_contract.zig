@@ -112,7 +112,6 @@ pub const Model = struct {
     }
 };
 
-
 /// 每个 turn 的模型会话：工厂创建后由 runtime 持有，turn 结束时 deinit。
 /// 运行时只依赖这一层接口，不直接依赖 gateway 或模型管理实现。
 pub const ModelSession = struct {

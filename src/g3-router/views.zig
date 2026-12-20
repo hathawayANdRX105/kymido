@@ -168,10 +168,12 @@ pub const HistoryMessage = event.HistoryMessage;
 test "gitRoot 向上找到仓库根，没有 .git 时返回 null" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.makePath("repo/.git");
-    try tmp.dir.makePath("repo/sub/dir");
-    try tmp.dir.makePath("plain/dir");
-    const base = try tmp.dir.realpathAlloc(std.testing.allocator, ".");
+    try tmp.dir.createDirPath(std.testing.io, "repo/.git");
+    try tmp.dir.createDirPath(std.testing.io, "repo/sub/dir");
+    try tmp.dir.createDirPath(std.testing.io, "plain/dir");
+    const process_cwd = try std.process.currentPathAlloc(std.testing.io, std.testing.allocator);
+    defer std.testing.allocator.free(process_cwd);
+    const base = try std.fs.path.resolveAlloc(std.testing.allocator, &.{ process_cwd, std.testing.TmpDir.parent_dir_path, &tmp.sub_path });
     defer std.testing.allocator.free(base);
 
     const inside = try std.fs.path.join(std.testing.allocator, &.{ base, "repo/sub/dir" });
@@ -183,8 +185,8 @@ test "gitRoot 向上找到仓库根，没有 .git 时返回 null" {
     try std.testing.expectEqualStrings(expected, root.?);
 
     // worktree 的 .git 是文件：按 gitdir 归到主仓库，而不是各自成组。
-    try tmp.dir.makePath("main/.git/worktrees/wt");
-    try tmp.dir.makePath("wt/sub");
+    try tmp.dir.createDirPath(std.testing.io, "main/.git/worktrees/wt");
+    try tmp.dir.createDirPath(std.testing.io, "wt/sub");
     const gitdir_line = try std.fmt.allocPrint(std.testing.allocator, "gitdir: {s}/main/.git/worktrees/wt\n", .{base});
     defer std.testing.allocator.free(gitdir_line);
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "wt/.git", .data = gitdir_line });
@@ -196,8 +198,9 @@ test "gitRoot 向上找到仓库根，没有 .git 时返回 null" {
     defer if (worktree_root) |value| std.testing.allocator.free(value);
     try std.testing.expectEqualStrings(main_expected, worktree_root.?);
 
-    const outside = try std.fs.path.join(std.testing.allocator, &.{ base, "plain/dir" });
-    defer std.testing.allocator.free(outside);
+    // 仓库根目录外（没有 .git 的祖先）返回 null；临时目录位于本仓库工作区内，
+    // 所以用文件系统根下的不存在路径作为“不在任何仓库里”的样本。
+    const outside = "/kymido-no-such-checkout/sub/dir";
     const none = try gitRoot(std.testing.allocator, std.testing.io, outside);
     defer if (none) |value| std.testing.allocator.free(value);
     try std.testing.expectEqual(@as(?[]const u8, null), none);

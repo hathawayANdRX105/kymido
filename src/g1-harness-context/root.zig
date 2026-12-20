@@ -259,3 +259,44 @@ test "compactIfNeeded：incoming 单独超阈值时阶梯有界，不无限调�
     _ = try compactIfNeeded(std.testing.allocator, &model, &agent, 4, 1_000, .{ .window_tokens = 1_000 }, .{});
     try std.testing.expect(counting.calls <= 5);
 }
+
+test "S4 文件清单折叠：零模型阶段保留用户指令与文件清单" {
+    const a = std.testing.allocator;
+    const file_a = try a.alloc(u8, 30_000);
+    defer a.free(file_a);
+    @memset(file_a, 'x');
+    const file_b = try a.alloc(u8, 30_000);
+    defer a.free(file_b);
+    @memset(file_b, 'y');
+    const filler = try a.alloc(u8, 20_000);
+    defer a.free(filler);
+    @memset(filler, 'z');
+
+    var agent = Agent{ .id = 1, .allocator = a };
+    defer agent.deinit();
+    // 只有 2 个 turn：S3 没有可摘要的切点；含 read 工具结果且窗口占比 > 90% → S4 折叠。
+    try agent.append(1, .{ .input = "读两个文件" });
+    try agent.append(1, .{ .tool_call = .{ .id = "r1", .name = "read", .arguments = "{\"path\":\"a.txt\"}" } });
+    try agent.append(1, .{ .tool_result = .{ .call_id = "r1", .output = file_a, .failed = false } });
+    try agent.append(1, .{ .tool_call = .{ .id = "r2", .name = "read", .arguments = "{\"path\":\"b.txt\"}" } });
+    try agent.append(1, .{ .tool_result = .{ .call_id = "r2", .output = file_b, .failed = false } });
+    try agent.append(1, .{ .turn_end = .completed });
+    try agent.append(2, .{ .input = filler });
+    try agent.append(2, .{ .assistant = "好的" });
+    try agent.append(2, .{ .turn_end = .completed });
+
+    var counting = CountingModel{};
+    const model = Model{ .context = &counting, .request_fn = CountingModel.request };
+
+    const options = Options{ .window_tokens = 20_000 };
+    const compacted = try compactIfNeeded(a, &model, &agent, 3, 0, options, .{});
+    try std.testing.expect(compacted);
+    // S4 零模型：不应调用模型摘要。
+    try std.testing.expectEqual(@as(usize, 0), counting.calls);
+
+    const last = agent.records.items[agent.records.items.len - 1];
+    try std.testing.expect(std.mem.indexOf(u8, last.part.summary.text, "File inventory") != null);
+    try std.testing.expect(std.mem.indexOf(u8, last.part.summary.text, "读两个文件") != null);
+    try std.testing.expect(std.mem.indexOf(u8, last.part.summary.text, "a.txt") != null);
+    try std.testing.expect(std.mem.indexOf(u8, last.part.summary.text, "b.txt") != null);
+}

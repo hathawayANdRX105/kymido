@@ -1,4 +1,4 @@
-// 模型菜单与配置面板共享的状态：目录来自 reply 的公开模型表，选择只留在本地。
+// 模型菜单与配置面板共享的状态：目录来自公开模型表（/api/models），选择只留在本地。
 import { channelModelAlias, listAliases, listChannels, type ChannelDto, type ModelAliasDto } from '$api'
 import type { HarnessChannelView, HarnessModelView, HarnessSelection, ThinkingLevel } from '$api'
 import { effectiveThinking } from './view_model.js'
@@ -42,7 +42,7 @@ function storeSelection(selection: HarnessSelection): void {
 	}
 }
 
-/** 模型支持的思考档位；reply 没有单独列时为空，UI 收敛为 off。 */
+/** 模型支持的思考档位；别名没有单独列出时为空，UI 收敛为 off。 */
 function effortsOf(alias: ModelAliasDto): ThinkingLevel[] {
 	const capabilities = alias.capabilities
 	if (!Array.isArray(capabilities)) return []
@@ -71,7 +71,7 @@ function channelsFromAliases(aliases: ModelAliasDto[], configuredChannels: Chann
 	}
 	const groups = new Map<string, HarnessChannelView>()
 	for (const alias of aliases) {
-		const key = alias.owner || 'reply'
+		const key = alias.owner || 'local'
 		let channel = groups.get(key)
 		if (!channel) {
 			channel = {
@@ -111,7 +111,7 @@ function channelsFromAliases(aliases: ModelAliasDto[], configuredChannels: Chann
 
 export class HarnessModelState {
 	channels = $state<HarnessChannelView[]>([])
-	/** reply `/api/channel` 的真实渠道；模型菜单的「渠道」tab 用。 */
+	/** `/api/channel` 的真实渠道；模型菜单的「渠道」tab 用。 */
 	configuredChannels = $state.raw<ChannelDto[]>([])
 	selected = $state<HarnessSelection>(readStoredSelection())
 	loading = $state(false)

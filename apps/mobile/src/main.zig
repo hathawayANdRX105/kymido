@@ -8,3 +8,11 @@ const http_main = @import("http_main.zig");
 pub fn main(init: std.process.Init) !void {
     return http_main.run(init);
 }
+
+test {
+    _ = @import("http_routing_test.zig");
+    _ = @import("gateway_local_gate_test.zig");
+    _ = @import("gateway_catalog_test.zig");
+    _ = @import("gateway_catalog_sink_test.zig");
+    _ = @import("gateway_runtime_test.zig");
+}

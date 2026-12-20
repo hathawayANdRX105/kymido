@@ -225,5 +225,3 @@ pub fn stringField(object: Value, key: []const u8) ?[]const u8 {
         else => null,
     };
 }
-
-

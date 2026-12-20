@@ -45,6 +45,19 @@ describe('会话完成时的滚动', () => {
 		expect(viewport.scrollTop).toBe(700)
 		expect(scroll.collapseWork).toBe(false)
 	})
+
+	it('回合结束时清理静置跟随计时器', () => {
+		vi.useFakeTimers()
+		try {
+			const scroll = new TranscriptScroll({ viewport: () => fakeViewport() })
+			scroll.onLiveChange(true)
+			expect(vi.getTimerCount()).toBeGreaterThan(0)
+			scroll.onLiveChange(false)
+			expect(vi.getTimerCount()).toBe(0)
+		} finally {
+			vi.useRealTimers()
+		}
+	})
 })
 
 function scrollViewport(top = 0): HTMLElement {

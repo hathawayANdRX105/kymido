@@ -53,7 +53,6 @@ pub const ChannelUpdateRequest = struct {
     settings: Patch(std.json.Value) = .{},
 };
 
-
 /// 别名持有路由，渠道只提供可调度的上游模型。
 pub const ModelRoute = struct {
     channel_key: []const u8,
@@ -162,7 +161,6 @@ pub const ModelUpdateRequest = struct {
     routing: Patch(ModelRouting) = .{},
 };
 
-
 pub const MonitorAvailabilityView = struct {
     channel_key: []const u8,
     days: i64,
@@ -202,4 +200,3 @@ pub const ChannelMonitorView = struct {
     history_page: usize,
     history_size: usize,
 };
-

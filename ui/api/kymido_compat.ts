@@ -4,7 +4,6 @@
 
 import { ApiError } from './client.js'
 import type { ModelAliasDto } from './aliases.js'
-import type { SystemInfoView } from './system.js'
 
 export type Wire = Record<string, unknown>
 
@@ -15,8 +14,6 @@ const number = (value: unknown, fallback = 0): number =>
 	typeof value === 'number' && Number.isFinite(value) ? value : fallback
 
 const boolean = (value: unknown): boolean => value === true || value === 1 || value === '1'
-
-const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
 
 export function itemsFromWire(raw: unknown): Wire[] {
 	if (Array.isArray(raw)) {
@@ -106,101 +103,4 @@ export function aliasCreateToWire(body: object): Record<string, unknown> {
 
 export function aliasUpdateToWire(body: object): Record<string, unknown> {
 	return aliasRequestToWire(body, false)
-}
-
-
-
-export function tokenRequestToWire(body: object): Record<string, unknown> {
-	const input = body as Record<string, unknown>
-	const result: Record<string, unknown> = {}
-	if (typeof input.name === 'string') result.name = input.name
-	if (typeof input.quota === 'number') {
-		if (!Number.isSafeInteger(input.quota) || input.quota < 0) {
-			throw new ApiError('http', 'Token quota must be a non-negative safe integer.', 422)
-		}
-		result.quota = input.quota
-	}
-	if (input.unlimited_quota !== undefined && typeof input.unlimited_quota !== 'boolean') {
-		throw new ApiError('http', 'Token unlimited_quota must be a JSON boolean.', 422)
-	}
-	if (input.unlimited_quota === true) {
-		if (result.quota !== undefined && result.quota !== 0) {
-			throw new ApiError('http', 'An unlimited token must have zero quota.', 422)
-		}
-		result.quota = 0
-	}
-	if (typeof input.unlimited_quota === 'boolean') {
-		result.unlimited_quota = input.unlimited_quota
-	}
-	if (typeof input.status === 'number') {
-		// 控制台把禁用写成 2；Zig 的令牌服务存的是 0/1。
-		if (input.status === 2) {
-			result.status = 0
-		} else if (input.status === 0 || input.status === 1) {
-			result.status = input.status
-		} else {
-			throw new ApiError('http', 'Token status must be 1 (enabled) or 2 (disabled).', 422)
-		}
-	}
-	if (input.expires_at !== undefined) result.expires_at = input.expires_at
-	return result
-}
-
-export function systemFromWire(raw: Wire): SystemInfoView {
-	const nested = (name: string): Wire => (raw[name] as Wire | undefined) ?? {}
-	const runtime = nested('runtime')
-	const uptime = nested('uptime')
-	const memory = nested('memory')
-	const cpu = nested('cpu')
-	const database = nested('database')
-	const counts = nested('counts')
-	const pick = (a: unknown, b: unknown, fallback = 0): number =>
-		number(b === undefined ? a : b, fallback)
-	return {
-		runtime: {
-			version: text(runtime.version) || text(raw.version, '0.1.0'),
-			os: text(runtime.os) || text(raw.os, '-'),
-			arch: text(runtime.arch) || text(raw.arch, '-'),
-			hostname: text(runtime.hostname) || text(raw.hostname, '-'),
-		},
-		uptime: {
-			started_at: text(uptime.started_at) || text(raw.started_at),
-			uptime_seconds: pick(raw.uptime_seconds, uptime.uptime_seconds),
-		},
-		memory: {
-			process_rss_bytes: pick(raw.process_rss_bytes, memory.process_rss_bytes),
-			process_virt_bytes: pick(raw.process_virt_bytes, memory.process_virt_bytes),
-			system_total_bytes: pick(raw.system_total_bytes, memory.system_total_bytes),
-			system_used_bytes: pick(raw.system_used_bytes, memory.system_used_bytes),
-			system_available_bytes: pick(raw.system_available_bytes, memory.system_available_bytes),
-		},
-		cpu: {
-			num_cpus: pick(raw.num_cpus, cpu.num_cpus),
-			load_avg_1m: typeof cpu.load_avg_1m === 'number' ? cpu.load_avg_1m : null,
-			load_avg_5m: typeof cpu.load_avg_5m === 'number' ? cpu.load_avg_5m : null,
-			load_avg_15m: typeof cpu.load_avg_15m === 'number' ? cpu.load_avg_15m : null,
-		},
-		database: {
-			status: text(database.status) || text(raw.engine, 'connected'),
-			pool_size: pick(raw.pool_size, database.pool_size),
-			idle_connections: pick(raw.idle_connections, database.idle_connections),
-		},
-		counts: {
-			users: pick(raw.user_count, counts.users),
-			channels: pick(raw.channel_count, counts.channels),
-			active_channels: pick(
-				raw.active_channel_count,
-				counts.active_channels,
-				pick(undefined, raw.channel_count),
-			),
-			models: pick(raw.model_count, counts.models),
-			tokens: pick(raw.token_count, counts.tokens),
-		},
-	}
-}
-
-export function gatewayHealthFromWire(raw: unknown): { items: Wire[] } {
-	if (Array.isArray(raw)) return { items: raw as Wire[] }
-	const item = raw as Wire | null
-	return { items: list(item?.items) as Wire[] }
 }

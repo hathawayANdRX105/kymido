@@ -7,18 +7,12 @@
 export {
 	api,
 	ApiError,
-	bindSessionRequests,
 	clearSession,
 	errorMessage,
 	onSessionCleared,
-	invalidateSessionRequests,
 	readAccessToken,
-	readCredentialCheckpoint,
-	readRefreshToken,
-	readSessionCheckpoint,
 	storeSessionTokens,
 } from '$ui/api/client.js'
-export type { SessionClearReason, SessionPersistence } from '$ui/api/client.js'
 
 export {
 	getActiveApiRequestCount,
@@ -27,11 +21,6 @@ export {
 } from '$ui/api/activity.js'
 
 export { PAGE_SIZE_DEFAULT } from '$ui/api/pagination.js'
-
-export { isAdminRole } from '$ui/api/auth.js'
-
-export { fetchSelf, fetchSettings, updateSettings } from '$ui/api/settings.js'
-export type { UserDto, UpdateSelfRequest, SettingsJson } from '$ui/api/settings.js'
 
 export { listAliases, createAlias, deleteAlias, updateAlias } from '$ui/api/aliases.js'
 
@@ -94,16 +83,12 @@ export {
 	usageTopRowFromWire,
 	listTopUsers,
 	listUsageTrend,
-	getSelfStat,
-	listSelfLogs,
 	listChannelStats,
 } from '$ui/api/usage.js'
 
 export type {
 	UsageTrendRowDto,
 	UsageTopRowDto,
-	UsageLogDto,
-	UsageStatDto,
 	ChannelStatDto,
 } from '$ui/api/usage.js'
 

@@ -20,7 +20,8 @@ const jsonify = route.jsonify;
 /// 由单进程装配侧作为 gateway Recorder 注入，调用方负责提供自己的库连接。
 pub fn recordGatewayEvent(store: *Runtime, event: *const gateway_core.records.UsageEvent) !void {
     const total = event.prompt_tokens +| event.completion_tokens;
-    const cost_dollars = @as(f64, @floatFromInt(event.cost)) / gateway_core.gate.internal_units_per_dollar;
+    // cost 列与 quota 视图统一使用内部计费单位（500_000 = $1），避免聚合时再换算。
+    const cost_units: f64 = @floatFromInt(event.cost);
 
     _ = try store.exec(comptime db.sql(
         \\INSERT INTO usage_logs
@@ -38,7 +39,7 @@ pub fn recordGatewayEvent(store: *Runtime, event: *const gateway_core.records.Us
         @as(i64, @intCast(event.cached_tokens)),
         @as(i64, @intCast(event.cache_creation_tokens)),
         @as(i64, @intCast(total)),
-        cost_dollars,
+        cost_units,
         @as(i64, event.duration_ms),
         @as(i64, event.first_token_ms),
         @as(i64, if (event.is_stream) 1 else 0),
@@ -157,23 +158,33 @@ fn handleTop(a: std.mem.Allocator, req: *const route.Request, params: *const rou
     const column = if (std.mem.eql(u8, by, "user")) "user_key" else "model";
     const limit = blk: {
         const raw = try queryParam(a, req.query, "limit") orelse break :blk @as(i64, 50);
-        break :blk std.fmt.parseInt(i64, raw, 10) catch 50;
+        const parsed = std.fmt.parseInt(i64, raw, 10) catch 50;
+        break :blk std.math.clamp(parsed, 1, 50);
     };
     const start = try queryParam(a, req.query, "start");
+    const end = try queryParam(a, req.query, "end");
 
-    const sql = try std.fmt.allocPrint(a,
-        \\SELECT {s} AS name, SUM(total_tokens) AS tokens, SUM(cost) AS quota, COUNT(*) AS calls
-        \\FROM usage_logs WHERE {s}
-        \\GROUP BY name ORDER BY tokens DESC LIMIT ?
-    , .{ column, if (start != null)
-        "created_at >= ?"
+    var sql: std.ArrayList(u8) = .empty;
+    defer sql.deinit(a);
+    try sql.appendSlice(a, "SELECT ");
+    try sql.appendSlice(a, column);
+    try sql.appendSlice(a, " AS name, SUM(total_tokens) AS tokens, SUM(cost) AS quota, COUNT(*) AS calls FROM usage_logs WHERE ");
+    if (start != null) {
+        try sql.appendSlice(a, "created_at >= ?");
+    } else {
+        try sql.appendSlice(a, try std.fmt.allocPrint(a, "created_at >= strftime('%Y-%m-%dT%H:%M:%SZ','now','-{d} days')", .{default_window_days}));
+    }
+    if (end != null) try sql.appendSlice(a, " AND created_at <= ?");
+    try sql.appendSlice(a, " GROUP BY name ORDER BY tokens DESC LIMIT ?");
+
+    const rows = if (start != null and end != null)
+        try st.query(a, sql.items, .{ start.?, end.?, limit })
+    else if (start != null)
+        try st.query(a, sql.items, .{ start.?, limit })
+    else if (end != null)
+        try st.query(a, sql.items, .{ end.?, limit })
     else
-        try std.fmt.allocPrint(a, "created_at >= strftime('%Y-%m-%dT%H:%M:%SZ','now','-{d} days')", .{default_window_days}) });
-    defer a.free(sql);
-    const rows = if (start) |s|
-        try st.query(a, sql, .{ s, limit })
-    else
-        try st.query(a, sql, .{limit});
+        try st.query(a, sql.items, .{limit});
     defer db.freeRows(a, rows);
 
     const TopRow = struct { name: []const u8, tokens: i64 = 0, quota: f64 = 0, calls: i64 = 0, previous_tokens: i64 = 0 };
@@ -231,4 +242,145 @@ fn handleChannelStats(a: std.mem.Allocator, req: *const route.Request, params: *
         });
     }
     return .{ .status = 200, .content_type = "application/json", .body = try jsonify(a, out.items) };
+}
+
+// ---- 测试 ----
+
+const testing = std.testing;
+
+fn jsonF64(value: std.json.Value) f64 {
+    return switch (value) {
+        .integer => |n| @floatFromInt(n),
+        .float => |f| f,
+        else => unreachable,
+    };
+}
+
+fn usageRecord(store: *Runtime, model: []const u8, channel: []const u8, user: []const u8, prompt: u64, completion: u64, cost: i64) !void {
+    const event = gateway_core.records.UsageEvent{
+        .token_key = "tok",
+        .user_key = user,
+        .channel_key = channel,
+        .route_unit_key = "unit",
+        .public_model = model,
+        .upstream_model = model,
+        .prompt_tokens = prompt,
+        .completion_tokens = completion,
+        .cached_tokens = 0,
+        .is_stream = true,
+        .first_token_ms = 100,
+        .duration_ms = 400,
+        .cost = cost,
+        .status_code = 200,
+        .error_message = null,
+        .finish_reason = "stop",
+    };
+    try recordGatewayEvent(store, &event);
+}
+
+fn seedUsageAt(store: *Runtime, created_at: []const u8) !void {
+    _ = try store.exec(comptime db.sql(
+        \\INSERT INTO usage_logs
+        \\ (user_key, token_key, channel_key, model, prompt, completion, cached_tokens,
+        \\  cache_creation_tokens, total_tokens, cost, duration_ms, first_token_ms, is_stream,
+        \\  status_code, created_at)
+        \\VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?, ?, 400, 100, 1, 200, ?)
+    ), .{ "u1", "tok", "ch-a", "gpt-a", @as(i64, 10), @as(i64, 5), @as(i64, 15), @as(f64, 250_000), created_at });
+}
+
+fn callRoute(a: std.mem.Allocator, store: *Runtime, handler: *const fn (std.mem.Allocator, *const route.Request, *const route.PathParams) anyerror!route.Response, query: []const u8) !route.Response {
+    var context = route.HandlerContext{ .store = @ptrCast(store) };
+    const req = route.Request{ .method = .get, .path = "/api/log", .query = query, .context = &context };
+    return handler(a, &req, &.{});
+}
+
+test "recordGatewayEvent 以内部单位写入用量日志" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var store = try @import("test_bootstrap").open(a, testing.io, ":memory:");
+    defer store.close();
+
+    try usageRecord(&store, "gpt-a", "ch-a", "u1", 100, 50, 250_000);
+
+    const rows = try store.query(a, "SELECT model, prompt, completion, total_tokens, cost, is_stream FROM usage_logs", .{});
+    try testing.expectEqual(@as(usize, 1), rows.len);
+    try testing.expectEqualStrings("gpt-a", try rows[0].getText("model"));
+    try testing.expectEqual(@as(i64, 100), try rows[0].getInt("prompt"));
+    try testing.expectEqual(@as(i64, 50), try rows[0].getInt("completion"));
+    try testing.expectEqual(@as(i64, 150), try rows[0].getInt("total_tokens"));
+    // 不再除以 500_000：cost 列保持内部单位。
+    try testing.expectApproxEqAbs(@as(f64, 250_000), try rows[0].getReal("cost"), 1e-6);
+    try testing.expectEqual(@as(i64, 1), try rows[0].getInt("is_stream"));
+}
+
+test "usage trend 按天分桶、时间窗过滤并返回内部单位 quota" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var store = try @import("test_bootstrap").open(a, testing.io, ":memory:");
+    defer store.close();
+
+    try seedUsageAt(&store, "2026-12-01T10:00:00Z");
+    try seedUsageAt(&store, "2026-12-02T10:00:00Z");
+
+    const day = try callRoute(a, &store, handleTrend, "granularity=day&start=2026-12-02T00:00:00Z&end=2026-12-02T23:59:59Z");
+    try testing.expectEqual(@as(u16, 200), day.status);
+    const parsed = try std.json.parseFromSlice(std.json.Value, a, day.body, .{});
+    const items = parsed.value.array.items;
+    try testing.expectEqual(@as(usize, 1), items.len);
+    try testing.expectEqualStrings("2026-12-02", items[0].object.get("bucket").?.string);
+    try testing.expectEqual(@as(i64, 15), items[0].object.get("tokens").?.integer);
+    try testing.expectApproxEqAbs(@as(f64, 250_000), jsonF64(items[0].object.get("quota").?), 1e-6);
+    try testing.expectEqual(@as(i64, 1), items[0].object.get("calls").?.integer);
+}
+
+test "usage top 同时应用 start 与 end 边界" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var store = try @import("test_bootstrap").open(a, testing.io, ":memory:");
+    defer store.close();
+
+    try seedUsageAt(&store, "2026-12-01T10:00:00Z");
+    try seedUsageAt(&store, "2026-12-05T10:00:00Z");
+
+    // 上一周期窗口（12-01..12-02）不能把 12-05 的用量算进活跃用户。
+    const response = try callRoute(a, &store, handleTop, "by=user&limit=50&start=2026-12-01T00:00:00Z&end=2026-12-02T23:59:59Z");
+    try testing.expectEqual(@as(u16, 200), response.status);
+    const parsed = try std.json.parseFromSlice(std.json.Value, a, response.body, .{});
+    try testing.expectEqual(@as(usize, 1), parsed.value.array.items.len);
+    try testing.expectEqual(@as(i64, 15), parsed.value.array.items[0].object.get("tokens").?.integer);
+
+    const empty = try callRoute(a, &store, handleTop, "by=user&start=2026-12-03T00:00:00Z&end=2026-12-04T23:59:59Z");
+    const empty_parsed = try std.json.parseFromSlice(std.json.Value, a, empty.body, .{});
+    try testing.expectEqual(@as(usize, 0), empty_parsed.value.array.items.len);
+
+    const bad = try callRoute(a, &store, handleTop, "by=channel");
+    try testing.expectEqual(@as(u16, 400), bad.status);
+
+    const by_model = try callRoute(a, &store, handleTop, "by=model&end=2026-12-02T00:00:00Z");
+    const model_parsed = try std.json.parseFromSlice(std.json.Value, a, by_model.body, .{});
+    try testing.expectEqual(@as(usize, 1), model_parsed.value.array.items.len);
+    try testing.expectEqualStrings("gpt-a", model_parsed.value.array.items[0].object.get("name").?.string);
+}
+
+test "usage channel-stats 聚合每渠道用量并保留首字节调用数" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var store = try @import("test_bootstrap").open(a, testing.io, ":memory:");
+    defer store.close();
+
+    try seedUsageAt(&store, "2026-12-01T10:00:00Z");
+    try seedUsageAt(&store, "2026-12-02T10:00:00Z");
+
+    const response = try callRoute(a, &store, handleChannelStats, "");
+    const parsed = try std.json.parseFromSlice(std.json.Value, a, response.body, .{});
+    const row = parsed.value.array.items[0].object;
+    try testing.expectEqualStrings("ch-a", row.get("channel_key").?.string);
+    try testing.expectEqual(@as(i64, 30), row.get("tokens").?.integer);
+    try testing.expectEqual(@as(i64, 2), row.get("calls").?.integer);
+    try testing.expectApproxEqAbs(@as(f64, 500_000), jsonF64(row.get("quota").?), 1e-6);
+    try testing.expectEqual(@as(i64, 2), row.get("first_token_calls").?.integer);
 }

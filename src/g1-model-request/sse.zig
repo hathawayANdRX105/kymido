@@ -191,5 +191,3 @@ pub const Accumulator = struct {
         if (self.sink) |sink| sink.onDelta(sink.context, delta);
     }
 };
-
-

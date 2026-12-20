@@ -15,4 +15,3 @@ pub const PresetPage = struct {
     page: usize,
     size: usize,
 };
-

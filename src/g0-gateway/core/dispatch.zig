@@ -3,8 +3,8 @@
 //! 引擎（`gateway-dispatch`）拥有候选选择与实时表。这里住的是管理面读取或喂入
 //! 的数据：
 //!
-//! - [`Snapshot`] —— 引擎选择的渠道/路由单元目录，由 `api-gateway-state` 构建，
-//!   `/api/gateway/health` 面板与 `/v1/models` 端点读取，每次 reload 替换；
+//! - [`Snapshot`] —— 引擎选择的渠道/路由单元目录，由同进程的目录加载器构建，
+//!   健康面板与 `/v1/models` 端点读取，每次 reload 替换；
 //! - [`RetryPolicy`] —— 从 options 表读出的重试预算，热替换进转发循环；
 //! - [`STATUS_ENABLED`] —— 两边都测试的路由单元启用位；
 //! - [`DispatcherHandle`] —— 管理面用来读取/替换运行中快照的端口，无需点名引擎类型。
