@@ -153,7 +153,6 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .link_libc = true,
         .imports = &.{
-            .{ .name = "core", .module = core },
             .{ .name = "foundation_sqlite", .module = foundation_sqlite },
         },
     });
@@ -177,10 +176,6 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("src/g0-core/config.zig"),
         .target = target,
         .optimize = optimize,
-        .imports = &.{
-            .{ .name = "core", .module = core },
-            .{ .name = "db", .module = db },
-        },
     });
     const helper = b.createModule(.{
         .root_source_file = b.path("src/g0-core/helper/root.zig"),
@@ -208,23 +203,18 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("src/g0-core/dto.zig"),
         .target = target,
         .optimize = optimize,
-        .imports = &.{.{ .name = "core", .module = core }},
     });
     const http_pipeline = b.createModule(.{
         .root_source_file = b.path("src/g0-http/root.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
-            .{ .name = "core", .module = core },
-            .{ .name = "db", .module = db },
             .{ .name = "db_runtime", .module = db_runtime },
-            .{ .name = "config", .module = config },
             .{ .name = "route", .module = route },
             .{ .name = "http_serve", .module = http_serve },
         },
     });
 
-    // ── g1-bootstrap：进程启动配置 ────────────────────────────────────────
     // ── g0-gateway：网关引擎（内嵌到单进程，纯引擎不依赖数据库/路由）─────
     const gateway_core = b.createModule(.{
         .root_source_file = b.path("src/g0-gateway/core/root.zig"),
@@ -357,12 +347,10 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
         .imports = &.{
-            .{ .name = "core", .module = core },
             .{ .name = "db", .module = db },
             .{ .name = "db_runtime", .module = db_runtime },
             .{ .name = "migration", .module = migration },
             .{ .name = "migrations", .module = model_migrations },
-            .{ .name = "config", .module = config },
             .{ .name = "helper", .module = helper },
             .{ .name = "db_row_values", .module = db_row_values },
             .{ .name = "route", .module = route },
@@ -384,7 +372,6 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
         .imports = &.{
-            .{ .name = "core", .module = core },
             .{ .name = "db", .module = db },
             .{ .name = "db_runtime", .module = db_runtime },
             .{ .name = "migration", .module = migration },
@@ -393,7 +380,7 @@ pub fn build(b: *std.Build) void {
         },
     });
 
-    // ── g2-harness-*：平铺的 Harness 模块（共享根构建）───────────────────
+    // ── g1-harness-* / g2-harness-runtime：Harness 基础能力与运行时 ───────
     const harness_tools = b.createModule(.{
         .root_source_file = b.path("src/g1-harness-tools/root.zig"),
         .target = target,
@@ -428,7 +415,6 @@ pub fn build(b: *std.Build) void {
             .{ .name = "core", .module = core },
             .{ .name = "harness_context", .module = harness_context },
             .{ .name = "harness_storage", .module = harness_storage },
-            .{ .name = "harness_tools", .module = harness_tools },
         },
     });
     const harness_http = b.createModule(.{
@@ -479,9 +465,6 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
         .imports = &.{
-            .{ .name = "config", .module = config },
-            .{ .name = "process_config", .module = g3_config },
-            .{ .name = "db", .module = db },
             .{ .name = "db_runtime", .module = db_runtime },
             .{ .name = "route", .module = route },
             .{ .name = "http", .module = http_pipeline },
@@ -564,7 +547,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/host_runtime.zig"),
         .target = target,
         .link_libc = true,
-        .imports = &.{ .{ .name = "harness_runtime", .module = harness_runtime }, .{ .name = "harness_context", .module = harness_context }, .{ .name = "harness_storage", .module = harness_storage }, .{ .name = "harness_tools", .module = harness_tools }, .{ .name = "core", .module = core }, .{ .name = "model", .module = model }, .{ .name = "model_request", .module = model_request } },
+        .imports = &.{ .{ .name = "harness_runtime", .module = harness_runtime }, .{ .name = "harness_context", .module = harness_context }, .{ .name = "harness_storage", .module = harness_storage }, .{ .name = "harness_tools", .module = harness_tools }, .{ .name = "core", .module = core }, .{ .name = "model_request", .module = model_request } },
     });
     host_tests.linkSystemLibrary("sqlite3", .{});
     host_tests.linkSystemLibrary("zstd", .{});
@@ -573,7 +556,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/tool_read_write.zig"),
         .target = target,
         .link_libc = true,
-        .imports = &.{ .{ .name = "harness_runtime", .module = harness_runtime }, .{ .name = "harness_context", .module = harness_context }, .{ .name = "harness_storage", .module = harness_storage }, .{ .name = "harness_tools", .module = harness_tools }, .{ .name = "core", .module = core }, .{ .name = "model", .module = model }, .{ .name = "model_request", .module = model_request } },
+        .imports = &.{ .{ .name = "harness_runtime", .module = harness_runtime }, .{ .name = "harness_context", .module = harness_context }, .{ .name = "harness_storage", .module = harness_storage }, .{ .name = "harness_tools", .module = harness_tools }, .{ .name = "core", .module = core }, .{ .name = "model_request", .module = model_request } },
     });
     tool_tests.linkSystemLibrary("sqlite3", .{});
     tool_tests.linkSystemLibrary("zstd", .{});
@@ -583,7 +566,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/live.zig"),
         .target = target,
         .link_libc = true,
-        .imports = &.{ .{ .name = "harness_runtime", .module = harness_runtime }, .{ .name = "harness_context", .module = harness_context }, .{ .name = "harness_storage", .module = harness_storage }, .{ .name = "harness_tools", .module = harness_tools }, .{ .name = "core", .module = core }, .{ .name = "model", .module = model }, .{ .name = "model_request", .module = model_request } },
+        .imports = &.{ .{ .name = "harness_runtime", .module = harness_runtime }, .{ .name = "harness_context", .module = harness_context }, .{ .name = "harness_storage", .module = harness_storage }, .{ .name = "harness_tools", .module = harness_tools }, .{ .name = "core", .module = core }, .{ .name = "model_request", .module = model_request } },
     });
     live_tests.linkSystemLibrary("sqlite3", .{});
     live_tests.linkSystemLibrary("zstd", .{});

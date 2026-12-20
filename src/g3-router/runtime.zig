@@ -1,4 +1,4 @@
-//! 嵌入 Harness 的 HTTP 生命周期：领域状态与持久化归 mi-harness。
+//! 嵌入 Harness 的 HTTP 生命周期：领域状态与持久化归 g2-harness-runtime。
 const std = @import("std");
 pub const harness_runtime = @import("harness_runtime");
 const PromptStream = @import("stream.zig").PromptStream;

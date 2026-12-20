@@ -13,7 +13,7 @@ const std = @import("std");
 /// 并在下方的 `Engine` 里加一行。`Dialect(Impl)` 中的
 /// comptime 检查会在构建期拒绝不完整的实现。
 ///
-/// 层规则：db 只依赖 core。绝不导入 api 或 dto。
+/// 层规则：db 只依赖 std 与编译期引擎选项，绝不导入业务包。
 /// 引擎无关的列值。
 pub const Value = union(enum) {
     null,

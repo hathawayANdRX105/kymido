@@ -59,85 +59,15 @@ echo "[dev] building backend (sqlite) ..."
 zig build -Dengine=sqlite -Dapp=mobile --prefix "${BUILD_PREFIX}"
 
 if [ "${KYMIDO_DEV_RESET:-1}" = "1" ]; then
-    # 只清空本会话的库；每次启动仍是全新随机数据，首个注册用户为 root。
+    # 只清空本会话的库；每次启动仍是全新随机展示数据。
     rm -f "${DB_FILE}" "${DB_FILE}-wal" "${DB_FILE}-shm"
 fi
 
-SMTP_PORT_FILE=$(mktemp)
-SMTP_CAPTURE_FILE=$(mktemp)
-SMTP_PID=""
-WATCH_PID=""
-BACKEND_PID=""
 cleanup() {
   [ -n "${BACKEND_PID}" ] && kill "${BACKEND_PID}" 2>/dev/null || true
-  [ -n "${SMTP_PID}" ] && kill "${SMTP_PID}" 2>/dev/null || true
   [ -n "${WATCH_PID}" ] && kill "${WATCH_PID}" 2>/dev/null || true
-  rm -f "${SMTP_PORT_FILE}" "${SMTP_CAPTURE_FILE}"
 }
 trap cleanup EXIT
-
-# Start a local dev-only SMTP capture sink when external SMTP is not configured
-# so seed_dev.sh and manual local signup tests exercise the real SMTP flow.
-if [ -z "${KYMIDO_SMTP_HOST:-}" ]; then
-  node --input-type=module -e "
-import net from 'node:net';
-import fs from 'node:fs';
-const portFile = process.argv[1];
-const captureFile = process.argv[2];
-const srv = net.createServer((sock) => {
-  sock.write('220 dev-smtp.local ESMTP\r\n');
-  let buf = '';
-  let inData = false;
-  let dataLines = [];
-  sock.on('data', (chunk) => {
-    buf += chunk.toString('utf8');
-    while (true) {
-      const idx = buf.indexOf('\n');
-      if (idx === -1) break;
-      const line = buf.slice(0, idx).replace(/\r$/, '');
-      buf = buf.slice(idx + 1);
-      if (inData) {
-        if (line === '.') {
-          inData = false;
-          const m = dataLines.join('').match(/code is: (\d{6})|验证码为：(\d{6})/);
-          if (m) fs.writeFileSync(captureFile, m[1] || m[2]);
-          dataLines = [];
-          sock.write('250 Ok\r\n');
-        } else if (line.length > 0 && /^[A-Za-z0-9+/=]+$/.test(line)) {
-          dataLines.push(Buffer.from(line, 'base64').toString('utf8'));
-        }
-        continue;
-      }
-      if (/^(EHLO|HELO|MAIL FROM:|RCPT TO:)/i.test(line)) {
-        sock.write('250 Ok\r\n');
-      } else if (line.toUpperCase() === 'DATA') {
-        inData = true;
-        dataLines = [];
-        sock.write('354 End data with <CR><LF>.<CR><LF>\r\n');
-      } else if (line.toUpperCase() === 'QUIT') {
-        sock.write('221 Bye\r\n');
-        sock.end();
-      } else {
-        sock.write('250 Ok\r\n');
-      }
-    }
-  });
-});
-srv.listen(0, '127.0.0.1', () => {
-  fs.writeFileSync(portFile, String(srv.address().port));
-});
-" "${SMTP_PORT_FILE}" "${SMTP_CAPTURE_FILE}" &
-  SMTP_PID=$!
-  for _ in $(seq 1 30); do
-    if [ -s "${SMTP_PORT_FILE}" ]; then break; fi
-    sleep 0.1
-  done
-  export KYMIDO_SMTP_HOST="127.0.0.1"
-  export KYMIDO_SMTP_PORT="$(cat "${SMTP_PORT_FILE}")"
-  export KYMIDO_SMTP_FROM="noreply@kymido.local"
-  export KYMIDO_SMTP_TLS="none"
-  export KYMIDO_DEV_SMTP_CAPTURE="${SMTP_CAPTURE_FILE}"
-fi
 
 start_backend() {
     local attempt ready
@@ -146,7 +76,7 @@ start_backend() {
         BACKEND_PORT="${REPLY}"
         export KYMIDO_LISTEN="127.0.0.1:${BACKEND_PORT}"
         echo "[dev] starting single-process backend (http ${KYMIDO_LISTEN}) ..."
-        "${BACKEND_BIN}" serve >"${BACKEND_LOG}" 2>&1 &
+        "${BACKEND_BIN}" >"${BACKEND_LOG}" 2>&1 &
         BACKEND_PID=$!
         ready=0
         for _ in $(seq 1 60); do
@@ -195,7 +125,7 @@ if [ "${KYMIDO_DEV_WATCH:-1}" = "1" ]; then
     if ! kill -0 "${BACKEND_PID}" 2>/dev/null; then
       echo "[dev] backend pid ${BACKEND_PID} exited at $(date +%T); restarting on port ${BACKEND_PORT} ..." >&2
       export KYMIDO_LISTEN="127.0.0.1:${BACKEND_PORT}"
-      "${BACKEND_BIN}" serve >>"${BACKEND_LOG}" 2>&1 &
+      "${BACKEND_BIN}" >>"${BACKEND_LOG}" 2>&1 &
       BACKEND_PID=$!
       restarted=0
       for _ in $(seq 1 60); do

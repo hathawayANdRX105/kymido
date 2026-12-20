@@ -1,4 +1,4 @@
-//! Harness 运行时（g3）：Agent 状态机、会话调度器、Host Runtime 与工作区。
+//! Harness 运行时（g2）：Agent 状态机、会话调度器、Host Runtime 与工作区。
 pub const types = @import("core").harness_types;
 pub const Model = types.Model;
 pub const Tool = types.Tool;

@@ -90,7 +90,7 @@ pub fn settleEvent(
 
     // 生效分组就是本次结算传入的组；记录里必须带真实组名，而不是空串。
     event.group_id = try records.dupe(allocator, group);
-    // 命中权益时记录 grant_key，控制面据此写回预算。
+    // 命中权益时记录 grant_key，结算持久化据此写回预算。
     event.grant_key = try records.dupe(allocator, grant_key);
 
     event.token_key = try records.dupe(allocator, hold.token_key);

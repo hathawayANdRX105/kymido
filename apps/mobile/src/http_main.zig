@@ -6,9 +6,6 @@
 //! 结算事件直接写入同一个 models.db。Harness 模型请求直接调用内嵌 gateway
 //! router（见 g1-model-request/inference.zig），不经过本机端口。
 const std = @import("std");
-const config = @import("config");
-const process_config = @import("process_config");
-const db = @import("db");
 const db_runtime = @import("db_runtime");
 const route = @import("route");
 const http = @import("http");
@@ -18,7 +15,6 @@ const model_request = @import("model_request");
 const g3_config = @import("g3_config");
 const presets = @import("presets");
 const harness = @import("harness");
-const harness_runtime = @import("harness_runtime");
 const harness_tools = @import("harness_tools");
 const gateway_runtime_mod = @import("gateway_runtime.zig");
 

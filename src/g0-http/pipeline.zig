@@ -6,8 +6,7 @@ const db_runtime = @import("db_runtime");
 /// JWT 结构或数据面控制协议，因此这些策略保持在拥有它们的业务包。
 ///
 /// `auth`：解析 Bearer access token，返回不透明的 claims 指针供 handler 重新解释。
-/// `control`：校验数据面控制凭据。
-/// `claim_claims`/`claim_sub`/`claim_role`：从 claims 读取网线所需字段。
+/// `claim_sub`/`claim_role`：从 claims 读取鉴权所需字段。
 pub const Auth = struct {
     context: *anyopaque,
     verify_access: *const fn (ctx: *anyopaque, a: std.mem.Allocator, store: *db_runtime.Runtime, jwt_secret: []const u8, token: []const u8) anyerror!*anyopaque,
@@ -263,7 +262,7 @@ test "请求头查找不区分大小写" {
     try std.testing.expect(req.header("accept") == null);
 }
 
-test "认证步骤区分公开、用户、管理员与控制面访问" {
+test "认证步骤区分公开、用户与管理员访问" {
     var arena = std.heap.ArenaAllocator.init(test_allocator);
     defer arena.deinit();
     const a = arena.allocator();

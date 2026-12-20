@@ -160,7 +160,7 @@ pub const Thinking = enum {
 };
 
 /// 单次请求的模型覆盖：字段为 null 时回落到进程配置。
-/// 由控制面按渠道解析后通过 ACP 传入；这里不持久化任何密钥。
+/// 由运行时按 turn 的模型选择构造并传入；这里不持久化任何密钥。
 pub const RequestConfig = struct {
     base_url: ?[]const u8 = null,
     api_key: ?[]const u8 = null,
