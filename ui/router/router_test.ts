@@ -3,106 +3,108 @@ import { router } from './router.svelte.js'
 import type { NavDomain } from './nav.js'
 import { MemoryWindow } from '../../tests/browser-storage.js'
 
+function testDomains(): NavDomain[] {
+	return [
+		{
+			id: 'test-domain',
+			labelKey: 'test.domain',
+			icon: 'key',
+			sections: [
+				{
+					id: 'test-section',
+					labelKey: 'test.section',
+					items: ['keys', 'usage'].map((id) => ({
+						id,
+						labelKey: `test.${id}`,
+						icon: 'key',
+						page: async () => {
+							throw new Error('Routing does not load page implementations')
+						},
+					})),
+				},
+			],
+		},
+	]
+}
+
+function resetRouter(): void {
+	Object.assign(router, {
+		requestedHash: '',
+		activeHash: '',
+		errorStatus: null,
+		domains: [],
+	})
+}
+
+function memoryBrowser(hash: string): MemoryWindow & { location: { hash: string } } {
+	return Object.assign(new MemoryWindow(), { location: { hash } })
+}
+
 describe('hash 路由生命周期', () => {
-	// Purpose：浏览器导航必须报告认证状态与已注册的目标，且独立于页面状态。
-	// Scenario：hashchange 从登录页经过两个懒加载路由，随后监听器被销毁。
-	// Acceptance：路由标记在生命周期内更新，之后没有游离的监听器再改动它们。
-	it('仅在路由启动期间监听 hash 变化', () => {
-		const previous = {
-			requestedHash: router.requestedHash,
-			activeHash: router.activeHash,
-			isAuth: router.isAuth,
-			errorStatus: router.errorStatus,
-			domains: router.domains,
-		}
-		const domains: NavDomain[] = [
-			{
-				id: 'test-domain',
-				labelKey: 'test.domain',
-				icon: 'key',
-				sections: [
-					{
-						id: 'test-section',
-						labelKey: 'test.section',
-						items: ['keys', 'usage'].map((id) => ({
-							id,
-							labelKey: `test.${id}`,
-							icon: 'key',
-							page: async () => {
-								throw new Error('Routing does not load page implementations')
-							},
-						})),
-					},
-				],
-			},
-		]
-		const browser = Object.assign(new MemoryWindow(), { location: { hash: '#login' } })
+	it('start 安装 hashchange 监听，stop 后不再响应', () => {
+		const browser = memoryBrowser('#keys')
 		vi.stubGlobal('window', browser)
-		const stop = router.start(domains)
+		const stop = router.start(testDomains())
 		try {
-			expect(router.isAuth).toBe(true)
-			for (const hash of ['#keys', '#usage']) {
-				browser.location.hash = hash
-				browser.dispatchEvent(new Event('hashchange'))
-				expect(router.requestedHash).toBe(hash)
-				expect(router.isAuth).toBe(false)
-				expect(router.activeRoute).not.toBeNull()
-			}
+			expect(router.requestedHash).toBe('#keys')
+			expect(router.activeHash).toBe('#keys')
+			expect(router.errorStatus).toBeNull()
+
+			browser.location.hash = '#usage'
+			browser.dispatchEvent(new Event('hashchange'))
+			expect(router.requestedHash).toBe('#usage')
+			expect(router.activeRoute).toEqual({ domain: 0, section: 0, item: 1 })
+
 			stop()
-			browser.location.hash = '#login'
+			browser.location.hash = '#keys'
 			browser.dispatchEvent(new Event('hashchange'))
 			expect(router.requestedHash).toBe('#usage')
 		} finally {
 			stop()
-			Object.assign(router, previous)
+			resetRouter()
 			vi.unstubAllGlobals()
 		}
 	})
 
-	it('在解析 hash 前允许会话守卫重定向受保护路由', () => {
-		const previous = {
-			requestedHash: router.requestedHash,
-			activeHash: router.activeHash,
-			isAuth: router.isAuth,
-			errorStatus: router.errorStatus,
-			domains: router.domains,
-		}
-		const domains: NavDomain[] = [
-			{
-				id: 'test-domain',
-				labelKey: 'test.domain',
-				icon: 'key',
-				sections: [
-					{
-						id: 'test-section',
-						labelKey: 'test.section',
-						items: [
-							{
-								id: 'keys',
-								labelKey: 'test.keys',
-								icon: 'key',
-								page: async () => ({ default: class {} as never }),
-							},
-						],
-					},
-				],
-			},
-		]
-		const browser = Object.assign(new MemoryWindow(), { location: { hash: '#login' } })
-		const guard = vi.fn((hash: string) => {
-			if (hash === '#keys') browser.location.hash = '#login'
-		})
+	it('未知 hash 置 not_found，空 hash 归一化到首页', () => {
+		const browser = memoryBrowser('#nope')
 		vi.stubGlobal('window', browser)
-		const stop = router.start(domains, guard)
+		const stop = router.start(testDomains())
+		try {
+			expect(router.requestedHash).toBe('#nope')
+			expect(router.errorStatus).toBe('not_found')
+			expect(router.notFound).toBe(true)
+
+			browser.location.hash = ''
+			browser.dispatchEvent(new Event('hashchange'))
+			expect(router.requestedHash).toBe('')
+			expect(router.errorStatus).toBeNull()
+			expect(router.activeHash).toBe('#keys')
+			expect(router.homeHash).toBe('#keys')
+		} finally {
+			stop()
+			resetRouter()
+			vi.unstubAllGlobals()
+		}
+	})
+
+	it('beforeSync 可以在解析前重定向目标', () => {
+		const browser = memoryBrowser('#keys')
+		vi.stubGlobal('window', browser)
+		const guard = vi.fn((hash: string) => {
+			if (hash === '#keys') browser.location.hash = '#usage'
+		})
+		const stop = router.start(testDomains(), guard)
 		try {
 			browser.location.hash = '#keys'
 			browser.dispatchEvent(new Event('hashchange'))
 			expect(guard).toHaveBeenLastCalledWith('#keys')
-			expect(router.requestedHash).toBe('#login')
-			expect(router.isAuth).toBe(true)
+			expect(router.requestedHash).toBe('#usage')
+			expect(router.activeHash).toBe('#usage')
+			expect(router.errorStatus).toBeNull()
 		} finally {
 			stop()
-			Object.assign(router, previous)
+			resetRouter()
 			vi.unstubAllGlobals()
 		}
 	})

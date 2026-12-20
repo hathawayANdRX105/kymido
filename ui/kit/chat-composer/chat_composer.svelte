@@ -103,6 +103,9 @@
 			</div>
 		{/if}
 		<!-- 输入框自身不画 ring 或悬停/聚焦阴影，外围反馈由 .composer 与 ComposerBeam 承担。 -->
+		<!-- 旧 placeholder 的颜文字，保留备查（码点为准）：
+		     \u208D\u02C4\u00B7\u0348\u0F1D\u00B7\u0348\u02C4\u208E\u25DE \u0311\u0311
+		     即：₍˄·͈༝·͈˄₎◞ ̑̑ -->
 		<Textarea
 			beam={false}
 			bind:ref={textarea}

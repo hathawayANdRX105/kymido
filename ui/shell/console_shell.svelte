@@ -22,7 +22,7 @@
 	import IconRail from './icon_rail.svelte'
 	import MobileStage from './mobile_stage.svelte'
 	import DomainSidebar from './domain_sidebar.svelte'
-	import UserMenu from './user_menu.svelte'
+	import NavMenu from './nav_menu.svelte'
 	import { PageActionState, providePageActions } from './page_actions.svelte.js'
 	import { createPageHeaderStore, providePageHeader } from './page_header.js'
 	import { DetailState, provideDetail } from './detail.svelte.js'
@@ -30,14 +30,14 @@
 	import Page from './page.svelte'
 	import NavigationLoading from './navigation_loading.svelte'
 	import DetailPane from './detail_pane.svelte'
-	import { getApiRequestSequence, waitForApiIdle, type UserDto } from '$api'
+	import { getApiRequestSequence, waitForApiIdle } from '$api'
 	import { cn } from '$helper/utils.js'
 	import { scrollPresence } from '$helper/scroll_intent.svelte.js'
 	import { Tween } from 'svelte/motion'
 	import { cubicInOut } from 'svelte/easing'
 	import { onDestroy } from 'svelte'
 
-	let { domains, user, onLogout }: { domains: NavDomain[]; user: UserDto | null; onLogout: () => void } = $props()
+	let { domains }: { domains: NavDomain[] } = $props()
 
 	providePageActions(new PageActionState())
 	const pageHeader = createPageHeaderStore()
@@ -96,8 +96,8 @@
 		if (d >= 0) go(domainDefaultHash(domains, d))
 	}
 
-	// 以当前 domains 解析：router 内部的 domains 可能在论坛频道等动态导航
-	// 数据并入前就固定下来，越界索引会让主面板整个不渲染。
+	// 以当前 domains 解析：router 内部的 domains 可能在动态导航数据
+	// 并入前就固定下来，越界索引会让主面板整个不渲染。
 	const route = $derived(resolveHash(domains, router.activeHash))
 
 	function itemById(id: string): NavItem | undefined {
@@ -356,7 +356,7 @@
 	})
 
 
-	// 冷启动时 router 可能持有过期导航结构（如论坛频道尚未并入 domains），
+	// 冷启动时 router 可能持有过期导航结构（如动态条目尚未并入 domains），
 	// 把当前 hash 解析成越界条目，主面板不渲染任何页面。落到默认条目自愈：
 	// hashchange 会让 router 用同一份结构重新解析，越界条目回到有效索引。
 	$effect(() => {
@@ -405,10 +405,8 @@
 			{activeDomain}
 			activeDomainId={activeDomain?.id ?? ''}
 			activeItemId={activeId}
-			{user}
 			onSelectDomain={selectDomain}
 			onNavigate={go}
-			onLogout={onLogout}
 			dockVisible={mainPaneScroll.intent.dockVisible}
 		>
 			{#snippet pageArea(openSidebar)}
@@ -489,9 +487,6 @@
 						{/key}
 					{/if}
 				</Sidebar.Content>
-				<Sidebar.Footer>
-					<UserMenu {user} onAccount={() => go('settings')} {onLogout} />
-				</Sidebar.Footer>
 			</Sidebar.Root>
 			<Sidebar.Inset class="md:mb-0 overflow-hidden">
 				<!-- 两个等宽面排成一条轨道：详情打开时整条轨道左移一格，
@@ -540,6 +535,8 @@
 		</Sidebar.Provider>
 	</div>
 {/if}
+
+<NavMenu />
 
 <style>
 	/* 外壳布局（自 tokens.css 迁来）：轨道 + 侧边栏 + 内容。 */

@@ -3,7 +3,7 @@
 // 前端不直接讲 ACP：kymido 把 ACP 的 session/update 帧翻成 NDJSON 事件。
 // 本模块独占这条 HTTP 流与会话 id。
 
-import { api, readAccessToken } from './client.js'
+import { clearSession, readAccessToken } from './client.js'
 
 /** 工具展示类别，真实身份始终由 name 保留。
  * kind 只决定图标等前端表现，不参与工具调用。
@@ -58,7 +58,7 @@ export interface HarnessStatus {
 /** 思考程度：与后端 harness_selection.thinking 一一对应。 */
 export type ThinkingLevel = 'off' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra'
 
-/** 模型菜单显示的模型；目录来自 reply 的公开模型表。 */
+/** 模型菜单显示的模型；目录来自公开模型表（/api/models）。 */
 export interface HarnessModelView {
 	model: string
 	alias: string
@@ -68,6 +68,11 @@ export interface HarnessModelView {
 	supports_text: boolean
 	supports_vision: boolean
 	configured: boolean
+	/** 展示用：来源别名的 base_url 与 key（模型卡副标题）。 */
+	base_url?: string
+	source_key?: string
+	/** 展示用：combo 路由到的渠道名（模型卡第二行）。 */
+	channel_name?: string
 }
 
 export interface HarnessChannelView {
@@ -197,16 +202,10 @@ function headers(): HeadersInit {
 	}
 }
 
-/** harness 的 fetch：401 时借 api 客户端的既有逻辑刷新凭据（失败则清除会话、外壳回到登录页），再重试一次。 */
+/** harness 的 fetch：带上当前 Bearer；本地单用户认证桩不要求刷新令牌。 */
 async function harnessFetch(path: string, init: RequestInit = {}): Promise<Response> {
-	let response = await fetch(path, { ...init, headers: headers() })
-	if (response.status === 401) {
-		const recovered = await api.get('/api/user/self').then(
-			() => true,
-			() => false,
-		)
-		if (recovered) response = await fetch(path, { ...init, headers: headers() })
-	}
+	const response = await fetch(path, { ...init, headers: headers() })
+	if (response.status === 401) clearSession('expired')
 	return response
 }
 

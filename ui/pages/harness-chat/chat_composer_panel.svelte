@@ -1,21 +1,18 @@
 <script lang="ts">
 	// 输入区：错误提示、输入框、模型菜单与配置入口。
 	// 输入框本身是无业务语义的 kit 组件，这里只负责页面级组合。
-	import { Icon } from '$ui/icon/index.js'
+	import { Icon, NavigationIcon } from '$ui/icon/index.js'
 	import { Button } from '$kit/button/index.js'
 	import { IconButton } from '$kit/icon-button/index.js'
 	import { ChatComposer } from '$kit/chat-composer/index.js'
-	import * as Sheet from '$kit/sheet/index.js'
 	import * as Popover from '$kit/popover/index.js'
-	import { IsMobile } from '$kit/sidebar/hooks/is_mobile.svelte.js'
-	import { useDetail } from '$shell/detail.svelte.js'
 	import { t } from '$i18n/index.svelte.js'
 	import ContextMeter from './context_meter.svelte'
 	import DirPicker from './dir_picker.svelte'
 	import ModelCombo from './model_combo.svelte'
-	import ModelConfigPanel from './model_config_panel.svelte'
 	import { compactUnit, formatCompact } from '$helper/format.js'
 	import type { ContextUsage } from './view_model.js'
+	import { navMenu } from '$shell/nav_menu.svelte.js'
 
 	let {
 		running,
@@ -61,49 +58,7 @@
 		}
 	}
 
-	// Web 用 Sheet，移动端把同一份内容推进详情面板。
-	let configOpen = $state(false)
 	let dirOpen = $state(false)
-	const isMobileQuery = new IsMobile()
-	const isMobile = $derived(isMobileQuery.current)
-	function tryUseDetail() {
-		try {
-			return useDetail()
-		} catch {
-			return null
-		}
-	}
-	const detail = tryUseDetail()
-	const useMobilePane = $derived(isMobile && detail !== null)
-	const detailId = $props.id()
-	let pushedToDetail = false
-
-	$effect(() => {
-		if (!useMobilePane || !detail) {
-			if (pushedToDetail && detail?.view?.id === detailId) detail.close()
-			pushedToDetail = false
-			return
-		}
-		if (configOpen) {
-			detail.show({
-				id: detailId,
-				title: t('harness.models.config.title'),
-				content: configBody,
-			})
-			pushedToDetail = true
-		} else if (pushedToDetail) {
-			if (detail.view?.id === detailId) detail.close()
-			pushedToDetail = false
-		}
-	})
-
-	$effect(() => {
-		if (!useMobilePane || !detail || !pushedToDetail) return
-		if (!detail.open && configOpen) {
-			pushedToDetail = false
-			configOpen = false
-		}
-	})
 </script>
 
 <div class="mx-auto w-full max-w-3xl">
@@ -137,9 +92,19 @@
 			{/each}
 		</div>
 	{/if}
+	<div class="mb-1.5 flex">
+		<button
+			type="button"
+			class="nav-menu-trigger"
+			onclick={() => navMenu.show()}
+			aria-label={t('relay.nav.group.settings')}
+		>
+			<NavigationIcon name="layout-grid" size={15} />
+		</button>
+	</div>
 	<ChatComposer {running} {onsubmit} {oncancel}>
 		{#snippet toolbar()}
-			<ModelCombo onmanage={() => (configOpen = true)} />
+			<ModelCombo />
 		{/snippet}
 	</ChatComposer>
 	<div
@@ -178,24 +143,19 @@
 	</div>
 </div>
 
-{#snippet configBody()}
-	<ModelConfigPanel />
-{/snippet}
-
-{#if !useMobilePane}
-	<Sheet.Root bind:open={configOpen}>
-		<Sheet.Content side="right" showCloseButton={false} class="flex w-full flex-col gap-0 p-0 sm:w-full sm:!max-w-2xl">
-			<Sheet.Header class="flex shrink-0 flex-row items-center justify-between gap-3 border-b px-4 py-3">
-				<Sheet.Title class="min-w-0 truncate text-base font-medium">
-					{t('harness.models.config.title')}
-				</Sheet.Title>
-				<IconButton onclick={() => (configOpen = false)} aria-label={t('harness.models.config.cancel')}>
-					<Icon name="x" size={15} />
-				</IconButton>
-			</Sheet.Header>
-			<div class="min-h-0 flex-1 overflow-y-auto px-4 py-4">
-				{@render configBody()}
-			</div>
-		</Sheet.Content>
-	</Sheet.Root>
-{/if}
+<style>
+	.nav-menu-trigger {
+		display: inline-flex;
+		height: 1.75rem;
+		width: 1.75rem;
+		align-items: center;
+		justify-content: center;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		color: var(--muted-foreground);
+	}
+	.nav-menu-trigger:hover {
+		background-color: var(--muted);
+		color: var(--foreground);
+	}
+</style>

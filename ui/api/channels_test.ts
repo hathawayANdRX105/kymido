@@ -47,7 +47,24 @@ describe('channel wire contract', () => {
 	})
 
 	it('sends channel update fields without weight, groups, or status', async () => {
+		// 目录字段故意混入输入：传输层只应转发渠道配置。
 		const body: ChannelUpdateRequest = {
+			name: 'Updated channel',
+			channel_type: 'anthropic',
+			base_url: 'https://upstream.example.test/updated',
+			keys: ['fake-new-key'],
+			models: [{ alias: 'claude-public', upstream: 'claude-upstream' }],
+			test_model: null,
+			remark: 'updated remark',
+			settings: {
+				headers: { 'User-Agent': 'kymido-test/1.0' },
+				baseUrl: 'https://vendor.example.test',
+				maxTokens: 0,
+			},
+		}
+		const extra = body as unknown as Record<string, unknown>
+		Object.assign(extra, { weight: 9, groups: ['g'], status: 0 })
+		const expected: ChannelUpdateRequest = {
 			name: 'Updated channel',
 			channel_type: 'anthropic',
 			base_url: 'https://upstream.example.test/updated',
@@ -63,7 +80,7 @@ describe('channel wire contract', () => {
 		}
 		const updated: ChannelDto = {
 			...channel,
-			...body,
+			...expected,
 			models: [{ alias: 'claude-public', upstream: 'claude-upstream' }],
 			key_count: 2,
 			keys: ['sk-f****tail', 'sk-s****tail'],
@@ -74,7 +91,11 @@ describe('channel wire contract', () => {
 		expect(await updateChannel(channel.key, body)).toEqual(updated)
 		expect(fetchMock.mock.calls[0][0]).toBe(`/api/channel/${channel.key}`)
 		expect(fetchMock.mock.calls[0][1]?.method).toBe('PUT')
-		expect(sentBody()).toEqual(body)
+		expect(sentBody()).toEqual(expected)
+		const sent = sentBody() as Record<string, unknown>
+		expect(sent).not.toHaveProperty('weight')
+		expect(sent).not.toHaveProperty('groups')
+		expect(sent).not.toHaveProperty('status')
 	})
 
 	it('creates a channel with configuration payload only', async () => {

@@ -1,15 +1,12 @@
 #!/usr/bin/env bash
-# seed_dev.sh — 向本地 kymido 后端（sqlite，127.0.0.1:3000）注入随机展示数据。
-# 每次运行前应先清空旧数据目录里的 server/models.db，保证首个注册用户为 root（role 100）。
-# 预置可预期的管理员凭据：admin@example.com / adminpass12345。
+# seed_dev.sh — 向本地 kymido 单进程后端（默认 127.0.0.1:3000）注入随机展示数据。
+# 每次运行前先清空旧数据目录里的 server/models.db。本地单用户模式没有登录/账号
+# （认证桩接受任意 Bearer），脚本用占位令牌 local-dev 调用管理面。
 set -euo pipefail
 
 BASE_PORT="${1:-3000}"
 BASE="http://127.0.0.1:${BASE_PORT}"
 DB_FILE="${2:-.kymido/server/models.db}"
-ADMIN_USER="admin"
-ADMIN_EMAIL="admin@example.com"
-ADMIN_PASS="adminpass12345"
 RAND_SUF=$((RANDOM % 90000 + 10000))
 
 # 本地单用户模式：没有登录/账号（auth 由本地桩接受任意 Bearer）。
@@ -31,11 +28,6 @@ done >/dev/null 2>&1 || true
 echo "[seed] creating models ..."
 for i in 1 2 3 4 5; do
   auth_post "/api/models" "{\"name\":\"Model ${i} (${RAND_SUF})\",\"description\":\"演示别名 ${i}：本地开发数据\",\"upstream\":\"https://api-${i}.example.com/v1\",\"model_type\":\"openai\",\"base_url\":\"https://api-${i}.example.com/v1\",\"api_key\":\"sk-test-${RANDOM}${RANDOM}${RANDOM}\"}"
-done >/dev/null 2>&1 || true
-
-echo "[seed] creating tokens ..."
-for i in 1 2 3; do
-  auth_post "/api/token" "{\"name\":\"key-${i}\"}"
 done >/dev/null 2>&1 || true
 
 echo "[seed] creating presets ..."

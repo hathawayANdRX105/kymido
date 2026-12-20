@@ -148,7 +148,6 @@ let originalRouting = ''
 				<PresetPicker
 					kind="aliases.description"
 					onapply={(preset) => (description = preset.body)}
-					saveCurrent={() => description.trim() || null}
 				/>
 			</Field.Field>
 			<Field.Field>
@@ -172,7 +171,6 @@ let originalRouting = ''
 						error = cause instanceof Error ? cause.message : String(cause)
 					}
 				}}
-				saveCurrent={() => JSON.stringify($state.snapshot(routing))}
 			/>
 		</div>
 		<AliasRoutingPanel bind:routing {channels} aliasName={name} disabled={busy} />

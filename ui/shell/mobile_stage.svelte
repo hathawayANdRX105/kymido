@@ -17,36 +17,30 @@
 	import { scrollPresence } from '$helper/scroll_intent.svelte.js'
 	import { cn } from '$helper/utils.js'
 	import type { NavDomain } from '$router/nav.js'
-	import type { UserDto } from '$api'
 	import MotionSwap from './motion_swap.svelte'
 	import DomainSidebar from './domain_sidebar.svelte'
-	import UserMenu from './user_menu.svelte'
 	import MainDock from './main_dock.svelte'
-	import IconRailDock from './icon_rail_dock.svelte'
 	import DetailDock from './detail_dock.svelte'
 	import DetailPane from './detail_pane.svelte'
 	import { useDetail } from './detail.svelte.js'
+	import { decideSwipeAxis } from './swipe_axis.js'
 
 	let {
 		domains,
-		user,
 		activeDomain,
 		activeDomainId,
 		activeItemId,
 		onSelectDomain,
 		onNavigate,
-		onLogout,
 		pageArea,
 		dockVisible,
 	}: {
 		domains: NavDomain[]
-		user: UserDto | null
 		activeDomain: NavDomain | undefined
 		activeDomainId: string
 		activeItemId: string
 		onSelectDomain: (id: string) => void
 		onNavigate: (id: string) => void
-		onLogout: () => void
 		pageArea: Snippet<[openSidebar: () => void]>
 		dockVisible: boolean
 	} = $props()
@@ -55,10 +49,6 @@
 
 	/** nav 面的静止状态；detail 面的状态在 DetailState 里。 */
 	let navOpen = $state(false)
-	/**
-	 * nav 面打开时列出的域。侧栏 dock 只改它、不路由：浏览域不能移动 main pane。
-	 */
-	let browsingDomainId = $state<string | null>(null)
 	let dragging = $state(false)
 
 	/** 服务端/首帧拿不到视口时的兜底宽度（px）。 */
@@ -66,8 +56,8 @@
 	let viewportWidth = $state(
 		typeof window === 'undefined' ? FALLBACK_VIEWPORT_PX : window.innerWidth,
 	)
-	// 三个面使用同一视口宽度，翻面落定后不再露出相邻面的边条。
-	const navWidth = $derived(viewportWidth)
+	// 侧栏是抽屉而不是整页：按手机宽度的白银比（1:√2）取短边，再封顶 340px。
+	const navWidth = $derived(Math.min(viewportWidth / Math.SQRT2, 340))
 	const detailWidth = $derived(viewportWidth)
 
 	// 运动：收敛交给弹簧，拖动时用 `instant` 绕过它。
@@ -76,17 +66,17 @@
 	/** 越过外侧静止位后的阻尼行程上限（px），到顶后不再跟随。 */
 	const OVERDRAG_PX = 90
 	/** 决断性甩动的前向投影时长（ms）。 */
-	const FLICK_PROJECTION_MS = 160
+	const FLICK_PROJECTION_MS = 220
 	/** 松手速度（px/ms）低于此值只按距离吸附。 */
-	const FLICK_MIN = 1.2
+	const FLICK_MIN = 0.5
 	/**
 	 * 甩动还必须"走过一段"：短促一抽不算翻页。低于 FLICK_MIN_TRAVEL 完全不投影；
 	 * 投影按距离线性爬坡到 FLICK_FULL_TRAVEL，甩得不够远就只带一半。
 	 */
-	const FLICK_MIN_TRAVEL = 90
-	const FLICK_FULL_TRAVEL = 150
-	/** 离开中间位需要跨过的面板宽度比例（越大越难翻页）。 */
-	const SNAP_RATIO = 0.62
+	const FLICK_MIN_TRAVEL = 24
+	const FLICK_FULL_TRAVEL = 100
+	/** 离开中间位需要跨过的面板宽度比例（越大越难翻页）；0.26 约一百像素即可过线，但小抖动仍会弹回。 */
+	const SNAP_RATIO = 0.26
 
 	const shiftValue = $derived(shift.current)
 	// 同一时刻只有一个面展开，因此两个进度不会同时增长。
@@ -97,30 +87,21 @@
 	const navSettled = $derived(!dragging && navProgress > 0.95)
 	const detailSettled = $derived(!dragging && detailProgress > 0.95)
 
-	// 折叠角在过渡中途最大、两端静止位回到 0：停住时是平的，移动时才绕接缝弯折。
-	const navFold = $derived(Math.sin(navProgress * Math.PI) * 14)
-	const detailFold = $derived(Math.sin(detailProgress * Math.PI) * 14)
-	// main pane 绕"正在移动的那条接缝"弯折。静止时两个折叠角都是 0，
-	// 因此切换旋转原点不会产生可见跳动。
-	const pageFold = $derived(detailProgress > 0 ? -detailFold : navFold)
-	const pageOrigin = $derived(detailProgress > 0 ? '100% 50%' : '0% 50%')
+	// 抽屉是覆盖在主页面上的 sheet：主面不动，左右面各自平移。
+	const navOffset = $derived(Math.max(-navWidth, Math.min(0, shiftValue - navWidth)))
+	const detailOffset = $derived(Math.min(detailWidth, Math.max(0, shiftValue + detailWidth)))
 
-	// nav 面列出的域：正在浏览的域优先于路由所在域。
-	const navDomain = $derived(
-		browsingDomainId
-			? (domains.find((domain) => domain.id === browsingDomainId) ?? activeDomain)
-			: activeDomain,
-	)
+	// 侧栏只放 Harness 会话树，不随路由域切换。
+	const treeDomain = $derived(domains.find((domain) => domain.id === 'harness') ?? activeDomain)
 	// 每个激活面板一枚 dock；胶囊来自 kit，内容各不相同。
-	const dockKind = $derived(detail.open ? 'detail' : navOpen ? 'icon-rail' : 'main')
+	// 目前只有右侧详情面保留 dock；左侧抽屉只放会话树。
+	const dockKind = $derived(detail.open ? 'detail' : navOpen ? null : 'main')
 	/// Harness 聊天页不显示主导航 dock；详情 dock（关闭按钮）与窗口 dock 仍保留。
 	const dockHidden = $derived(activeDomainId === 'harness' && dockKind === 'main')
 	// detail dock 跟随详情正文的滚动意图让位；icon-rail 是侧栏自己的入口，
 	// 不受 main 面板滚动意图影响，侧栏打开时始终可见。
 	const showDock = $derived(
-		dockKind === 'detail'
-			? detail.intent.dockVisible
-			: dockKind === 'icon-rail' || dockVisible,
+		!dockKind ? false : dockKind === 'detail' ? detail.intent.dockVisible : dockVisible,
 	)
 	const dockPresence = scrollPresence(() => showDock)
 
@@ -144,21 +125,8 @@
 
 	function closeNav(): void {
 		navOpen = false
-		// 离开该面时丢弃"浏览中的域"，下次打开从路由所属域开始。
-		browsingDomainId = null
 	}
 
-	/**
-	 * 侧栏 dock：点域只切换侧栏列表，不路由、不关闭。
-	 * 再点一次已经被列出的域，则进入该域的默认页面（tab 再点回到根页）。
-	 */
-	function browseDomain(id: string): void {
-		if (id === (navDomain?.id ?? activeDomainId)) {
-			handleSelectDomain(id)
-			return
-		}
-		browsingDomainId = id
-	}
 
 	function closeDetail(): void {
 		detail.close()
@@ -168,11 +136,13 @@
 	function handleNavigate(id: string): void {
 		onNavigate(id)
 		closeNav()
+		detail.close()
 	}
 
 	function handleSelectDomain(id: string): void {
 		onSelectDomain(id)
 		closeNav()
+		detail.close()
 	}
 
 	type DragState = {
@@ -184,13 +154,14 @@
 		lastX: number
 		lastT: number
 		velocity: number
+		/** 本次手势里观察到的最快瞬时速度，松手时比最后一次增量更可靠。 */
+		peak_velocity: number
 		axis: 'h' | null
 	}
 	let drag: DragState | null = null
 
-	const SWIPE_START_PX = 10
 	/** 松手前若已静止超过此时长（ms），视为"停下再松手"，不吃甩动投影。 */
-	const FLICK_IDLE_CUTOFF_MS = 80
+	const FLICK_IDLE_CUTOFF_MS = 120
 
 	/**
 	 * 橡皮筋：越过外侧静止位后轨道仍会移动，但收益递减——拖过头读作阻力而不是
@@ -218,6 +189,32 @@
 		return 0
 	}
 
+	/** 三个静止位：0 详情、1 主面板、2 侧栏。 */
+	function restAt(index: number): number {
+		switch (index) {
+			case 0:
+				return -detailWidth
+			case 1:
+				return 0
+			default:
+				return navWidth
+		}
+	}
+
+	function nearestRest(value: number): number {
+		if (value < -detailWidth / 2) return 0
+		if (value > navWidth / 2) return 2
+		return 1
+	}
+
+	/** 一次手势最多跨一个面：从任何静止位只能到相邻位，甩得再猛也不会连翻两页。 */
+	function oneStep(value: number, origin: number): number {
+		const index = nearestRest(origin)
+		const low = restAt(index == 0 ? 0 : index - 1)
+		const high = restAt(index == 2 ? 2 : index + 1)
+		return Math.min(high, Math.max(low, value))
+	}
+
 	// 指针事件同时覆盖手指、笔与鼠标。单纯点击不捕获指针，按钮照常工作；
 	// 只有拖动锁定水平方向后才开始捕获。
 	function onPointerDown(event: PointerEvent): void {
@@ -236,6 +233,7 @@
 			lastX: event.clientX,
 			lastT: performance.now(),
 			velocity: 0,
+			peak_velocity: 0,
 			axis: null,
 		}
 	}
@@ -245,24 +243,32 @@
 		const dx = event.clientX - drag.x0
 		const dy = event.clientY - drag.y0
 		if (!drag.axis) {
-			if (Math.abs(dx) > SWIPE_START_PX && Math.abs(dx) > Math.abs(dy)) {
-				drag.axis = 'h'
-				stageEl?.setPointerCapture(event.pointerId)
-				// 鼠标拖动在锁定方向前会先拉出文本选区；清掉它，让 .dragging 的
-				// user-select:none 生效。
-				window.getSelection()?.removeAllRanges()
-				event.preventDefault()
-			} else if (Math.abs(dy) > SWIPE_START_PX) {
+			switch (decideSwipeAxis(dx, dy)) {
+				case 'h': {
+					drag.axis = 'h'
+					stageEl?.setPointerCapture(event.pointerId)
+					// 鼠标拖动在锁定方向前会先拉出文本选区；清掉它，让 .dragging 的
+					// user-select:none 生效。
+					window.getSelection()?.removeAllRanges()
+					event.preventDefault()
+					break
+				}
 				// 竖向滚动优先，这次手势不属于翻面。
-				drag = null
-				return
-			} else return
+				case 'v': {
+					drag = null
+					return
+				}
+				default: return
+			}
 		}
 		dragging = true
-		// 1:1 跟手；橡皮筋只在越过外侧静止位之后才介入。
-		void shift.set(withRubber(drag.shift0 + dx), { instant: true })
+		// 1:1 跟手；限制在一次手势一个面之内。
+		void shift.set(withRubber(oneStep(drag.shift0 + dx, drag.shift0)), { instant: true })
 		const now = performance.now()
-		drag.velocity = (event.clientX - drag.lastX) / Math.max(now - drag.lastT, 1)
+		const instant = (event.clientX - drag.lastX) / Math.max(now - drag.lastT, 1)
+		// 指数平滑抑制单次事件的抖动；峰值保留整段手势的最快一刻。
+		drag.velocity = drag.velocity * 0.6 + instant * 0.4
+		if (Math.abs(instant) > Math.abs(drag.peak_velocity)) drag.peak_velocity = instant
 		drag.lastX = event.clientX
 		drag.lastT = now
 	}
@@ -270,10 +276,13 @@
 	function onPointerUp(event: PointerEvent): void {
 		if (!drag || event.pointerId !== drag.id) return
 		const axis = drag.axis
-		// 停住再松手不算甩动：最后一次 move 可能已经过去很久，速度必须按时效衰减。
+		// 停住再松手不算猛甩：速度按离最后一次移动的时长线性衰减。
 		const idleMs = performance.now() - drag.lastT
-		const velocity = idleMs > FLICK_IDLE_CUTOFF_MS ? 0 : drag.velocity
+		const decay = idleMs > FLICK_IDLE_CUTOFF_MS ? 0 : 1 - idleMs / FLICK_IDLE_CUTOFF_MS
+		const rawVelocity = Math.abs(drag.peak_velocity) > Math.abs(drag.velocity) ? drag.peak_velocity : drag.velocity
+		const velocity = rawVelocity * decay
 		const traveled = Math.abs(shiftValue - drag.shift0)
+		const origin = drag.shift0
 		drag = null
 		if (!axis) return
 		// 甩动 = 速度 + 距离：几像素的快抽不能翻页，投影随拖动距离增长。
@@ -282,7 +291,7 @@
 		const projected = flick
 			? shiftValue + velocity * FLICK_PROJECTION_MS * ramp
 			: shiftValue
-		const target = restFor(projected)
+		const target = oneStep(restFor(projected), origin)
 		navOpen = target > 0
 		if (target < 0) detail.openPane()
 		else detail.close()
@@ -294,6 +303,76 @@
 		drag = null
 		dragging = false
 	}
+
+	// Chrome Android 会把横向拖动读成“过度滚动返回”；非 passive 的 touchmove
+	// 在锁定横向后 preventDefault，才能把这次手势留给翻面。竖向滚动不受影响。
+	let touchOrigin: { x: number; y: number } | null = null
+
+	function onTouchStart(event: TouchEvent): void {
+		const touch = event.touches[0]
+		touchOrigin = touch ? { x: touch.clientX, y: touch.clientY } : null
+	}
+
+	function onTouchMove(event: TouchEvent): void {
+		if (!touchOrigin || event.touches.length !== 1) return
+		const touch = event.touches[0]
+		const dx = touch.clientX - touchOrigin.x
+		const dy = touch.clientY - touchOrigin.y
+		// 比翻面更早判定：Chrome 的过度滚动导航在最初几像素就启动，
+		// 等到 10px 再 preventDefault 已经晚了。竖向仍归页面滚动。
+		if (Math.abs(dx) > 2 && Math.abs(dx) >= Math.abs(dy)) event.preventDefault()
+	}
+
+	function onTouchEnd(): void {
+		touchOrigin = null
+	}
+
+	$effect(() => {
+		const element = stageEl
+		if (!element) return
+		element.addEventListener('touchstart', onTouchStart, { passive: true })
+		element.addEventListener('touchmove', onTouchMove, { passive: false })
+		element.addEventListener('touchend', onTouchEnd, { passive: true })
+		element.addEventListener('touchcancel', onTouchEnd, { passive: true })
+		return () => {
+			element.removeEventListener('touchstart', onTouchStart)
+			element.removeEventListener('touchmove', onTouchMove)
+			element.removeEventListener('touchend', onTouchEnd)
+			element.removeEventListener('touchcancel', onTouchEnd)
+		}
+	})
+
+	// 只在面打开时压一条同 URL 的历史哨兵：返回手势弹掉它时我们关面，
+	// URL 不变。面没打开时不动历史，正常返回仍然可用。
+	let historyGuard = false
+
+	function dropHistoryGuard(): void {
+		if (!historyGuard) return
+		historyGuard = false
+		// 栈顶仍是哨兵才回退，避免撤掉一次真实导航。
+		if (history.state?.kymidoPane) history.back()
+	}
+
+	$effect(() => {
+		const open = navOpen || detail.open
+		if (!open) return
+		if (!historyGuard) {
+			history.pushState({ kymidoPane: true }, '', window.location.href)
+			historyGuard = true
+		}
+		return dropHistoryGuard
+	})
+
+	$effect(() => {
+		function onPopState(): void {
+			if (!historyGuard) return
+			historyGuard = false
+			navOpen = false
+			detail.close()
+		}
+		window.addEventListener('popstate', onPopState)
+		return () => window.removeEventListener('popstate', onPopState)
+	})
 
 	function handleResize(): void {
 		viewportWidth = window.innerWidth
@@ -317,67 +396,42 @@
 	onpointerup={onPointerUp}
 	onpointercancel={onPointerCancel}
 >
-	<div
-		class={cn('mobile-track', dragging && 'dragging')}
-		style:transform={`translate3d(${shiftValue - navWidth}px, 0, 0)`}
+	<aside
+		class="mobile-nav"
+		style:transform={`translate3d(${navOffset}px, 0, 0)`}
+		inert={navProgress < 0.05 || undefined}
+		data-pane="nav"
 	>
-		<aside
-			class="mobile-nav"
-			style:transform={`rotateY(${-navFold}deg)`}
-			inert={navProgress < 0.05 || undefined}
-			data-pane="nav"
-		>
-			{#if !navDomain?.sidebar}
-				<header
-					class={cn('mobile-nav-header', navDomain?.headerBordered === true && 'border-b border-border/60')}
-				>
-					<h2 class="min-w-0 truncate text-base font-semibold tracking-tight">
-						{navDomain ? t(navDomain.labelKey) : ''}
-					</h2>
-				</header>
-			{/if}
-			<div class="mobile-nav-list">
-				{#if !navDomain?.utility}
-					{#key navDomain?.id}
-						<DomainSidebar
-							domain={navDomain}
-							{activeItemId}
-							onNavigate={handleNavigate}
-							onOpenRequest={openNav}
-							showShortcutHint={false}
-							searchable={navDomain?.searchable !== false}
-						/>
-					{/key}
-				{/if}
-			</div>
-			<div class="mobile-nav-footer">
-				<UserMenu {user} onAccount={() => handleNavigate('settings')} {onLogout} />
-			</div>
-		</aside>
-
-		<div
-			class="mobile-main"
-			style:transform-origin={pageOrigin}
-			style:transform={`rotateY(${pageFold}deg)`}
-			data-pane="main"
-			inert={navSettled || detailSettled || undefined}
-		>
-			{@render pageArea(openNav)}
+		<div class="mobile-nav-list">
+			{#key treeDomain?.id}
+				<DomainSidebar
+					domain={treeDomain}
+					{activeItemId}
+					onNavigate={handleNavigate}
+					onOpenRequest={openNav}
+					showShortcutHint={false}
+					searchable={treeDomain?.searchable !== false}
+				/>
+			{/key}
 		</div>
-
-		<aside
-			class="mobile-detail"
-			style:transform={`rotateY(${detailFold}deg)`}
-			inert={detailProgress < 0.05 || undefined}
-			data-pane="detail"
-		>
-			<DetailPane mobile />
 		</aside>
+
+	<div class="mobile-main" data-pane="main" inert={navSettled || detailSettled || undefined}>
+		{@render pageArea(openNav)}
 	</div>
+
+	<aside
+		class="mobile-detail"
+		style:transform={`translate3d(${detailOffset}px, 0, 0)`}
+		inert={detailProgress < 0.05 || undefined}
+		data-pane="detail"
+	>
+		<DetailPane mobile />
+	</aside>
 
 	<button
 		type="button"
-		class="scrim"
+		class="scrim scrim-clear"
 		style="left: var(--sw); opacity: {Math.min(1, Math.max(0, (navProgress - 0.5) * 2))}; pointer-events: {navSettled ? 'auto' : 'none'};"
 		onclick={closeNav}
 		aria-label={t('common.close')}
@@ -397,7 +451,7 @@
 	></button>
 </div>
 
-{#if !dockHidden}
+{#if dockKind && !dockHidden}
 	<div
 		class="dock-visibility"
 		style:opacity={dockPresence.current}
@@ -408,12 +462,6 @@
 		<MotionSwap token={dockKind} preset="rise" duration={260} distance={8} class="dock-swap">
 			{#if dockKind === 'detail'}
 				<DetailDock actions={detail.view?.actions ?? []} onClose={closeDetail} />
-			{:else if dockKind === 'icon-rail'}
-				<IconRailDock
-					{domains}
-					activeDomainId={navDomain?.id ?? activeDomainId}
-					onSelect={browseDomain}
-				/>
 			{:else}
 				<MainDock
 					{domains}
@@ -434,36 +482,28 @@
 		/* 用 clip 而不是 hidden：hidden 仍是滚动容器，聚焦离屏面会把整条轨道
 		 * 横向滚走。 */
 		overflow: clip;
-		perspective: 1100px;
-		perspective-origin: 50% 50%;
 		background-color: var(--background);
 		color: var(--foreground);
-		/* 纵向保持原生滚动；横向拖动归翻面手势。 */
+		/* 纵向保持原生滚动；横向拖动归手势。 */
 		touch-action: pan-y;
 	}
 	.mobile-stage.dragging {
 		user-select: none;
 		-webkit-user-select: none;
 	}
-	.mobile-track {
-		display: flex;
-		width: calc(100% + var(--sw) + var(--dw));
-		height: 100%;
-		/* 故意用 flat：这里的 preserve-3d 会让 Chromium 跳过子面的命中测试，
-		 * 按钮画得出来却点不到。每个面各自 transform，折叠效果不受影响。 */
-		transform-style: flat;
-	}
-
 	.mobile-nav {
+		position: absolute;
+		inset-block: 0;
+		left: 0;
+		z-index: 30;
 		display: flex;
-		flex: none;
 		flex-direction: column;
 		width: var(--sw);
-		height: 100%;
 		overflow: hidden;
 		background-color: var(--background);
-		transform-origin: 100% 50%;
-		backface-visibility: hidden;
+		border-radius: 0 var(--panel-radius) var(--panel-radius) 0;
+		box-shadow: var(--panel-shadow);
+		will-change: transform;
 	}
 
 	.mobile-nav-header {
@@ -482,38 +522,29 @@
 		touch-action: pan-y;
 	}
 
-	/* 账户菜单固定在 nav 面底部；列表自己滚动，不带动它。
-	 * 悬浮 dock 盖在底部，身份行让出 dock 的高度，避免被胶囊遮住。 */
-	.mobile-nav-footer {
-		flex: none;
-		padding: 0.5rem;
-		padding-bottom: calc(0.5rem + 4.75rem + env(safe-area-inset-bottom));
-		border-top: 1px solid var(--border);
-	}
-
 	.mobile-main {
-		position: relative;
+		position: absolute;
+		inset: 0;
+		z-index: 0;
 		display: flex;
-		flex: 1 1 0%;
 		flex-direction: column;
 		min-width: 0;
-		height: 100%;
 		overflow: hidden;
 		background-color: var(--background);
-		backface-visibility: hidden;
-		box-shadow: var(--panel-shadow);
 	}
 
 	.mobile-detail {
+		position: absolute;
+		inset-block: 0;
+		right: 0;
+		z-index: 30;
 		display: flex;
-		flex: none;
 		flex-direction: column;
 		width: var(--dw);
-		height: 100%;
 		overflow: hidden;
 		background-color: var(--background);
-		transform-origin: 0% 50%;
-		backface-visibility: hidden;
+		box-shadow: var(--panel-shadow);
+		will-change: transform;
 	}
 	/* 悬浮 dock 也盖住右侧面，所以正文要预留底部空间。 */
 	.mobile-detail :global(.detail-pane-body) {
@@ -544,7 +575,6 @@
 		pointer-events: auto;
 	}
 	/* 只在真正移动时提升为合成层，静止时不占额外图层。 */
-	.mobile-stage.dragging .mobile-track,
 	.mobile-stage.dragging .mobile-nav,
 	.mobile-stage.dragging .mobile-main,
 	.mobile-stage.dragging .mobile-detail {
@@ -568,5 +598,10 @@
 	}
 	.scrim:hover {
 		background-color: var(--scrim);
+	}
+	/* 左侧抽屉不再压暗主页面，只保留一个透明的点击接收层。 */
+	.scrim-clear,
+	.scrim-clear:hover {
+		background-color: transparent;
 	}
 </style>

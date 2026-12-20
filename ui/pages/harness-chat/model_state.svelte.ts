@@ -1,5 +1,5 @@
-// 模型菜单与配置面板共享的状态：目录来自 reply 的公开模型表，选择只留在本地。
-import { listAliases, type ModelAliasDto } from '$api'
+// 模型菜单与配置面板共享的状态：目录来自公开模型表（/api/models），选择只留在本地。
+import { channelModelAlias, listAliases, listChannels, type ChannelDto, type ModelAliasDto } from '$api'
 import type { HarnessChannelView, HarnessModelView, HarnessSelection, ThinkingLevel } from '$api'
 import { effectiveThinking } from './view_model.js'
 
@@ -42,7 +42,7 @@ function storeSelection(selection: HarnessSelection): void {
 	}
 }
 
-/** 模型支持的思考档位；reply 没有单独列时为空，UI 收敛为 off。 */
+/** 模型支持的思考档位；别名没有单独列出时为空，UI 收敛为 off。 */
 function effortsOf(alias: ModelAliasDto): ThinkingLevel[] {
 	const capabilities = alias.capabilities
 	if (!Array.isArray(capabilities)) return []
@@ -59,10 +59,19 @@ function contextWindowOf(alias: ModelAliasDto): number {
 	return window
 }
 
-function channelsFromAliases(aliases: ModelAliasDto[]): HarnessChannelView[] {
+function channelsFromAliases(aliases: ModelAliasDto[], configuredChannels: ChannelDto[]): HarnessChannelView[] {
+	const channelNameByKey = new Map<string, string>()
+	const channelNameByAlias = new Map<string, string>()
+	for (const channel of configuredChannels) {
+		channelNameByKey.set(channel.key, channel.name)
+		for (const entry of channel.models ?? []) {
+			const aliasName = channelModelAlias(entry)
+			if (aliasName && !channelNameByAlias.has(aliasName)) channelNameByAlias.set(aliasName, channel.name)
+		}
+	}
 	const groups = new Map<string, HarnessChannelView>()
 	for (const alias of aliases) {
-		const key = alias.owner || 'reply'
+		const key = alias.owner || 'local'
 		let channel = groups.get(key)
 		if (!channel) {
 			channel = {
@@ -77,6 +86,11 @@ function channelsFromAliases(aliases: ModelAliasDto[]): HarnessChannelView[] {
 			}
 			groups.set(key, channel)
 		}
+		const routedName = alias.routing?.tiers
+			.flatMap((tier) => tier.routes)
+			.map((entry) => channelNameByKey.get(entry.channel_key))
+			.find((name): name is string => Boolean(name))
+		const resolvedChannelName = routedName ?? channelNameByAlias.get(alias.name)
 		const model: HarnessModelView = {
 			model: alias.name,
 			alias: alias.name,
@@ -86,6 +100,9 @@ function channelsFromAliases(aliases: ModelAliasDto[]): HarnessChannelView[] {
 			supports_text: true,
 			supports_vision: alias.is_vision,
 			configured: true,
+			base_url: alias.base_url,
+			source_key: alias.key,
+			channel_name: resolvedChannelName,
 		}
 		channel.models.push(model)
 	}
@@ -94,6 +111,8 @@ function channelsFromAliases(aliases: ModelAliasDto[]): HarnessChannelView[] {
 
 export class HarnessModelState {
 	channels = $state<HarnessChannelView[]>([])
+	/** `/api/channel` 的真实渠道；模型菜单的「渠道」tab 用。 */
+	configuredChannels = $state.raw<ChannelDto[]>([])
 	selected = $state<HarnessSelection>(readStoredSelection())
 	loading = $state(false)
 	error = $state<string | null>(null)
@@ -112,6 +131,40 @@ export class HarnessModelState {
 			for (const channel of this.channels) {
 				if (channel.models.length > 0) return { channel, model: channel.models[0] }
 			}
+			return null
+		}
+		// 渠道内部模型：按渠道 key + 模型名从真实渠道列表里解析。
+		for (const channel of this.configuredChannels) {
+			if (channel.key !== this.selected.channel_key) continue
+			for (const entry of channel.models ?? []) {
+				const name = channelModelAlias(entry)
+				if (name !== this.selected.model) continue
+				return {
+					channel: {
+						key: channel.key,
+						name: channel.name,
+						icon: '',
+						channel_type: channel.channel_type,
+						base_url: channel.base_url,
+						models: [],
+						key_count: channel.key_count,
+						headers: null,
+					},
+					model: {
+						model: name,
+						alias: name,
+						context_window: 0,
+						output_max: 0,
+						efforts: [],
+						supports_text: true,
+						supports_vision: false,
+						configured: false,
+						base_url: channel.base_url,
+						source_key: channel.key,
+						channel_name: channel.name,
+					},
+				}
+			}
 		}
 		return null
 	})
@@ -125,7 +178,13 @@ export class HarnessModelState {
 		this.loading = true
 		this.error = null
 		try {
-			this.channels = channelsFromAliases(await listAliases())
+			// 渠道列表单独失败时只影响「渠道」tab，不拖垮模型目录。
+			const [aliases, configuredChannels] = await Promise.all([
+				listAliases(),
+				listChannels().catch(() => [] as ChannelDto[]),
+			])
+			this.channels = channelsFromAliases(aliases, configuredChannels)
+			this.configuredChannels = configuredChannels
 			const current = this.current
 			if (current) {
 				this.selected = {
