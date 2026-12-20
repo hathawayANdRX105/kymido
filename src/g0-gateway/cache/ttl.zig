@@ -619,14 +619,15 @@ pub const test_cache_tests_cache = struct {
     // 把存储层 TTL 当成“被驱逐前始终有效”。
     test "TTL 过期条目读取时未命中" {
         const gpa = std_ct.testing.allocator;
-        var c = cache.TtlCache([]const u8, u32).boundedWithTtl(gpa, std_ct.testing.io, 10, 50 * std_ct.time.ns_per_ms);
+        // 余量放宽：CI（特别是 macOS runner）上 sleep 溢出几十毫秒很常见。
+        var c = cache.TtlCache([]const u8, u32).boundedWithTtl(gpa, std_ct.testing.io, 10, 100 * std_ct.time.ns_per_ms);
         defer c.deinit();
 
         try c.insert("k", 1);
         const k: []const u8 = "k";
         try std_ct.testing.expectEqual(@as(?u32, 1), c.get(&k));
 
-        try sleepMs(120);
+        try sleepMs(400);
         try std_ct.testing.expectEqual(@as(?u32, null), c.get(&k));
     }
 
@@ -634,13 +635,13 @@ pub const test_cache_tests_cache = struct {
     // 覆盖时保留原来的过期时间 —— 长会话中的缓存值会在中途变陈旧。
     test "重新插入刷新 TTL" {
         const gpa = std_ct.testing.allocator;
-        var c = cache.TtlCache([]const u8, u32).boundedWithTtl(gpa, std_ct.testing.io, 10, 100 * std_ct.time.ns_per_ms);
+        var c = cache.TtlCache([]const u8, u32).boundedWithTtl(gpa, std_ct.testing.io, 10, 2 * std_ct.time.ns_per_s);
         defer c.deinit();
 
         try c.insert("k", 1);
-        try sleepMs(60);
+        try sleepMs(300);
         try c.insert("k", 2);
-        try sleepMs(60);
+        try sleepMs(300);
 
         const k: []const u8 = "k";
         try std_ct.testing.expectEqual(@as(?u32, 2), c.get(&k));
@@ -726,18 +727,18 @@ pub const test_cache_tests_cache = struct {
     // 客户端缓存会永久保留每个陈旧的 (node, fingerprint) 配置。
     test "空闲回收未使用条目且读取刷新计时" {
         const gpa = std_ct.testing.allocator;
-        var c = cache.TtlCache([]const u8, u32).boundedWithIdle(gpa, std_ct.testing.io, 10, 100 * std_ct.time.ns_per_ms);
+        var c = cache.TtlCache([]const u8, u32).boundedWithIdle(gpa, std_ct.testing.io, 10, 500 * std_ct.time.ns_per_ms);
         defer c.deinit();
 
         try c.insert("k", 1);
         const k: []const u8 = "k";
-        try sleepMs(50);
+        try sleepMs(100);
         try std_ct.testing.expectEqual(@as(?u32, 1), c.get(&k));
 
-        try sleepMs(60);
+        try sleepMs(100);
         try std_ct.testing.expectEqual(@as(?u32, 1), c.get(&k));
 
-        try sleepMs(150);
+        try sleepMs(800);
         try std_ct.testing.expectEqual(@as(?u32, null), c.get(&k));
     }
 

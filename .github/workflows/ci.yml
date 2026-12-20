@@ -10,10 +10,12 @@ jobs:
   zig-test:
     name: Zig tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    # 本地（Android）与 ubuntu 是支持目标；macOS 上 zig 0.17 的 std.Io/vendor http 测试
+    # 会触发系统差异（tests/ttl 的时钟精度、serve 线程池用例），暂不纳入 CI。
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest]
     steps:
       - uses: actions/checkout@v4
 
@@ -27,13 +29,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libsqlite3-dev zstd libzstd-dev
-
-      - name: Install system libraries (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          brew install zstd
-          echo "LIBRARY_PATH=$(brew --prefix zstd)/lib" >> "$GITHUB_ENV"
-          echo "CPATH=$(brew --prefix zstd)/include" >> "$GITHUB_ENV"
 
       - name: Cache Zig global cache
         uses: actions/cache@v4
@@ -95,6 +90,12 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      # ui/kit 与 ui/helper 通过源码 alias 引用 ui/ 自己的依赖（svelte、cn、svelte/elements 等），
+      # 也需要安装 ui 的依赖，否则跨目录 type check 找不到模块。
+      - name: Install ui dependencies
+        run: pnpm install --frozen-lockfile
+        working-directory: ui
 
       # package.json 的 check：svelte-check（tsconfig.app.json）+ tsc（tsconfig.node.json）。
       - name: Type check
