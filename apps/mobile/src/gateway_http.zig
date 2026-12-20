@@ -67,7 +67,7 @@ const StreamAdapter = struct {
     }
 };
 
-/// 独立 gateway 进程的 HTTP handler。
+/// 内嵌 gateway 的 HTTP handler 包装。
 pub const GatewayHandler = struct {
     gateway: *assembly.Gateway,
 

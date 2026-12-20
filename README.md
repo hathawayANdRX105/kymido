@@ -48,7 +48,7 @@ src/
   g1-harness-storage/      会话存储（SQLite + zstd 归档）
   g1-harness-tools/        内置工具 + PlatformProfile + ToolsetBuilder/UsagePreset + grep 集成
   g1-model-request/        模型请求实现（编码、SSE、调用网关）
-  g2-model/          模型管理面：渠道、combo、价格、探针、用量、目录、catalog wire
+  g2-model/          模型管理面：渠道、combo、价格、探针、用量、目录
   g2-presets/        模型预设
   g2-harness-runtime/      Agent 状态机、Scheduler、Host Runtime、workspace
   g3-router/              业务路由设置与 HTTP/NDJSON 适配（Harness API）

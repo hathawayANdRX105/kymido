@@ -44,7 +44,7 @@ pub const Response = http_router.Response;
 pub const Stream = http_router.Stream;
 
 /// 访问级别。
-pub const Access = enum(u32) { public, user, admin, control };
+pub const Access = enum(u32) { public, user, admin };
 
 /// 路由条目的 `meta` 常量。路由器只看到 `u32`，认证步骤按 `Access` 解释。
 pub const access = struct {
@@ -54,8 +54,6 @@ pub const access = struct {
     pub const user: u32 = @backingInt(Access.user);
     /// root 用户。
     pub const admin: u32 = @backingInt(Access.admin);
-    /// 数据面控制令牌。
-    pub const control: u32 = @backingInt(Access.control);
 };
 
 /// 把路由条目的 `meta` 还原为访问级别；未知值返回错误。
@@ -64,7 +62,6 @@ pub fn accessFromMeta(meta: u32) error{InvalidAccess}!Access {
         access.public => .public,
         access.user => .user,
         access.admin => .admin,
-        access.control => .control,
         else => error.InvalidAccess,
     };
 }
@@ -83,8 +80,6 @@ pub const HandlerContext = struct {
     app_context: ?*anyopaque = null,
     /// JWT 签名密钥。
     jwt_secret: []const u8 = "",
-    /// 数据面控制令牌。
-    control_token: []const u8 = "",
 };
 
 /// 取本次请求的业务上下文。pipeline 保证它非空。
@@ -223,6 +218,5 @@ test "accessFromMeta 只接受已知访问级别" {
     try std.testing.expectEqual(Access.public, try accessFromMeta(access.public));
     try std.testing.expectEqual(Access.user, try accessFromMeta(access.user));
     try std.testing.expectEqual(Access.admin, try accessFromMeta(access.admin));
-    try std.testing.expectEqual(Access.control, try accessFromMeta(access.control));
     try std.testing.expectError(error.InvalidAccess, accessFromMeta(99));
 }

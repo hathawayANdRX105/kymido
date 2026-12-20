@@ -1,4 +1,4 @@
-//! reply 业务的 relay 账本 SQL 清单。
+//! 模型管理业务的 relay 账本 SQL 清单。
 //! SQL 文件在 `migrations/` 目录，本清单是 `src/migrations.zig`。
 //! 账本名与应用顺序由 `src/root.zig` 持有，这里只把版本映射到文件。
 //! 2026-12 squash：ALTER 已合并进 CREATE，账本从基线重新起算，旧库必须重建。

@@ -12,7 +12,7 @@
 const std = @import("std");
 // Zig 0.17 移除了 @cImport（"invalid builtin function"）；头文件
 // 用 `zig translate-c` 翻译一次，产物 vendored 在 sqlite_c.zig。
-// 重新生成命令：zig translate-c /usr/include/sqlite3.h > packages/core/src/db/sqlite_c.zig
+// 重新生成命令：zig translate-c /usr/include/sqlite3.h > src/g0-db/sqlite_c.zig
 // （sqlite3.h 只在翻译时需要；链接使用 -lsqlite3）。
 const native = @import("foundation_sqlite");
 const db = @import("root.zig");

@@ -26,7 +26,7 @@ pub const HarnessPromptRequest = struct {
     channel_key: ?[]const u8 = null,
     model: ?[]const u8 = null,
     thinking: ?[]const u8 = null,
-    /// 模型上下文窗口；省略时用默认值。模型目录在 reply。
+    /// 模型上下文窗口；省略时用默认值。模型目录在 g2-model。
     context_window: ?i64 = null,
 };
 

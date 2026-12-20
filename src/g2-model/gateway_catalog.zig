@@ -1,11 +1,9 @@
-//! 独立数据面进程的目录导出。
+//! 管理面目录导出。
 //!
-//! 管理面拥有数据库，数据面只读线上目录。本文件是唯一的“数据库 → 线上目录”
-//! 投影：保留原进程内加载器的语义（仅启用渠道、五表读取、路由单元展开），
-//! 但产出 `gateway_catalog_wire.CatalogWire`，而不是数据面快照。
+//! 本文件是唯一的“数据库 → 内嵌网关目录”投影：仅启用渠道、模型价格与路由单元，
+//! 产出 `catalog_wire.CatalogWire`，由 apps 的同进程 loader 转成网关快照。
 //!
-//! 整次读取只借用一条连接；传输层负责租约，本文件不打开连接池、不起线程，
-//! 也不知道 HTTP 的存在。
+//! 整次读取借用一条连接；本文件不打开连接池、不起线程，也不知道 HTTP 的存在。
 //!
 //! 线上路由单元已按 `(渠道, key 下标, 兼容分组, 公开模型)` 展开；价格在本层把
 //! 数据库的 `$/M` 列换算成“内部单位 / 百万 token”，因为数据面永远看不到
@@ -23,14 +21,7 @@ const Allocator = std.mem.Allocator;
 const CatalogWire = control_wire.CatalogWire;
 const ChannelRecord = gateway_core.ChannelRecord;
 const RouteUnitRecord = gateway_core.RouteUnitRecord;
-const UserRecord = gateway_core.UserRecord;
-const TokenRecord = gateway_core.TokenRecord;
-const TokenWire = control_wire.TokenWire;
-const QuotaWire = control_wire.QuotaWire;
 const PriceWire = control_wire.PriceWire;
-const GrantWire = control_wire.GrantWire;
-const GrantPriceWire = control_wire.GrantPriceWire;
-const GrantBudgetWire = control_wire.GrantBudgetWire;
 
 /// `channel.settings.max_concurrency` 缺省时的单渠道并发。
 const fallback_max_concurrency: u32 = 32;

@@ -9,8 +9,8 @@ Run commands from the repository root:
 
 ```sh
 zig build -Doptimize=ReleaseFast benchmark -- schema
-zig build -Doptimize=ReleaseFast benchmark -- search "$PWD" '{"pattern":"pub const registry","path":"src/g2-harness-tools","glob":"*.zig"}'
-zig build -Doptimize=ReleaseFast benchmark -- bench "$PWD" '{"pattern":"fn\\s+invoke","path":"src/g2-harness-tools","glob":"*.zig"}' 9
+zig build -Doptimize=ReleaseFast benchmark -- search "$PWD" '{"pattern":"pub const registry","path":"src/g1-harness-tools","glob":"*.zig"}'
+zig build -Doptimize=ReleaseFast benchmark -- bench "$PWD" '{"pattern":"fn\\s+invoke","path":"src/g1-harness-tools","glob":"*.zig"}' 9
 zig build -Doptimize=ReleaseFast benchmark -- read-write
 ```
 
@@ -26,7 +26,7 @@ measurements as warm OS cache results.
 Build the native benchmark first, then run the fixture comparison:
 
 ```sh
-python src/g2-harness/benchmark/run_native.py \
+python src/g1-harness-tools/benchmark/run_native.py \
   --out .tmp/grep-benchmark/native-run \
   --files 2000 \
   --iterations 9
@@ -51,7 +51,7 @@ Build both binaries, create a virtual environment, and install the local
 SkillOpt package:
 
 ```sh
-zig build -Doptimize=ReleaseFast --prefix src/g2-harness/zig-out benchmark
+zig build -Doptimize=ReleaseFast --prefix .tmp/zig-out benchmark
 zig build -Doptimize=ReleaseFast benchmark
 uv venv --system-site-packages .tmp/grep-skillopt-venv
 uv pip install --python .tmp/grep-skillopt-venv/bin/python -e /path/to/SkillOpt
@@ -61,8 +61,8 @@ Set the API key named by `--api-key-env`, then start the evaluation with a new
 output directory for each run:
 
 ```sh
-.tmp/grep-skillopt-venv/bin/python src/g2-harness/benchmark/run_skillopt.py \
-  --harness src/g2-harness/zig-out/bin/mi-harness-benchmark \
+.tmp/grep-skillopt-venv/bin/python src/g1-harness-tools/benchmark/run_skillopt.py \
+  --harness .tmp/zig-out/bin/mi-harness-benchmark \
   --native zig-out/bin/mi-harness-benchmark \
   --out .tmp/grep-benchmark/skillopt-run
 ```

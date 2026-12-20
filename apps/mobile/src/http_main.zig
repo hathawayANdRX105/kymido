@@ -1,4 +1,4 @@
-//! 单进程入口：一个 HTTP 监听承接全部路由——模型域管理面（reply/presets）、
+//! 单进程入口：一个 HTTP 监听承接全部路由——模型管理面（model/presets）、
 //! Harness（/api/harness/*）与内嵌 gateway（/v1*、/healthz）。
 //!
 //! 不再拉起 http/harness/gateway 三个子进程，也不再有 `/api/gateway/*`
@@ -18,7 +18,6 @@ const model_request = @import("model_request");
 const g3_config = @import("g3_config");
 const presets = @import("presets");
 const harness = @import("harness");
-const extension = @import("harness");
 const harness_runtime = @import("harness_runtime");
 const harness_tools = @import("harness_tools");
 const gateway_runtime_mod = @import("gateway_runtime.zig");
@@ -26,10 +25,6 @@ const gateway_runtime_mod = @import("gateway_runtime.zig");
 const gateway_catalog_mod = @import("gateway_catalog.zig");
 const gateway_http = @import("gateway_http.zig");
 const schema = @import("server_schema");
-
-const config_spec = [_]config.Spec{
-    .{ .key = "config.auth.jwt_secret", .env = "KYMIDO_JWT_SECRET", .fallback = "" },
-};
 
 // 本地单用户模式：登录/账号体系暂不在本项目中，所有请求视为本地 root 用户。
 // TODO: 公开版接入真正的认证后替换。
@@ -174,12 +169,12 @@ pub fn run(init: std.process.Init) !void {
             .home_dir = if (host_os == .windows) env.get("USERPROFILE") orelse cwd else env.get("HOME") orelse cwd,
             .tools = assembled_tools.?.tools,
             .max_concurrent_turns = std.fmt.parseInt(u32, cfg.value("config.harness.max_concurrent_sessions") orelse "128", 10) catch 128,
-            // 模型请求实现来自 g2-model；runtime 只拿统一 ModelFactory。
+            // 模型请求实现来自 g1-model-request；runtime 只拿统一 ModelFactory。
             .model_factory = model_request.inference.factory(gateway_runtime.gateway),
         }, cfg.value("config.harness.owner_key") orelse "");
     }
 
-    const groups = [_][]const route.Route{ &model.routes, &presets.routes, &extension.routes };
+    const groups = [_][]const route.Route{ &model.routes, &presets.routes, &harness.routes };
     const router = try allocator.create(route.Router);
     router.* = try route.Router.init(allocator, &groups);
     const assembly = http.pipeline.Assembly{ .router = router, .app_context = if (instance) |*value| @ptrCast(value) else null };

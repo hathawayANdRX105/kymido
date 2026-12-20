@@ -11,7 +11,6 @@ const db_runtime = @import("db_runtime");
 pub const Auth = struct {
     context: *anyopaque,
     verify_access: *const fn (ctx: *anyopaque, a: std.mem.Allocator, store: *db_runtime.Runtime, jwt_secret: []const u8, token: []const u8) anyerror!*anyopaque,
-    control_authorize: ?*const fn (ctx: *anyopaque, presented: ?[]const u8, expected: []const u8) anyerror!void = null,
     claim_sub: *const fn (claims: *const anyopaque) []const u8,
     claim_role: *const fn (claims: *const anyopaque) i64,
 };
@@ -40,8 +39,6 @@ pub const Request = struct {
     cfg: ?*const anyopaque = null,
     /// 进程配置中的 JWT 签名密钥；不属于数据库运行时。
     jwt_secret: []const u8 = "",
-    /// 独立数据面控制面凭据；进程启动时配置一次。空 = 控制路由 fail closed。
-    control_token: []const u8 = "",
     /// 已校验的 claims，由认证步骤为受保护路由填入；不透明指针。
     claims: ?*anyopaque = null,
     /// 本请求使用的认证策略。
@@ -92,15 +89,6 @@ fn authStep(a: std.mem.Allocator, req: *Request, assembly: *const Assembly) anye
     const access = route.accessFromMeta(matched.route.meta) catch
         return try route.errorResponse(a, .internal, "invalid route access");
     if (access == .public) return null;
-
-    // 控制面是进程间服务凭据：不使用用户 JWT，且空期望值一律拒绝。
-    if (access == .control) {
-        const policy = req.auth_policy orelse return try route.errorResponse(a, .internal, "control policy unavailable");
-        const authorize = policy.control_authorize orelse return try route.errorResponse(a, .internal, "control policy unavailable");
-        authorize(policy.context, req.header("X-Gateway-Control-Token"), req.control_token) catch
-            return try route.errorResponse(a, .unauthorized, "invalid control token");
-        return null;
-    }
 
     const store_handle = req.auth orelse return null;
     const policy = req.auth_policy orelse return try route.errorResponse(a, .internal, "auth policy unavailable");
@@ -166,7 +154,6 @@ fn dispatch(a: std.mem.Allocator, req: *Request, store: ?*db_runtime.Runtime, as
         .user_role = if (req.claims) |c| if (req.auth_policy) |p| p.claim_role(c) else null else null,
         .app_context = assembly.app_context,
         .jwt_secret = req.jwt_secret,
-        .control_token = req.control_token,
     };
     var routed = route.Request{
         .method = req.method,
@@ -183,7 +170,6 @@ const test_groups = [_][]const route.Route{
     &public_routes,
     &user_routes,
     &admin_routes,
-    &control_routes,
 };
 
 fn fakeVerify(ctx: *anyopaque, a: std.mem.Allocator, _: *db_runtime.Runtime, _: []const u8, token: []const u8) anyerror!*anyopaque {
@@ -194,11 +180,6 @@ fn fakeVerify(ctx: *anyopaque, a: std.mem.Allocator, _: *db_runtime.Runtime, _: 
     return claims;
 }
 
-fn fakeControl(_: *anyopaque, presented: ?[]const u8, expected: []const u8) anyerror!void {
-    if (expected.len == 0) return error.Unauthorized;
-    const token = presented orelse return error.Unauthorized;
-    if (!std.mem.eql(u8, token, expected)) return error.Unauthorized;
-}
 
 fn claimSub(claims: *const anyopaque) []const u8 {
     return @as(*const FakeClaims, @ptrCast(@alignCast(claims))).sub;
@@ -224,14 +205,10 @@ const user_routes = [_]route.Route{
 const admin_routes = [_]route.Route{
     .{ .method = .get, .path = "/api/channel", .handler = noopHandler, .meta = route.access.admin },
 };
-const control_routes = [_]route.Route{
-    .{ .method = .get, .path = "/api/gateway/catalog", .handler = noopHandler, .meta = route.access.control },
-};
 
 const test_policy = Auth{
     .context = undefined,
     .verify_access = fakeVerify,
-    .control_authorize = fakeControl,
     .claim_sub = claimSub,
     .claim_role = claimRole,
 };
@@ -311,23 +288,3 @@ test "认证步骤区分公开、用户、管理员与控制面访问" {
     try std.testing.expect((try authStep(a, &as_admin, &assembly)) == null);
 }
 
-test "控制面路由使用注入策略且缺省时拒绝" {
-    var arena = std.heap.ArenaAllocator.init(test_allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const assembly = try buildTestAssembly(a);
-
-    var missing = Request{ .method = .get, .path = "/api/gateway/catalog", .control_token = "expected" };
-    try std.testing.expectEqual(@as(u16, 401), (try authStep(a, &missing, &assembly)).?.status);
-
-    const wrong_headers = [_]Request.Header{.{ .name = "X-Gateway-Control-Token", .value = "wrong" }};
-    var wrong = Request{ .method = .get, .path = "/api/gateway/catalog", .headers = &wrong_headers, .control_token = "expected" };
-    try std.testing.expectEqual(@as(u16, 401), (try authStep(a, &wrong, &assembly)).?.status);
-
-    const valid_headers = [_]Request.Header{.{ .name = "X-Gateway-Control-Token", .value = "expected" }};
-    var valid = Request{ .method = .get, .path = "/api/gateway/catalog", .headers = &valid_headers, .control_token = "expected" };
-    try std.testing.expect((try authStep(a, &valid, &assembly)) == null);
-
-    valid.control_token = "";
-    try std.testing.expectEqual(@as(u16, 401), (try authStep(a, &valid, &assembly)).?.status);
-}

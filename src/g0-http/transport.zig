@@ -11,7 +11,6 @@ pub const Options = struct {
     /// 产品注入的认证策略；业务包持有 JWT 与控制协议的正本。
     auth: pipeline.Auth,
     jwt_secret: []const u8,
-    control_token: []const u8 = "",
     web_root: []const u8 = "",
     assembly: *const pipeline.Assembly,
 };
@@ -67,7 +66,6 @@ pub fn handleAdmin(a: std.mem.Allocator, io: std.Io, request: http_serve.Request
         .cfg = options.cfg,
         .auth_policy = options.auth,
         .jwt_secret = options.jwt_secret,
-        .control_token = options.control_token,
     };
     const pres = pipeline.run(a, &preq, active, options.assembly) catch |err| {
         const body500 = std.fmt.allocPrint(a, "{{\"code\":\"internal\",\"message\":\"{s}\"}}", .{@errorName(err)}) catch "{\"code\":\"internal\"}";

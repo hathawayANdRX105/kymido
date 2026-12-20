@@ -1,10 +1,6 @@
-//! 内嵌 gateway 的运行配置（仅由 apps 读取）。
+//! 内嵌 gateway 的运行配置（由 g3-config 聚合读取）。
 //!
-//! 独立数据面从环境变量而非文件配置：管理面的整体配置规则是
-//! `env > database > default`，没有文件渠道（`docs/architecture.md` §5）。
-//!
-//! 对于含义相同的键，其默认值与原 `gatewayd` 守护进程对齐，
-//! 因此从 `gatewayd` 迁移过来的运维人员会看到相同数值。
+//! 配置规则为 `env > database > default`，没有文件渠道；字段默认值是单一事实源。
 
 const std = @import("std");
 

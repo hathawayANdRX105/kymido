@@ -83,7 +83,7 @@ class GrepAdapter(EnvAdapter):
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--harness", type=Path, default=Path("src/g2-harness/zig-out/bin/mi-harness-benchmark"))
+    parser.add_argument("--harness", type=Path, default=Path(".tmp/zig-out/bin/mi-harness-benchmark"))
     parser.add_argument("--native", type=Path, default=Path("zig-out/bin/mi-harness-benchmark"))
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--base-url", default="http://127.0.0.1:3100/v1")

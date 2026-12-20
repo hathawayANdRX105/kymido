@@ -214,7 +214,7 @@ pub const Runtime = struct {
 
     // ── turn 准入与执行 ─────────────────────────────────
     /// 在返回 HTTP 响应前完成校验与准入，返回值由 runPrepared 或 abortPrepared 接管。
-    /// 模型目录与凭据属于 reply，这里只拿模型名、思考程度和上下文窗口。
+    /// 模型目录与凭据由 g2-model 管理，这里只拿模型名、思考程度和上下文窗口。
     pub fn prepareTurn(
         self: *Runtime,
         id: u64,
@@ -237,7 +237,7 @@ pub const Runtime = struct {
             .context_window = window,
             .thinking = effort,
         };
-        // 每个 turn 独占一个模型会话；具体实现由 g2-model 的 ModelFactory 注入。
+        // 每个 turn 独占一个模型会话；具体实现由 g1-model-request 的 ModelFactory 注入。
         const session = self.model_factory.create(self.allocator, self.io, request_config) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => return error.ModelRequired,

@@ -1,8 +1,7 @@
 //! 工具模块入口（Zig 惯例）：工具契约 + 内置工具注册表。
 //!
 //! 层次上 Tool 契约与 Model / Storage 平级，都是「资源」：
-//! Agent 直接消费它，Scheduler 透传它；所以放在 src/tool/ 而不是 runtime/，
-//! 否则资源层会反向依赖调度层。
+//! Agent 直接消费它，Scheduler 透传它；属于 g1 基础能力层，不反向依赖调度层。
 //!
 //! - `root.zig`（本文件）：Tool / Env / Parameters / Call / Result 契约
 //!   与内置工具 registry。契约放这里而不是单独文件：它是整个模块的定义，

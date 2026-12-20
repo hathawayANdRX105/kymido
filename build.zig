@@ -225,7 +225,7 @@ pub fn build(b: *std.Build) void {
     });
 
     // ── g1-bootstrap：进程启动配置 ────────────────────────────────────────
-    // ── g1-gateway：网关引擎（内嵌到单进程，纯引擎不依赖数据库/路由）─────
+    // ── g0-gateway：网关引擎（内嵌到单进程，纯引擎不依赖数据库/路由）─────
     const gateway_core = b.createModule(.{
         .root_source_file = b.path("src/g0-gateway/core/root.zig"),
         .target = target,

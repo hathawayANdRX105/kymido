@@ -18,7 +18,7 @@ const c = @import("sqlite_c.zig");
 
 /// 错误集：打开/prepare/执行失败 + 语句缓冲分配失败。SQLITE_BUSY/LOCKED
 /// 在执行路径归类为 DbBusy（内置 Harness 依赖它做重试判断）；服务端
-/// 封装（packages/core/src/db/sqlite.zig）在边界把它折叠回 DbExecFailed。
+/// 封装（src/g0-db/sqlite.zig）在边界把它折叠回 DbExecFailed。
 pub const Error = error{ DbOpenFailed, DbPrepareFailed, DbExecFailed, DbBusy, OutOfMemory };
 
 /// 连接级 pragmas。busy_timeout 通过 sqlite3_busy_timeout 设置

@@ -1,4 +1,4 @@
-//! 模型请求实现（g2-model）：把统一 Model.Request 适配成内嵌 gateway 的 OpenAI 兼容调用。
+//! 模型请求实现（g1-model-request）：把统一 Model.Request 适配成内嵌 gateway 的 OpenAI 兼容调用。
 //! Harness/runtime 只通过 core.harness_types.Model 接口使用本文件。
 
 const std = @import("std");
