@@ -24,7 +24,7 @@
     .dependencies = .{
         // 外部依赖统一只在根声明；src/ 下各目录都是根构建里的 module，
         // 不再是独立 Zig 项目，也没有各自的 build.zig / build.zig.zon。
-        // httpx.zig：HTTP/2 协议引擎。mi-http 源码已镜像进 src/g0-core/http/vendor，
+        // httpx.zig：HTTP/2 协议引擎。mi-http 源码已镜像进 src/g0-http/vendor，
         // 升级 mi-http = 覆盖该目录并同步 core 的基线注释。
         .httpx = .{
             .url = "https://github.com/muhammad-fiaz/httpx.zig/archive/fefbe6309aef7dd2666927167b387fe3dcc46054.tar.gz",

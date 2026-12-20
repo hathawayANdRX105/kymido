@@ -164,32 +164,6 @@ fn isGeminiVerb(marker: []const u8) bool {
 
 const ProtocolPathCase = struct { path: []const u8, shape: RequestPath, protocol: ProtocolKind };
 
-test "解析各类协议族" {
-    const allocator = std.testing.allocator;
-    const cases = [_]ProtocolPathCase{
-        .{ .path = "/v1/chat/completions", .shape = .chat_completions, .protocol = .openai },
-        .{ .path = "/v1/messages", .shape = .messages, .protocol = .anthropic },
-        .{ .path = "/v1/messages/count_tokens", .shape = .messages, .protocol = .anthropic },
-        .{ .path = "/v1/models", .shape = .models, .protocol = .openai },
-        .{ .path = "/v1beta/models", .shape = .gemini_other, .protocol = .gemini },
-    };
-    for (cases) |case| {
-        const parsed = try RequestPath.parse(allocator, case.path);
-        defer parsed.deinit(allocator);
-        try std.testing.expect(parsed.eql(case.shape));
-        try std.testing.expectEqual(case.protocol, parsed.protocol());
-    }
-}
-
-test "从 url 提取 gemini 模型与 stream 标记" {
-    const allocator = std.testing.allocator;
-    const parsed = try RequestPath.parse(allocator, "/v1beta/models/gemini-2.5-pro:streamGenerateContent");
-    defer parsed.deinit(allocator);
-    try std.testing.expectEqualStrings("gemini-2.5-pro", parsed.gemini_generate.model.?);
-    try std.testing.expect(parsed.gemini_generate.stream);
-    try std.testing.expectEqual(ProtocolKind.gemini, parsed.protocol());
-}
-
 const __colocated_test_namespace = @This();
 
 // ---- 从 core/tests/protocol_path.zig 迁入的就近测试 ----
@@ -332,3 +306,29 @@ pub const test_core_tests_protocol_path = struct {
         }
     }
 };
+
+test "解析各类协议族" {
+    const allocator = std.testing.allocator;
+    const cases = [_]ProtocolPathCase{
+        .{ .path = "/v1/chat/completions", .shape = .chat_completions, .protocol = .openai },
+        .{ .path = "/v1/messages", .shape = .messages, .protocol = .anthropic },
+        .{ .path = "/v1/messages/count_tokens", .shape = .messages, .protocol = .anthropic },
+        .{ .path = "/v1/models", .shape = .models, .protocol = .openai },
+        .{ .path = "/v1beta/models", .shape = .gemini_other, .protocol = .gemini },
+    };
+    for (cases) |case| {
+        const parsed = try RequestPath.parse(allocator, case.path);
+        defer parsed.deinit(allocator);
+        try std.testing.expect(parsed.eql(case.shape));
+        try std.testing.expectEqual(case.protocol, parsed.protocol());
+    }
+}
+
+test "从 url 提取 gemini 模型与 stream 标记" {
+    const allocator = std.testing.allocator;
+    const parsed = try RequestPath.parse(allocator, "/v1beta/models/gemini-2.5-pro:streamGenerateContent");
+    defer parsed.deinit(allocator);
+    try std.testing.expectEqualStrings("gemini-2.5-pro", parsed.gemini_generate.model.?);
+    try std.testing.expect(parsed.gemini_generate.stream);
+    try std.testing.expectEqual(ProtocolKind.gemini, parsed.protocol());
+}

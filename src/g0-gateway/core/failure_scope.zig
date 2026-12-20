@@ -52,26 +52,6 @@ pub fn isContextOverflow(status: u16, message: []const u8) bool {
     return false;
 }
 
-test "渠道作用域状态映射到 channel" {
-    for ([_]u16{ 401, 403, 404 }) |status| {
-        try std.testing.expectEqual(FailureScope.channel, classifyChannelScope(status));
-    }
-}
-
-test "请求作用域状态映射到 request" {
-    for ([_]u16{ 400, 413, 422, 500, 429 }) |status| {
-        try std.testing.expectEqual(FailureScope.request, classifyChannelScope(status));
-    }
-}
-
-test "上下文溢出匹配忽略大小写且限定状态码" {
-    try std.testing.expect(isContextOverflow(400, "Error: CONTEXT_LENGTH_EXCEEDED for model"));
-    try std.testing.expect(isContextOverflow(413, "the prompt is too long"));
-    try std.testing.expect(isContextOverflow(400, "Input tokens exceed the limit"));
-    try std.testing.expect(!isContextOverflow(429, "context length"));
-    try std.testing.expect(!isContextOverflow(400, "something else"));
-}
-
 const __colocated_test_namespace = @This();
 
 // ---- 从 core/tests/failure_scope.zig 迁入的就近测试 ----
@@ -124,3 +104,23 @@ pub const test_dispatch_tests_dispatch_filters = struct {
         try std_ct.testing.expect(!isContextOverflow(400, "invalid api key format"));
     }
 };
+
+test "渠道作用域状态映射到 channel" {
+    for ([_]u16{ 401, 403, 404 }) |status| {
+        try std.testing.expectEqual(FailureScope.channel, classifyChannelScope(status));
+    }
+}
+
+test "请求作用域状态映射到 request" {
+    for ([_]u16{ 400, 413, 422, 500, 429 }) |status| {
+        try std.testing.expectEqual(FailureScope.request, classifyChannelScope(status));
+    }
+}
+
+test "上下文溢出匹配忽略大小写且限定状态码" {
+    try std.testing.expect(isContextOverflow(400, "Error: CONTEXT_LENGTH_EXCEEDED for model"));
+    try std.testing.expect(isContextOverflow(413, "the prompt is too long"));
+    try std.testing.expect(isContextOverflow(400, "Input tokens exceed the limit"));
+    try std.testing.expect(!isContextOverflow(429, "context length"));
+    try std.testing.expect(!isContextOverflow(400, "something else"));
+}

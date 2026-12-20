@@ -1,5 +1,5 @@
-//! OpenAI 兼容 Chat Completions 模型请求实现（harness 内嵌模型请求层）。
-//! 端点 / 密钥 / 模型名来自 Config（src/config/root.zig）。
+//! 模型请求实现（g2-model）：把统一 Model.Request 适配成内嵌 gateway 的 OpenAI 兼容调用。
+//! Harness/runtime 只通过 core.harness_types.Model 接口使用本文件。
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -25,13 +25,6 @@ pub const OpenAiConfig = struct {
     /// 非 null 时走同进程内嵌网关，不打开网络端口。
     gateway: ?*Gateway = null,
 };
-
-test "Thinking 解析与线上取值" {
-    try std.testing.expectEqual(Thinking.ultra, Thinking.parse("ultra").?);
-    try std.testing.expect(Thinking.parse("extreme") == null);
-    try std.testing.expect(Thinking.off.wire() == null);
-    try std.testing.expectEqualStrings("xhigh", Thinking.xhigh.wire().?);
-}
 
 /// 持有 HTTP 客户端与一个请求级 arena。响应内存在下一次 request 前有效。
 /// 调用方必须在下次请求前把需要保留的内容复制出去。Agent 会 deepDupe 进历史。
@@ -352,14 +345,6 @@ fn transportError(err: anyerror) Model.CallError {
     };
 }
 
-test "传输失败：响应头前断开可重试，协议与鉴权失败不重试" {
-    try std.testing.expectEqual(error.ReadFailed, transportError(error.HttpConnectionClosing));
-    try std.testing.expectEqual(error.ReadFailed, transportError(error.ConnectionResetByPeer));
-    try std.testing.expectEqual(error.Failed, transportError(error.HttpHeadersInvalid));
-    try std.testing.expectEqual(error.Failed, transportError(error.TlsInitializationFailed));
-    try std.testing.expectEqual(error.OutOfMemory, transportError(error.OutOfMemory));
-}
-
 fn sendBody(req: *std.http.Client.Request, payload: []const u8) !void {
     req.transfer_encoding = .{ .content_length = payload.len };
     var body = try req.sendBodyUnflushed(&.{});
@@ -372,405 +357,51 @@ fn preview(bytes: []const u8) []const u8 {
     return bytes[0..@min(bytes.len, 300)];
 }
 
-// ---- SSE 流式解析 ----
-//
-// 每一行 `data:` 都是一个完整 JSON，所以不会切坏 UTF-8；但 delta 可能只有
-// role、content 可能是 null、tool_calls 按 index 分片，都要单独处理。
-// 回调拿到的切片指向请求 arena，回调返回后不再保证有效。
+// ---- 模块拆分后的 SSE / 消息实现 ----
+const sse = @import("sse.zig");
+const messages_mod = @import("messages.zig");
+const Accumulator = sse.Accumulator;
+const readSse = sse.readSse;
+const message = messages_mod.message;
+const appendHistory = messages_mod.appendHistory;
+const buildTools = messages_mod.buildTools;
+const parseResponse = messages_mod.parseResponse;
 
-/// 读 OpenAI 兼容的 SSE 流：一边把增量交给 sink，一边累积出完整 Response。
-/// 流完整性有硬校验：必须收到 [DONE] 且 finish_reason 是终态值，
-/// 否则按 typed 瞬断错误返回，Agent 从已提交历史重发同一请求。
-fn readSse(allocator: std.mem.Allocator, reader: *std.Io.Reader, sink: ?Model.Sink, cancel: ?*const std.atomic.Value(bool)) Model.CallError!Model.Response {
-    var acc: Accumulator = .{ .sink = sink };
-    var line: std.Io.Writer.Allocating = .init(allocator);
-    defer line.deinit();
+// ---- g3 harness runtime 注入入口：ModelFactory + ModelSession ----
 
-    while (true) {
-        // 复用同一块缓冲；行长度不设上限，长行也不会卡死解析。
-        line.writer.end = 0;
-        const framed = reader.streamDelimiter(&line.writer, '\n') catch |err| switch (err) {
-            error.EndOfStream => null,
-            error.ReadFailed, error.WriteFailed => {
-                // 读失败/连接重置/超时（RCVTIMEO）：瞬断，交给 Agent 重试。
-                std.debug.print("model: SSE 读流失败：{s}\n", .{@errorName(err)});
-                return error.ReadFailed;
-            },
-        };
-
-        try acc.consumeLine(allocator, line.written());
-
-        // 取消在分片之间生效：已经收到的内容丢弃，由 Agent 记 turn_end(cancelled)。
-        if (cancel) |flag| if (flag.load(.acquire)) return error.Cancelled;
-
-        if (framed == null) break;
-        reader.toss(1);
-        // [DONE] 之后不再读：连接上可能还有填充数据，没有读的价值。
-        if (acc.done) break;
-    }
-
-    // 流提前结束（没收到 [DONE]）：响应不完整，不能提交记录、不能派发工具。
-    if (!acc.done) {
-        std.debug.print("model: SSE 流提前结束（没收到 [DONE]），按不完整处理\n", .{});
-        return error.IncompleteStream;
-    }
-    return acc.finish(allocator);
+pub fn factory(gateway: *Gateway) types.ModelFactory {
+    return .{ .context = gateway, .create_fn = createSession };
 }
 
-/// 单个 tool_call 的增量累积器：id / name / arguments 都是分片。
-const CallBuilder = struct {
-    id: std.ArrayList(u8) = .empty,
-    name: std.ArrayList(u8) = .empty,
-    arguments: std.ArrayList(u8) = .empty,
-};
-
-const Accumulator = struct {
-    sink: ?Model.Sink,
-    text: std.ArrayList(u8) = .empty,
-    reasoning: std.ArrayList(u8) = .empty,
-    calls: std.ArrayList(CallBuilder) = .empty,
-    finish_reason: ?[]const u8 = null,
-    /// 收到 `[DONE]` 后为 true。
-    done: bool = false,
-    /// 至少收到过一个带 choices 的块。
-    received: bool = false,
-
-    fn consumeLine(self: *Accumulator, allocator: std.mem.Allocator, raw_line: []const u8) Model.CallError!void {
-        const line = std.mem.trim(u8, raw_line, " \t\r");
-        if (line.len == 0) return; // 事件之间的空行
-        if (line[0] == ':') return; // SSE 注释 / 心跳
-        if (!std.mem.startsWith(u8, line, "data:")) return; // event: / id: / retry: 等忽略
-
-        const data = std.mem.trim(u8, line["data:".len..], " \t");
-        if (std.mem.eql(u8, data, "[DONE]")) {
-            self.done = true;
-            return;
-        }
-        return self.consumeChunk(allocator, data);
-    }
-
-    fn consumeChunk(self: *Accumulator, allocator: std.mem.Allocator, data: []const u8) Model.CallError!void {
-        const root = Json.parseFromSliceLeaky(Value, allocator, data, .{}) catch return error.Failed;
-        if (root != .object) return error.Failed;
-
-        // 有些网关会在流末尾发一个只有 usage 的块，没有 choices，跳过。
-        const choices = root.object.get("choices") orelse return;
-        if (choices != .array or choices.array.items.len == 0) return;
-
-        const choice = choices.array.items[0];
-        if (choice != .object) return error.Failed;
-        self.received = true;
-
-        if (choice.object.get("finish_reason")) |reason| {
-            if (reason == .string) self.finish_reason = reason.string;
-        }
-
-        const delta = choice.object.get("delta") orelse return;
-        if (delta != .object) return error.Failed;
-
-        if (nonEmptyString(delta, "content")) |text| {
-            try self.text.appendSlice(allocator, text);
-            self.emit(.{ .text = text });
-        }
-
-        // 思维链：reasoning_content 优先，为空时回退 reasoning。
-        const thought = nonEmptyString(delta, "reasoning_content") orelse nonEmptyString(delta, "reasoning");
-        if (thought) |value| {
-            try self.reasoning.appendSlice(allocator, value);
-            self.emit(.{ .reasoning = value });
-        }
-
-        if (delta.object.get("tool_calls")) |calls| {
-            // 显式 null 等同于没有工具调用。
-            if (calls == .array) {
-                for (calls.array.items) |item| try self.consumeToolCall(allocator, item);
-            }
-        }
-    }
-
-    fn consumeToolCall(self: *Accumulator, allocator: std.mem.Allocator, item: Value) Model.CallError!void {
-        if (item != .object) return error.Failed;
-
-        // 增量按 index 分片：同一 index 的 id / name / arguments 拼到一起。
-        const index: usize = if (item.object.get("index")) |value| switch (value) {
-            .integer => |n| if (n >= 0) @intCast(n) else return error.Failed,
-            else => return error.Failed,
-        } else 0;
-
-        while (self.calls.items.len <= index) {
-            try self.calls.append(allocator, .{});
-        }
-        const call = &self.calls.items[index];
-
-        if (stringField(item, "id")) |id| try call.id.appendSlice(allocator, id);
-        if (item.object.get("function")) |function| {
-            if (function == .object) {
-                if (stringField(function, "name")) |name| try call.name.appendSlice(allocator, name);
-                if (stringField(function, "arguments")) |arguments| try call.arguments.appendSlice(allocator, arguments);
-            }
-        }
-    }
-
-    fn finish(self: *Accumulator, allocator: std.mem.Allocator) Model.CallError!Model.Response {
-        // 一行内容都没有、也没收到 [DONE]：不是空回答，是流根本没建立起来。
-        if (!self.done) return error.IncompleteStream;
-
-        // finish_reason 缺失或不是终态值：回答可能不完整，按瞬断处理。
-        // 合法终态：stop（正常收尾）、tool_calls（工具往返）、length（截断）。
-        const reason = self.finish_reason orelse return error.IncompleteStream;
-        if (std.mem.eql(u8, reason, "length")) {
-            // 回答被 max_tokens 截断：正文不完整，工具参数甚至可能不是合法 JSON。
-            std.debug.print("model: finish_reason=length，回答被截断\n", .{});
-            return error.Truncated;
-        }
-        if (!std.mem.eql(u8, reason, "stop") and !std.mem.eql(u8, reason, "tool_calls")) {
-            return error.Failed;
-        }
-        if (std.mem.eql(u8, reason, "tool_calls") != (self.calls.items.len != 0)) return error.Failed;
-        for (self.calls.items) |builder| {
-            if (builder.id.items.len == 0 or builder.name.items.len == 0) return error.Failed;
-        }
-
-        const calls = try allocator.alloc(Tool.Call, self.calls.items.len);
-        for (self.calls.items, 0..) |*builder, i| {
-            calls[i] = .{
-                .id = try builder.id.toOwnedSlice(allocator),
-                .name = try builder.name.toOwnedSlice(allocator),
-                .arguments = if (builder.arguments.items.len == 0)
-                    try allocator.dupe(u8, "{}")
-                else
-                    try builder.arguments.toOwnedSlice(allocator),
-            };
-        }
-
-        return .{
-            .text = try self.text.toOwnedSlice(allocator),
-            .reasoning = if (self.reasoning.items.len == 0) null else try self.reasoning.toOwnedSlice(allocator),
-            .tool_calls = calls,
-        };
-    }
-
-    fn emit(self: *Accumulator, delta: Model.Delta) void {
-        if (self.sink) |sink| sink.onDelta(sink.context, delta);
-    }
-};
-
-/// 把记录历史转成 OpenAI messages。
-/// 同一次 assistant 响应里的 content 与多个 tool_calls 必须合成一条消息，
-/// 否则并行工具调用回放不符合协议。单独的 reasoning 记录不回传。
-/// 压缩：检查点边界之前的记录不发；S1/S2 在这层改写旧工具输出（records 不动）。
-fn appendHistory(allocator: std.mem.Allocator, messages: *Json.Array, history: []const Record, options: Context.Options) !void {
-    try Context.addSummaryPrefix(allocator, messages, history);
-    const plan = Context.viewPlan(history, options);
-    const boundary = Context.summaryBoundary(history);
-
-    var i: usize = 0;
-    while (i < history.len) : (i += 1) {
-        if (boundary) |until| {
-            if (history[i].id <= until) continue;
-        }
-        switch (history[i].part) {
-            .input => |text| try messages.append(try message(allocator, "user", text)),
-            .reasoning => {},
-            .assistant, .final => |text| {
-                var calls: std.ArrayList(Tool.Call) = .empty;
-                var j = i + 1;
-                while (j < history.len) : (j += 1) {
-                    switch (history[j].part) {
-                        .tool_call => |call| try calls.append(allocator, call),
-                        else => break,
-                    }
-                }
-                if (text.len != 0 or calls.items.len != 0) {
-                    try messages.append(try assistantMessage(allocator, text, calls.items));
-                }
-                i = j - 1;
-            },
-            .tool_call => {
-                // 没有 assistant 前缀的孤立 tool_call：合并连续记录成一条消息。
-                var calls: std.ArrayList(Tool.Call) = .empty;
-                var j = i;
-                while (j < history.len) : (j += 1) {
-                    switch (history[j].part) {
-                        .tool_call => |call| try calls.append(allocator, call),
-                        else => break,
-                    }
-                }
-                try messages.append(try assistantMessage(allocator, "", calls.items));
-                i = j - 1;
-            },
-            .tool_result => |result| {
-                if (try Context.viewToolResult(allocator, history, plan, i)) |rewritten| {
-                    try messages.append(try toolResultMessage(allocator, .{ .call_id = result.call_id, .output = rewritten, .failed = result.failed }));
-                } else {
-                    try messages.append(try toolResultMessage(allocator, result));
-                }
-            },
-            .summary => {},
-            .turn_end => {},
-        }
-    }
-}
-
-fn buildTools(allocator: std.mem.Allocator, specs: []const Tool) !?Value {
-    if (specs.len == 0) return null;
-    var array: Json.Array = .init(allocator);
-    for (specs) |spec| {
-        var function_obj: Json.ObjectMap = .{};
-        try function_obj.put(allocator, "name", .{ .string = spec.name });
-        try function_obj.put(allocator, "description", .{ .string = spec.description });
-        // 真 schema：Tool.Parameters 是单一事实源，模型才能给出正确参数。
-        try function_obj.put(allocator, "parameters", try parametersSchema(allocator, spec.parameters));
-
-        var tool_obj: Json.ObjectMap = .{};
-        try tool_obj.put(allocator, "type", .{ .string = "function" });
-        try tool_obj.put(allocator, "function", .{ .object = function_obj });
-        try array.append(.{ .object = tool_obj });
-    }
-    return .{ .array = array };
-}
-
-fn parametersSchema(allocator: std.mem.Allocator, parameters: Tool.Parameters) !Value {
-    var schema: Json.ObjectMap = .{};
-    try schema.put(allocator, "type", .{ .string = "object" });
-
-    var properties: Json.ObjectMap = .{};
-    for (parameters.properties) |property| {
-        var p: Json.ObjectMap = .{};
-        try p.put(allocator, "type", .{ .string = property.kind.jsonName() });
-        try p.put(allocator, "description", .{ .string = property.description });
-        try properties.put(allocator, property.name, .{ .object = p });
-    }
-    try schema.put(allocator, "properties", .{ .object = properties });
-
-    var required: Json.Array = .init(allocator);
-    for (parameters.required) |name| try required.append(.{ .string = name });
-    try schema.put(allocator, "required", .{ .array = required });
-
-    return .{ .object = schema };
-}
-
-fn message(allocator: std.mem.Allocator, role: []const u8, content: []const u8) !Value {
-    var obj: Json.ObjectMap = .{};
-    try obj.put(allocator, "role", .{ .string = role });
-    try obj.put(allocator, "content", .{ .string = content });
-
-    return .{ .object = obj };
-}
-
-fn assistantMessage(allocator: std.mem.Allocator, text: []const u8, calls: []const Tool.Call) !Value {
-    var obj: Json.ObjectMap = .{};
-    try obj.put(allocator, "role", .{ .string = "assistant" });
-    if (text.len != 0) {
-        try obj.put(allocator, "content", .{ .string = text });
-    } else {
-        try obj.put(allocator, "content", .null);
-    }
-    if (calls.len != 0) {
-        var array: Json.Array = .init(allocator);
-        for (calls) |call| try array.append(try toolCallObject(allocator, call));
-        try obj.put(allocator, "tool_calls", .{ .array = array });
-    }
-    return .{ .object = obj };
-}
-
-fn toolCallObject(allocator: std.mem.Allocator, call: Tool.Call) !Value {
-    var function_obj: Json.ObjectMap = .{};
-    try function_obj.put(allocator, "name", .{ .string = call.name });
-    try function_obj.put(allocator, "arguments", .{ .string = call.arguments });
-
-    var call_obj: Json.ObjectMap = .{};
-    try call_obj.put(allocator, "id", .{ .string = call.id });
-    try call_obj.put(allocator, "type", .{ .string = "function" });
-    try call_obj.put(allocator, "function", .{ .object = function_obj });
-
-    return .{ .object = call_obj };
-}
-
-fn toolResultMessage(allocator: std.mem.Allocator, result: Tool.Result) !Value {
-    var obj: Json.ObjectMap = .{};
-    try obj.put(allocator, "role", .{ .string = "tool" });
-    try obj.put(allocator, "tool_call_id", .{ .string = result.call_id });
-    try obj.put(allocator, "content", .{ .string = result.output });
-
-    return .{ .object = obj };
-}
-
-fn parseResponse(allocator: std.mem.Allocator, bytes: []const u8) Model.CallError!Model.Response {
-    const root = Json.parseFromSliceLeaky(Value, allocator, bytes, .{}) catch return error.Failed;
-    if (root != .object) return error.Failed;
-
-    const choices = root.object.get("choices") orelse return error.Failed;
-    if (choices != .array or choices.array.items.len == 0) return error.Failed;
-
-    // 外部 JSON：先确认元素是 object，再取字段；否则 tagged union 会 panic。
-    const choice = choices.array.items[0];
-    if (choice != .object) return error.Failed;
-    // 非流式响应与流式同一套终态校验：finish_reason 缺失或非法按瞬断/
-    // 截断处理，length 截断的回答不能当完整响应提交。
-    const reason = if (choice.object.get("finish_reason")) |value| switch (value) {
-        .string => |s| s,
-        else => return error.IncompleteStream,
-    } else return error.IncompleteStream;
-    if (std.mem.eql(u8, reason, "length")) return error.Truncated;
-    if (!std.mem.eql(u8, reason, "stop") and !std.mem.eql(u8, reason, "tool_calls")) {
-        return error.Failed;
-    }
-    const msg = choice.object.get("message") orelse return error.Failed;
-    if (msg != .object) return error.Failed;
-
-    const text = if (msg.object.get("content")) |c| switch (c) {
-        .string => |s| try allocator.dupe(u8, s),
-        else => try allocator.dupe(u8, ""),
-    } else try allocator.dupe(u8, "");
-
-    // 思维链字段：reasoning_content 优先；为空时回退到 reasoning。
-    const reasoning: ?[]const u8 = blk: {
-        if (nonEmptyString(msg, "reasoning_content")) |s| break :blk try allocator.dupe(u8, s);
-        if (nonEmptyString(msg, "reasoning")) |s| break :blk try allocator.dupe(u8, s);
-        break :blk null;
+fn createSession(context: *anyopaque, allocator: std.mem.Allocator, io: std.Io, config: types.RequestConfig) anyerror!types.ModelSession {
+    _ = config;
+    const gateway: *Gateway = @ptrCast(@alignCast(context));
+    const ptr = try allocator.create(OpenAiModel);
+    errdefer allocator.destroy(ptr);
+    ptr.* = OpenAiModel.init(allocator, io, .{
+        .base_url = "",
+        .api_key = "local",
+        .model = "",
+        .gateway = gateway,
+    });
+    return .{
+        .context = ptr,
+        .model = ptr.model(),
+        .cancel_fn = sessionCancel,
+        .deinit_fn = sessionDeinit,
     };
-
-    var calls: std.ArrayList(Tool.Call) = .empty;
-    if (msg.object.get("tool_calls")) |tc| {
-        // 部分兼容服务会显式返回 "tool_calls": null，等同于没有工具调用。
-        if (tc != .null) {
-            if (tc != .array) return error.Failed;
-            for (tc.array.items) |item| {
-                if (item != .object) return error.Failed;
-
-                const id = stringField(item, "id") orelse return error.Failed;
-                const function = item.object.get("function") orelse return error.Failed;
-                if (function != .object) return error.Failed;
-
-                const name = stringField(function, "name") orelse return error.Failed;
-                const arguments = stringField(function, "arguments") orelse "{}";
-                try calls.append(allocator, .{
-                    .id = try allocator.dupe(u8, id),
-                    .name = try allocator.dupe(u8, name),
-                    .arguments = try allocator.dupe(u8, arguments),
-                });
-            }
-        }
-    }
-    if (std.mem.eql(u8, reason, "tool_calls") != (calls.items.len != 0)) return error.Failed;
-
-    return .{ .text = text, .reasoning = reasoning, .tool_calls = try calls.toOwnedSlice(allocator) };
 }
 
-fn nonEmptyString(object: Value, key: []const u8) ?[]const u8 {
-    const s = stringField(object, key) orelse return null;
-    return if (s.len == 0) null else s;
+fn sessionCancel(context: *anyopaque) void {
+    const ptr: *OpenAiModel = @ptrCast(@alignCast(context));
+    ptr.cancel();
 }
 
-fn stringField(object: Value, key: []const u8) ?[]const u8 {
-    if (object != .object) return null;
-    const value = object.object.get(key) orelse return null;
-
-    return switch (value) {
-        .string => |s| s,
-        else => null,
-    };
+fn sessionDeinit(context: *anyopaque) void {
+    const ptr: *OpenAiModel = @ptrCast(@alignCast(context));
+    const allocator = ptr.allocator;
+    ptr.deinit();
+    allocator.destroy(ptr);
 }
 
 // ---- 测试 ----
@@ -1030,3 +661,19 @@ test "历史回放：final 记录按 assistant 角色发送" {
     try std.testing.expectEqualStrings("assistant", messages.items[1].object.get("role").?.string);
     try std.testing.expectEqualStrings("report", messages.items[1].object.get("content").?.string);
 }
+
+test "Thinking 解析与线上取值" {
+    try std.testing.expectEqual(Thinking.ultra, Thinking.parse("ultra").?);
+    try std.testing.expect(Thinking.parse("extreme") == null);
+    try std.testing.expect(Thinking.off.wire() == null);
+    try std.testing.expectEqualStrings("xhigh", Thinking.xhigh.wire().?);
+}
+
+test "传输失败：响应头前断开可重试，协议与鉴权失败不重试" {
+    try std.testing.expectEqual(error.ReadFailed, transportError(error.HttpConnectionClosing));
+    try std.testing.expectEqual(error.ReadFailed, transportError(error.ConnectionResetByPeer));
+    try std.testing.expectEqual(error.Failed, transportError(error.HttpHeadersInvalid));
+    try std.testing.expectEqual(error.Failed, transportError(error.TlsInitializationFailed));
+    try std.testing.expectEqual(error.OutOfMemory, transportError(error.OutOfMemory));
+}
+

@@ -4,7 +4,10 @@ const types = @import("core").harness_types;
 const StorageModule = @import("harness_storage");
 const Storage = StorageModule.Storage;
 const Context = @import("harness_context");
-const Model = @import("model.zig");
+const Model = types.Model;
+const RequestConfig = types.RequestConfig;
+const ModelFactory = types.ModelFactory;
+const ModelSession = types.ModelSession;
 const AgentRuntime = @import("agent.zig");
 const Scheduler = @import("scheduler.zig").Scheduler;
 const Tool = types.Tool;
@@ -25,7 +28,7 @@ pub const Config = struct {
     cwd: []const u8,
     home_dir: ?[]const u8 = null,
     tools: []const Tool = &.{},
-    model: Model.OpenAiConfig = .{ .base_url = "", .api_key = "", .model = "" },
+    model_factory: ModelFactory = .{},
     context_options: Context.Options = .initial,
     /// 同时运行的 turn 上限；1 保持旧的单 turn 行为。
     max_concurrent_turns: u32 = 1,
@@ -41,13 +44,13 @@ pub const Status = struct {
 /// 由 PreparedTurn 持有，host 的 turns map 只借用，turn 收尾后移除。
 pub const TurnSlot = struct {
     cancel: std.atomic.Value(bool) = .init(false),
-    model: *Model.OpenAiModel,
+    model: ModelSession,
 };
 
 pub const PreparedTurn = struct {
     id: u64,
     arena: std.heap.ArenaAllocator,
-    config: Model.RequestConfig,
+    config: RequestConfig,
     agent: *AgentRuntime.Agent,
     slot: *TurnSlot,
 };
@@ -61,11 +64,8 @@ pub const Runtime = struct {
     scheduler: Scheduler,
     cwd: []u8,
     home_dir: []u8,
-    base_url: []u8,
-    api_key: []u8,
     model_name: []u8,
-    /// 单进程内嵌网关；非 null 时模型请求直接经 gateway router，不走本地端口。
-    gateway: ?*Model.Gateway = null,
+    model_factory: ModelFactory = .{},
     mutex: std.Io.Mutex = .init,
     idle: std.Io.Condition = .init,
     /// 运行中的会话 → 本 turn 的控制面；只在 mutex 下读写。
@@ -83,11 +83,7 @@ pub const Runtime = struct {
         errdefer allocator.free(home_dir);
         var storage = try Storage.open(allocator, io, config.database_path);
         errdefer storage.deinit();
-        const base_url = try allocator.dupe(u8, config.model.base_url);
-        errdefer allocator.free(base_url);
-        const api_key = try allocator.dupe(u8, config.model.api_key);
-        errdefer allocator.free(api_key);
-        const model_name = try allocator.dupe(u8, config.model.model);
+        const model_name = try allocator.dupe(u8, "");
         errdefer allocator.free(model_name);
 
         self.* = .{
@@ -97,10 +93,8 @@ pub const Runtime = struct {
             .scheduler = undefined,
             .cwd = cwd,
             .home_dir = home_dir,
-            .base_url = base_url,
-            .api_key = api_key,
             .model_name = model_name,
-            .gateway = config.model.gateway,
+            .model_factory = config.model_factory,
         };
         self.scheduler = Scheduler.init(allocator, io, &self.storage, null, config.tools);
         self.scheduler.context_options = config.context_options;
@@ -125,8 +119,6 @@ pub const Runtime = struct {
         self.storage.deinit();
         self.allocator.free(self.cwd);
         self.allocator.free(self.home_dir);
-        self.allocator.free(self.base_url);
-        self.allocator.free(self.api_key);
         self.allocator.free(self.model_name);
         self.allocator.destroy(self);
     }
@@ -234,35 +226,26 @@ pub const Runtime = struct {
         if (cwd) |path| if (!std.fs.path.isAbsolute(path)) return error.InvalidPath;
         var arena = std.heap.ArenaAllocator.init(self.allocator);
         errdefer arena.deinit();
-        const effective_model = if (model_name.len > 0) model_name else self.model_name;
-        if (effective_model.len == 0) return error.ModelRequired;
-        const effort = Model.Thinking.parse(thinking) orelse Model.Thinking.off;
+        if (model_name.len == 0 and self.model_name.len == 0) return error.ModelRequired;
+        const effort = types.Thinking.parse(thinking) orelse types.Thinking.off;
         const window: u32 = if (context_window > 0 and context_window <= std.math.maxInt(u32))
             @intCast(context_window)
         else
             default_context_window;
-        const request_config = Model.RequestConfig{
-            .base_url = self.base_url,
-            .api_key = self.api_key,
-            .model = effective_model,
+        const request_config = RequestConfig{
+            .model = model_name,
             .context_window = window,
             .thinking = effort,
         };
-
-        // 每个 turn 独占一个模型客户端：OpenAiModel 的 arena、连接与取消位
-        // 都不可重入，并发 turn 不能共用。
-        const model_ptr = try self.allocator.create(Model.OpenAiModel);
-        errdefer self.allocator.destroy(model_ptr);
-        model_ptr.* = Model.OpenAiModel.init(self.allocator, self.io, .{
-            .base_url = self.base_url,
-            .api_key = self.api_key,
-            .model = self.model_name,
-            .gateway = self.gateway,
-        });
-        errdefer model_ptr.deinit();
+        // 每个 turn 独占一个模型会话；具体实现由 g2-model 的 ModelFactory 注入。
+        const session = self.model_factory.create(self.allocator, self.io, request_config) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => return error.ModelRequired,
+        };
+        errdefer session.deinit();
         const slot = try self.allocator.create(TurnSlot);
         errdefer self.allocator.destroy(slot);
-        slot.* = .{ .model = model_ptr };
+        slot.* = .{ .model = session };
 
         self.mutex.lockUncancelable(self.io);
         if (self.closing or self.turns.contains(id)) {
@@ -308,7 +291,7 @@ pub const Runtime = struct {
     pub fn runPrepared(self: *Runtime, prepared: *PreparedTurn, text: []const u8, observer: AgentRuntime.Observer) Error!AgentRuntime.Turn {
         defer self.releaseTurn(prepared);
         const agent = prepared.agent;
-        const model = prepared.slot.model.model();
+        const model = prepared.slot.model.model;
         return agent.runTurn(&model, self.scheduler.tools, text, observer, .{
             .cancel = &prepared.slot.cancel,
             .model_config = prepared.config,
@@ -339,7 +322,6 @@ pub const Runtime = struct {
         self.mutex.unlock(self.io);
 
         prepared.slot.model.deinit();
-        allocator.destroy(prepared.slot.model);
         allocator.destroy(prepared.slot);
         prepared.arena.deinit();
     }

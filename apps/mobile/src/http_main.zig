@@ -4,7 +4,7 @@
 //! 不再拉起 http/harness/gateway 三个子进程，也不再有 `/api/gateway/*`
 //! 控制面 HTTP：目录由 `model.gateway_catalog` 同进程直接构建给 gateway，
 //! 结算事件直接写入同一个 models.db。Harness 模型请求直接调用内嵌 gateway
-//! router（见 g2-harness-runtime/model.zig），不经过本机端口。
+//! router（见 g1-model-request/inference.zig），不经过本机端口。
 const std = @import("std");
 const config = @import("config");
 const process_config = @import("process_config");
@@ -14,13 +14,15 @@ const route = @import("route");
 const http = @import("http");
 const http_serve = @import("http_serve");
 const model = @import("model");
+const model_request = @import("model_request");
+const g3_config = @import("g3_config");
 const presets = @import("presets");
 const harness = @import("harness");
 const extension = @import("harness");
 const harness_runtime = @import("harness_runtime");
 const harness_tools = @import("harness_tools");
 const gateway_runtime_mod = @import("gateway_runtime.zig");
-const gateway_config = @import("gateway_config.zig");
+
 const gateway_catalog_mod = @import("gateway_catalog.zig");
 const gateway_http = @import("gateway_http.zig");
 const schema = @import("server_schema");
@@ -107,15 +109,7 @@ fn isGatewayPath(path: []const u8) bool {
 pub fn run(init: std.process.Init) !void {
     const allocator = init.arena.allocator();
     const args = try init.minimal.args.toSlice(allocator);
-    const harness_spec = [_]config.Spec{
-        .{ .key = "config.harness.enabled", .env = "KYMIDO_HARNESS_ENABLED", .fallback = "false" },
-        .{ .key = "config.harness.owner_key", .env = "KYMIDO_HARNESS_OWNER_KEY", .fallback = "" },
-        .{ .key = "config.harness.cwd", .env = "KYMIDO_HARNESS_CWD", .fallback = "" },
-        .{ .key = "config.harness.preset", .env = "KYMIDO_HARNESS_PRESET", .fallback = "" },
-        .{ .key = "config.harness.max_concurrent_sessions", .env = "KYMIDO_HARNESS_MAX_CONCURRENT_SESSIONS", .fallback = "128" },
-    };
-    const spec_sets = [_]config.Set{ process_config.process_config, &config_spec, &harness_spec };
-    var cfg = config.loadAllGroups(allocator, init.minimal.environ, args, spec_sets[0..]);
+    var cfg = g3_config.load(allocator, init.minimal.environ, args);
     defer cfg.deinit(allocator);
     const jwt_secret: []const u8 = cfg.value("config.auth.jwt_secret") orelse "";
     if (jwt_secret.len == 0) return error.JwtSecretRequired;
@@ -137,7 +131,7 @@ pub fn run(init: std.process.Init) !void {
     loader_ctx.* = .{ .store = &store };
     const recorder_ctx = try allocator.create(UsageRecorderContext);
     recorder_ctx.* = .{ .store = &store };
-    const gateway_cfg = gateway_config.Config.load(allocator, init.minimal.environ);
+    const gateway_cfg = g3_config.GatewayConfig.load(allocator, init.minimal.environ);
     var out_buf: [4096]u8 = undefined;
     var out_writer: std.Io.File.Writer = .init(.stdout(), init.io, &out_buf);
     var gateway_runtime = try gateway_runtime_mod.Runtime.init(
@@ -180,13 +174,8 @@ pub fn run(init: std.process.Init) !void {
             .home_dir = if (host_os == .windows) env.get("USERPROFILE") orelse cwd else env.get("HOME") orelse cwd,
             .tools = assembled_tools.?.tools,
             .max_concurrent_turns = std.fmt.parseInt(u32, cfg.value("config.harness.max_concurrent_sessions") orelse "128", 10) catch 128,
-            // 模型请求内嵌到同进程 gateway：gateway 指针非空时不打开网络端口。
-            .model = .{
-                .base_url = "",
-                .api_key = "local",
-                .model = "",
-                .gateway = gateway_runtime.gateway,
-            },
+            // 模型请求实现来自 g2-model；runtime 只拿统一 ModelFactory。
+            .model_factory = model_request.inference.factory(gateway_runtime.gateway),
         }, cfg.value("config.harness.owner_key") orelse "");
     }
 

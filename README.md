@@ -40,16 +40,20 @@ src/ 下每个目录都是根构建里的一个 **module**（不再有各自独�
 
 ```
 src/
-  g0-core/           基础层：config / db / http 管线 / route / dto / helper / mi-http 镜像 / harness_types 共享契约
-  g1-bootstrap/      进程启动配置
-  g1-gateway/        网关引擎（纯引擎，已内嵌进单进程；不含进程 host）
+  g0-core/           框架 + 共享契约：config / route / dto / helper / harness_types
+  g0-db/             数据库引擎、连接池与迁移执行器
+  g0-http/           HTTP serve / pipeline / router / vendored mi-http
+  g0-gateway/        内嵌 gateway 引擎（协议、路由、计费、转发）
+  g1-harness-context/      上下文压缩能力
+  g1-harness-storage/      会话存储（SQLite + zstd 归档）
+  g1-harness-tools/        内置工具 + PlatformProfile + ToolsetBuilder/UsagePreset + grep 集成
+  g1-model-request/        模型请求实现（编码、SSE、调用网关）
   g2-model/          模型管理面：渠道、combo、价格、探针、用量、目录、catalog wire
   g2-presets/        模型预设
-  g2-harness-context/      上下文压缩阶梯
-  g2-harness-storage/      会话存储（SQLite + zstd 归档）
-  g2-harness-runtime/      Agent 状态机、Scheduler、Host Runtime、workspace 与模型请求实现
-  g2-harness-tools/        内置工具 + PlatformProfile + ToolsetBuilder/UsagePreset + grep 集成
-  g2-harness-http/         Harness HTTP 适配层（/api/harness/*）
+  g2-harness-runtime/      Agent 状态机、Scheduler、Host Runtime、workspace
+  g3-router/              业务路由设置与 HTTP/NDJSON 适配（Harness API）
+  g3-config/              配置聚合（进程、认证、Harness、gateway 参数）
+  g3-migration/           数据库迁移编排入口
 apps/mobile/         移动端产品入口源码 + 前端控制台（web/）；由根构建产出
 ui/                  前端共享层（kit / theme / shell / router / pages …）
 tests/               根测试与 wire fixtures
@@ -58,8 +62,9 @@ config/              .node-version
 zig-pkg/             本机离线依赖缓存（不提交）
 ```
 
-分层：`apps` 装配；`g2` 业务域可依赖 `g1`/`g0`；`g1` 可依赖 `g0`（同层例外须在
-`build.zig.zon` 声明）；`g0` 是底层，不依赖任何业务包。
+分层：`apps` 装配；`g3` 集成/路由/配置/迁移可依赖 `g2`/`g1`/`g0`；`g2` 业务与编排可依赖 `g1`/`g0`；
+`g1` 基础能力可依赖 `g0`；`g0` 是底层框架与共享契约，不依赖任何业务包。`g2-harness-runtime`
+通过 `core.harness_types.ModelFactory` 注入模型请求实现；模型请求在 `g1-model-request`，渠道/combo 与请求策略由 `g2-model` 管理；gateway 引擎作为底层请求协议放在 `g0-gateway`，与 g0-db / g0-http 并列。
 
 ## 构建
 

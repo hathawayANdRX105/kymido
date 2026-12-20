@@ -20,14 +20,6 @@ pub const FilterConfig = struct {
     pub const initial: FilterConfig = .{};
 };
 
-test "默认配置符合文档约定" {
-    const config = FilterConfig.initial;
-    try std.testing.expectEqual(@as(usize, 0), config.words.len);
-    try std.testing.expectEqualStrings("***", config.replacement);
-    try std.testing.expect(config.filter_request);
-    try std.testing.expect(config.filter_response);
-}
-
 const __colocated_test_namespace = @This();
 
 // ---- 从 security/tests/filter.zig 就地放置的测试 ----
@@ -93,3 +85,11 @@ pub const test_security_tests_filter = struct {
         try std_ct.testing.expect(config.filter_response);
     }
 };
+
+test "默认配置符合文档约定" {
+    const config = FilterConfig.initial;
+    try std.testing.expectEqual(@as(usize, 0), config.words.len);
+    try std.testing.expectEqualStrings("***", config.replacement);
+    try std.testing.expect(config.filter_request);
+    try std.testing.expect(config.filter_response);
+}

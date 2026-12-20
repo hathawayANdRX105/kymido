@@ -1,14 +1,9 @@
-//! Harness 运行时：Agent 状态机、会话调度器与模型请求实现。
+//! Harness 运行时（g3）：Agent 状态机、会话调度器、Host Runtime 与工作区。
 pub const types = @import("core").harness_types;
 pub const Model = types.Model;
 pub const Tool = types.Tool;
 pub const agent = @import("agent.zig");
 pub const scheduler = @import("scheduler.zig");
-// 模型请求编码 / SSE 解析 / 内嵌 gateway 调用属于运行时能力，放在 runtime 内聚。
-pub const model = @import("model.zig");
-pub const OpenAiModel = model.OpenAiModel;
-pub const OpenAiConfig = model.OpenAiConfig;
-pub const Gateway = model.Gateway;
 
 pub const Agent = agent.Agent;
 pub const AgentState = agent.AgentState;
@@ -36,7 +31,6 @@ pub const Context = @import("harness_context");
 test {
     _ = agent;
     _ = scheduler;
-    _ = model;
     _ = host;
     _ = workspace;
 }

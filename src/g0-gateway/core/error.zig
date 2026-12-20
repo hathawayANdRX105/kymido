@@ -214,18 +214,6 @@ pub fn classifyHttpStatus(status: u16) ?StatusClass {
     return null;
 }
 
-test "网关错误体按状态码推导 openai type" {
-    const err = NormalizedError.fromStatus(429, "slow down");
-    const body = GatewayErrorBody.fromNormalized(&err);
-    try std.testing.expectEqualStrings("rate_limited", body.@"error".code);
-    try std.testing.expectEqualStrings("rate_limit_error", body.@"error".type);
-
-    const auth = NormalizedError.fromStatus(401, "bad key");
-    const auth_body = GatewayErrorBody.fromNormalized(&auth);
-    try std.testing.expectEqualStrings("authentication_error", auth_body.@"error".type);
-    try std.testing.expectEqualStrings("invalid_api_key", auth_body.@"error".code);
-}
-
 const __colocated_test_namespace = @This();
 
 // ---- 从 core/tests/error_status.zig 迁入的就近测试 ----
@@ -343,3 +331,15 @@ pub const test_core_tests_error_status = struct {
         try std_ct.testing.expect(!unknown.channel_scoped);
     }
 };
+
+test "网关错误体按状态码推导 openai type" {
+    const err = NormalizedError.fromStatus(429, "slow down");
+    const body = GatewayErrorBody.fromNormalized(&err);
+    try std.testing.expectEqualStrings("rate_limited", body.@"error".code);
+    try std.testing.expectEqualStrings("rate_limit_error", body.@"error".type);
+
+    const auth = NormalizedError.fromStatus(401, "bad key");
+    const auth_body = GatewayErrorBody.fromNormalized(&auth);
+    try std.testing.expectEqualStrings("authentication_error", auth_body.@"error".type);
+    try std.testing.expectEqualStrings("invalid_api_key", auth_body.@"error".code);
+}

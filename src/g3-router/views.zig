@@ -82,44 +82,6 @@ fn gitdirRoot(content: []const u8) ?[]const u8 {
     return null;
 }
 
-test "gitRoot 向上找到仓库根，没有 .git 时返回 null" {
-    var tmp = std.testing.tmpDir(.{});
-    defer tmp.cleanup();
-    try tmp.dir.makePath("repo/.git");
-    try tmp.dir.makePath("repo/sub/dir");
-    try tmp.dir.makePath("plain/dir");
-    const base = try tmp.dir.realpathAlloc(std.testing.allocator, ".");
-    defer std.testing.allocator.free(base);
-
-    const inside = try std.fs.path.join(std.testing.allocator, &.{ base, "repo/sub/dir" });
-    defer std.testing.allocator.free(inside);
-    const expected = try std.fs.path.join(std.testing.allocator, &.{ base, "repo" });
-    defer std.testing.allocator.free(expected);
-    const root = try gitRoot(std.testing.allocator, std.testing.io, inside);
-    defer if (root) |value| std.testing.allocator.free(value);
-    try std.testing.expectEqualStrings(expected, root.?);
-
-    // worktree 的 .git 是文件：按 gitdir 归到主仓库，而不是各自成组。
-    try tmp.dir.makePath("main/.git/worktrees/wt");
-    try tmp.dir.makePath("wt/sub");
-    const gitdir_line = try std.fmt.allocPrint(std.testing.allocator, "gitdir: {s}/main/.git/worktrees/wt\n", .{base});
-    defer std.testing.allocator.free(gitdir_line);
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "wt/.git", .data = gitdir_line });
-    const worktree = try std.fs.path.join(std.testing.allocator, &.{ base, "wt/sub" });
-    defer std.testing.allocator.free(worktree);
-    const main_expected = try std.fs.path.join(std.testing.allocator, &.{ base, "main" });
-    defer std.testing.allocator.free(main_expected);
-    const worktree_root = try gitRoot(std.testing.allocator, std.testing.io, worktree);
-    defer if (worktree_root) |value| std.testing.allocator.free(value);
-    try std.testing.expectEqualStrings(main_expected, worktree_root.?);
-
-    const outside = try std.fs.path.join(std.testing.allocator, &.{ base, "plain/dir" });
-    defer std.testing.allocator.free(outside);
-    const none = try gitRoot(std.testing.allocator, std.testing.io, outside);
-    defer if (none) |value| std.testing.allocator.free(value);
-    try std.testing.expectEqual(@as(?[]const u8, null), none);
-}
-
 const Workspace = struct { workspaceId: []const u8, path: []const u8, title: []const u8 };
 
 pub fn workspaces(a: std.mem.Allocator, host: *Host) ![]Workspace {
@@ -202,3 +164,41 @@ pub fn directories(a: std.mem.Allocator, listing: workspace.Listing) !dto.Harnes
 pub const SessionRow = event.SessionRow;
 pub const WorkspaceRow = event.WorkspaceRow;
 pub const HistoryMessage = event.HistoryMessage;
+
+test "gitRoot 向上找到仓库根，没有 .git 时返回 null" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.makePath("repo/.git");
+    try tmp.dir.makePath("repo/sub/dir");
+    try tmp.dir.makePath("plain/dir");
+    const base = try tmp.dir.realpathAlloc(std.testing.allocator, ".");
+    defer std.testing.allocator.free(base);
+
+    const inside = try std.fs.path.join(std.testing.allocator, &.{ base, "repo/sub/dir" });
+    defer std.testing.allocator.free(inside);
+    const expected = try std.fs.path.join(std.testing.allocator, &.{ base, "repo" });
+    defer std.testing.allocator.free(expected);
+    const root = try gitRoot(std.testing.allocator, std.testing.io, inside);
+    defer if (root) |value| std.testing.allocator.free(value);
+    try std.testing.expectEqualStrings(expected, root.?);
+
+    // worktree 的 .git 是文件：按 gitdir 归到主仓库，而不是各自成组。
+    try tmp.dir.makePath("main/.git/worktrees/wt");
+    try tmp.dir.makePath("wt/sub");
+    const gitdir_line = try std.fmt.allocPrint(std.testing.allocator, "gitdir: {s}/main/.git/worktrees/wt\n", .{base});
+    defer std.testing.allocator.free(gitdir_line);
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "wt/.git", .data = gitdir_line });
+    const worktree = try std.fs.path.join(std.testing.allocator, &.{ base, "wt/sub" });
+    defer std.testing.allocator.free(worktree);
+    const main_expected = try std.fs.path.join(std.testing.allocator, &.{ base, "main" });
+    defer std.testing.allocator.free(main_expected);
+    const worktree_root = try gitRoot(std.testing.allocator, std.testing.io, worktree);
+    defer if (worktree_root) |value| std.testing.allocator.free(value);
+    try std.testing.expectEqualStrings(main_expected, worktree_root.?);
+
+    const outside = try std.fs.path.join(std.testing.allocator, &.{ base, "plain/dir" });
+    defer std.testing.allocator.free(outside);
+    const none = try gitRoot(std.testing.allocator, std.testing.io, outside);
+    defer if (none) |value| std.testing.allocator.free(value);
+    try std.testing.expectEqual(@as(?[]const u8, null), none);
+}

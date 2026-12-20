@@ -10,8 +10,8 @@ pub const Gateway = assembly.Gateway;
 const catalog_mod = @import("gateway_catalog.zig");
 const LocalAuthGate = @import("gateway_local_gate.zig").LocalAuthGate;
 
-const config_mod = @import("gateway_config.zig");
-const Config = config_mod.Config;
+const config_mod = @import("g3_config");
+const Config = config_mod.GatewayConfig;
 
 /// 快照的长期分配器。目录代在最后一个租约释放时回收，因此分配它的分配器必须
 /// 真正实现 `free`，并且能从重载线程与请求线程同时使用。

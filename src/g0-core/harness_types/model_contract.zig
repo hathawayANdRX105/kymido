@@ -112,6 +112,35 @@ pub const Model = struct {
     }
 };
 
+
+/// 每个 turn 的模型会话：工厂创建后由 runtime 持有，turn 结束时 deinit。
+/// 运行时只依赖这一层接口，不直接依赖 gateway 或模型管理实现。
+pub const ModelSession = struct {
+    context: *anyopaque,
+    model: Model,
+    cancel_fn: *const fn (context: *anyopaque) void,
+    deinit_fn: *const fn (context: *anyopaque) void,
+
+    pub fn cancel(self: ModelSession) void {
+        self.cancel_fn(self.context);
+    }
+    pub fn deinit(self: ModelSession) void {
+        self.deinit_fn(self.context);
+    }
+};
+
+/// 模型会话工厂：由产品在启动时注入实现（g2-model），runtime 只按 per-turn
+/// RequestConfig 创建会话，不关心渠道、combo 或 gateway。
+pub const ModelFactory = struct {
+    context: *anyopaque = undefined,
+    create_fn: ?*const fn (context: *anyopaque, allocator: std.mem.Allocator, io: std.Io, config: RequestConfig) anyerror!ModelSession = null,
+
+    pub fn create(self: ModelFactory, allocator: std.mem.Allocator, io: std.Io, config: RequestConfig) !ModelSession {
+        const f = self.create_fn orelse return error.ModelRequired;
+        return f(self.context, allocator, io, config);
+    }
+};
+
 /// 思考程度：off 不发字段；其余原样作为 OpenAI 兼容的 reasoning_effort。
 pub const Thinking = enum {
     off,

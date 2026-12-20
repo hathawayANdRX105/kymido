@@ -32,7 +32,8 @@ const core = @import("core");
 const env = struct { pub const live = "KYMIDO_LIVE"; pub const live_model = "KYMIDO_LIVE_MODEL"; pub const live_api_key = "WILDTOKEN_API_KEY"; pub const base_url = "KYMIDO_BASE_URL"; };
 
 const Model = harness_runtime.Model;
-const OpenAiModel = harness_runtime.OpenAiModel;
+const model_request = @import("model_request");
+const OpenAiModel = model_request.OpenAiModel;
 const Scheduler = harness_runtime.Scheduler;
 const Storage = harness_storage.Storage;
 const tool = harness_tools;
