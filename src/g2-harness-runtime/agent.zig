@@ -1441,7 +1441,7 @@ test "tooling：连续只读调用并行执行，结果按调用顺序回收" {
     try std.testing.expect(Rendezvous.met.load(.acquire));
 
     // input, tool_call×2, tool_result×2, tool_call(完成), tool_result, final, turn_end。
-    try std.testing.expectEqual(@as(usize, 8), agent.records.items.len);
+    try std.testing.expectEqual(@as(usize, 9), agent.records.items.len);
     // 调用顺序落盘：c1 在 c2 前。
     try std.testing.expectEqualStrings("c1", agent.records.items[1].part.tool_call.id);
     try std.testing.expectEqualStrings("c2", agent.records.items[2].part.tool_call.id);
@@ -1453,8 +1453,10 @@ test "tooling：连续只读调用并行执行，结果按调用顺序回收" {
 }
 
 /// 写型工具：记录进入顺序，证明写调用不进并行组。
+/// call.id 指向响应内存，turn 结束就被释放，必须拷进静态缓冲。
 const Sequence = struct {
-    var order: [8][]const u8 = undefined;
+    var order: [8][8]u8 = undefined;
+    var lens: [8]usize = @splat(0);
     var count: usize = 0;
 
     fn reset() void {
@@ -1462,10 +1464,15 @@ const Sequence = struct {
     }
 
     fn record(id: []const u8) void {
-        if (count < order.len) {
-            order[count] = id;
-            count += 1;
-        }
+        if (count >= order.len) return;
+        const n = @min(id.len, order[count].len);
+        @memcpy(order[count][0..n], id[0..n]);
+        lens[count] = n;
+        count += 1;
+    }
+
+    fn got(i: usize) []const u8 {
+        return order[i][0..lens[i]];
     }
 };
 
@@ -1523,13 +1530,13 @@ test "tooling：写调用与读不并行，整体按调用顺序执行" {
     // 执行顺序 = 调用顺序：r1 先于 w1，w1 先于 r2（读的 5ms 睡眠若与写并行，
     // w1 会先落序）。
     try std.testing.expectEqual(@as(usize, 3), Sequence.count);
-    try std.testing.expectEqualStrings("r1", Sequence.order[0]);
-    try std.testing.expectEqualStrings("w1", Sequence.order[1]);
-    try std.testing.expectEqualStrings("r2", Sequence.order[2]);
+    try std.testing.expectEqualStrings("r1", Sequence.got(0));
+    try std.testing.expectEqualStrings("w1", Sequence.got(1));
+    try std.testing.expectEqualStrings("r2", Sequence.got(2));
 
     // 回执仍按调用顺序成对。
     // input, tool_call×3, tool_result×3, tool_call(完成), tool_result, final, turn_end。
-    try std.testing.expectEqual(@as(usize, 10), agent.records.items.len);
+    try std.testing.expectEqual(@as(usize, 11), agent.records.items.len);
     try std.testing.expectEqualStrings("r1", agent.records.items[4].part.tool_result.call_id);
     try std.testing.expectEqualStrings("w1", agent.records.items[5].part.tool_result.call_id);
     try std.testing.expectEqualStrings("r2", agent.records.items[6].part.tool_result.call_id);
@@ -1570,7 +1577,7 @@ test "tooling：混合批次里非法参数与工具失败按调用顺序回执"
     try std.testing.expect(std.meta.activeTag(reason) == .completed);
 
     // input, tool_call×3, tool_result×3, tool_call(完成), tool_result, final, turn_end。
-    try std.testing.expectEqual(@as(usize, 10), agent.records.items.len);
+    try std.testing.expectEqual(@as(usize, 12), agent.records.items.len);
     // 每个调用都有一条结果，顺序与调用一致。
     try std.testing.expectEqualStrings("bad", agent.records.items[4].part.tool_result.call_id);
     try std.testing.expect(agent.records.items[4].part.tool_result.failed);
@@ -1581,7 +1588,8 @@ test "tooling：混合批次里非法参数与工具失败按调用顺序回执"
     try std.testing.expectEqualStrings("good", agent.records.items[6].part.tool_result.call_id);
     try std.testing.expect(!agent.records.items[6].part.tool_result.failed);
     // 非法参数的工具不得执行：只有 good 进了执行序。
-    try std.testing.expectEqual(@as(usize, 2), Sequence.count);
+    try std.testing.expectEqual(@as(usize, 1), Sequence.count);
+    try std.testing.expectEqualStrings("good", Sequence.got(0));
 }
 
 test "run：超阈值先写压缩检查点，再发本轮请求" {
