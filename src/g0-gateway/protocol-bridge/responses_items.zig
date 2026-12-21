@@ -310,6 +310,15 @@ pub fn usageToValue(allocator: Allocator, usage: *const ir.Usage) Allocator.Erro
 /// 每个工具结果都是独立的 `function_call_output` 条目，文本块合并进一条 `message`。
 /// 含 N 个 `tool_result` 的消息因此展开成 N 个（+ 有正文时 1 个）条目 —— 只发第一个
 /// 会让并行工具调用的其余结果凭空消失，也不能因为存在工具结果就把正文一起吞掉。
+/// 序列化工具参数：JSON 字符串；序列化失败不得让整个请求编码失败。
+fn argumentsText(allocator: Allocator, input: Value) Allocator.Error![]const u8 {
+    if (std.json.Stringify.valueAlloc(allocator, input, .{})) |text| {
+        return text;
+    } else |_| {
+        return allocator.dupe(u8, "{}");
+    }
+}
+
 pub fn inputItemsToValue(allocator: Allocator, message: *const ir.Message) Allocator.Error![]const Value {
     var out = std.ArrayListUnmanaged(Value).empty;
     errdefer out.deinit(allocator);
@@ -317,8 +326,19 @@ pub fn inputItemsToValue(allocator: Allocator, message: *const ir.Message) Alloc
     var text = std.ArrayListUnmanaged(u8).empty;
     var has_content_block = false;
 
-    // 工具结果在 Responses 里是独立条目，不是 message 内容。
+    // 工具调用与结果在 Responses 里都是独立条目，不是 message 内容。
+    // 严格校验的上游（如 jarvisai）要求每个 `function_call_output` 的 call_id
+    // 能在本轮 input 里找到配对的 `function_call` —— 无状态重放历史 tool_use
+    // 是官方形状，不能把 assistant 的工具调用丢弃。
     for (message.content) |block| switch (block) {
+        .tool_use => |tool| {
+            var item = codec_kit.JsonObjectBuilder.init(allocator);
+            try item.text("type", "function_call");
+            try item.text("call_id", tool.id);
+            try item.text("name", tool.name);
+            try item.text("arguments", try argumentsText(allocator, tool.input));
+            try out.append(allocator, item.value());
+        },
         .tool_result => |result| {
             var item = codec_kit.JsonObjectBuilder.init(allocator);
             try item.text("type", "function_call_output");

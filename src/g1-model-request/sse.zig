@@ -164,8 +164,13 @@ pub const Accumulator = struct {
             return error.Failed;
         }
         if (std.mem.eql(u8, reason, "tool_calls") != (self.calls.items.len != 0)) return error.Failed;
-        for (self.calls.items) |builder| {
-            if (builder.id.items.len == 0 or builder.name.items.len == 0) return error.Failed;
+        // 简化的上游可能缺 id/name。空 id 补占位符；空 name 放行 —— dispatch 找不到
+        // 工具时会回一条 failed 结果给模型，模型能自我纠正，而不是整轮 fail。
+        for (self.calls.items, 0..) |*builder, i| {
+            if (builder.id.items.len == 0) {
+                const placeholder = try std.fmt.allocPrint(allocator, "call_{d}", .{i});
+                try builder.id.appendSlice(allocator, placeholder);
+            }
         }
 
         const calls = try allocator.alloc(Tool.Call, self.calls.items.len);

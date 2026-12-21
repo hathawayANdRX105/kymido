@@ -110,7 +110,12 @@ fn closeToolItem(
 ) Allocator.Error!Value {
     var item = codec_kit.JsonObjectBuilder.init(allocator);
     try item.text("type", "function_call");
-    try item.text("call_id", state.call_id);
+    // 简化的上游可能不发 `output_item.added`（name/call_id 只在那里出现），
+    // 这里至少兜住 call_id：空 id 会让下游整条流判 Failed，占位符还能工作。
+    try item.text("call_id", if (state.call_id.len != 0)
+        state.call_id
+    else
+        try std.fmt.allocPrint(allocator, "call_{d}", .{index}));
     try item.text("name", state.name);
     try item.text("arguments", state.arguments.items);
     try item.text("status", "completed");

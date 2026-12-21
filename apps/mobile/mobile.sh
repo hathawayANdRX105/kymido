@@ -56,7 +56,9 @@ pick_free_port() { # $1=优先端口（可选）；结果写入 REPLY
 }
 
 echo "[dev] building backend (sqlite) ..."
-zig build -Dengine=sqlite -Dapp=mobile --prefix "${BUILD_PREFIX}"
+# 本地开发机可能需要额外的链接参数（Android/Termux：系统库路径与 libc 描述文件）。
+# KYMIDO_DEV_ZIG_ARGS="--search-prefix ... --libc ..."，默认为空。
+zig build -Dengine=sqlite -Dapp=mobile --prefix "${BUILD_PREFIX}" ${KYMIDO_DEV_ZIG_ARGS:-}
 
 if [ "${KYMIDO_DEV_RESET:-1}" = "1" ]; then
     # 只清空本会话的库；每次启动仍是全新随机展示数据。
