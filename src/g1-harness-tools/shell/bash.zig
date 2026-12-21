@@ -14,12 +14,13 @@ pub const tool: Tool = .{
     .description = "Run terminal commands for builds, tests, package operations and other command-line work in the session working directory. " ++
         "Required command contains the complete script, for example {\"command\":\"printf '%s\\n' hello\"}. " ++
         "Quote paths with spaces and use commands installed on the execution host. Each call starts a fresh process, so directory changes and variables do not persist between calls. " ++
-        "Commands may read or modify paths outside the working directory. Calls time out after 30 seconds and each output stream is limited to 32 KiB. " ++
+        "Commands may read or modify paths outside the working directory. Calls time out after 3 minutes by default; pass timeout (milliseconds) to change it up to 10 minutes, and each output stream is limited to 32 KiB. " ++
         "A nonzero exit code marks the result failed, and stderr is returned separately in the output.",
     .risk = .write,
     .parameters = .{
         .properties = &.{
             .{ .name = "command", .kind = .string, .description = "Shell command line." },
+            .{ .name = "timeout", .kind = .integer, .description = "Optional timeout in milliseconds before the command is stopped; defaults to 180000 (3 minutes), maximum 600000 (10 minutes). Raise it for long builds or test runs." },
         },
         .required = &.{"command"},
     },
@@ -101,4 +102,23 @@ test "bash：输出超限被截断标 failed" {
     defer std.testing.allocator.free(res.output);
     try std.testing.expect(res.failed);
     try std.testing.expect(std.mem.indexOf(u8, res.output, "output exceeded") != null);
+}
+
+test "bash：timeout 覆盖默认超时" {
+    var environ = try std.process.Environ.createMap(std.testing.environ, std.testing.allocator);
+    defer environ.deinit();
+    var profile = try PlatformProfile.detect(std.testing.allocator, std.testing.io, &environ);
+    defer profile.deinit();
+    if (profile.bash == null) return error.SkipZigTest;
+
+    var configured_tool = tool;
+    configured_tool.context = &profile.bash.?;
+    var sandbox = try utils.Sandbox.init(std.testing.allocator);
+    defer sandbox.deinit(std.testing.allocator);
+
+    const res = try configured_tool.invoke(std.testing.allocator, .{ .id = "c1", .name = "bash", .arguments = "{\"command\":\"sleep 5\",\"timeout\":1000}" }, sandbox.env());
+    defer std.testing.allocator.free(res.call_id);
+    defer std.testing.allocator.free(res.output);
+    try std.testing.expect(res.failed);
+    try std.testing.expect(std.mem.indexOf(u8, res.output, "timed out after 1000ms") != null);
 }

@@ -16,9 +16,9 @@ pub const tool: Tool = .{
         "{\"path\":\"note.txt\",\"content\":\"hello\\n\"} creates a file and missing parent directories. " ++
         "For an existing file, read it first and pass its file_hash as expected_hash. Omit both range " ++
         "fields to replace the whole file. " ++
-        "{\"path\":\"note.txt\",\"start_line\":2,\"line_count\":2,\"content\":\"first\\nsecond\\nthird\",\"expected_hash\":\"<file_hash>\"} " ++
-        "replaces two lines with three. Set line_count to 0 to insert before start_line. To append, use " ++
-        "the total line count from read plus 1 as start_line and set line_count to 0. Copy content without " ++
+        "{\"path\":\"note.txt\",\"offset\":2,\"limit\":2,\"content\":\"first\\nsecond\\nthird\",\"expected_hash\":\"<file_hash>\"} " ++
+        "replaces two lines with three. Set limit to 0 to insert before offset. To append, use " ++
+        "the total line count from read plus 1 as offset and set limit to 0. Copy content without " ++
         "read's line-number prefixes. Empty content deletes the selected lines or empties the whole file " ++
         "when no range is given. Range edits keep nearby line endings and the file's final newline state. " ++
         "Writes are atomic, and success returns a file_hash for the next edit. If the hash or range is stale, " ++
@@ -31,8 +31,8 @@ pub const tool: Tool = .{
         .properties = &.{
             .{ .name = "path", .kind = .string, .description = "Required path relative to the session working directory. A path using .. to leave it is rejected." },
             .{ .name = "content", .kind = .string, .description = "Required replacement text. Without range fields, replaces the whole file. In range mode, replaces the selected lines and may contain any number of lines. Empty text deletes the selected range." },
-            .{ .name = "start_line", .kind = .integer, .description = "Optional first line, starting at 1. Requires an existing file. Omit it and line_count to replace the whole file." },
-            .{ .name = "line_count", .kind = .integer, .description = "Optional nonnegative count. Requires start_line and defaults to 1. Zero inserts before start_line. For append, use total_lines+1 from read with zero. The range must fit in the file." },
+            .{ .name = "offset", .kind = .integer, .description = "Optional first line, starting at 1. Requires an existing file. Omit it and limit to replace the whole file." },
+            .{ .name = "limit", .kind = .integer, .description = "Optional nonnegative count. Requires offset and defaults to 1. Zero inserts before offset. For append, use total_lines+1 from read with zero. The range must fit in the file." },
             .{ .name = "expected_hash", .kind = .string, .description = "Required for an existing file. Use the 64-character file_hash from read or the last successful write. Omit when creating a new file." },
         },
         .required = &.{ "path", "content" },
@@ -224,8 +224,8 @@ const TestRequest = struct {
     path: []const u8,
     content: []const u8,
     // 全文测试省略范围，已有文件测试显式提供 hash。
-    start_line: ?i64 = null,
-    line_count: ?i64 = null,
+    offset: ?i64 = null,
+    limit: ?i64 = null,
     expected_hash: ?[]const u8 = null,
 };
 
@@ -249,7 +249,7 @@ test "write：read 的 hash 支持单行块改写和全文覆盖，新 hash 可�
     const read_result = try @import("../read/read.zig").tool.invoke(std.testing.allocator, .{
         .id = "read-first",
         .name = "read",
-        .arguments = "{\"path\":\"text.txt\",\"start_line\":2}",
+        .arguments = "{\"path\":\"text.txt\",\"offset\":2}",
     }, sandbox.env());
     defer std.testing.allocator.free(read_result.call_id);
     defer std.testing.allocator.free(read_result.output);
@@ -259,7 +259,7 @@ test "write：read 的 hash 支持单行块改写和全文覆盖，新 hash 可�
     const changed = try testRequest(std.testing.allocator, sandbox.env(), .{
         .path = "text.txt",
         .content = "甲\n乙\n",
-        .start_line = 2,
+        .offset = 2,
         .expected_hash = initial_hash,
     });
     defer std.testing.allocator.free(changed.call_id);
@@ -292,10 +292,10 @@ test "write：缺失过期或非法 hash 与越界范围保持原文" {
         .{ .path = "text.txt", .content = "lost", .expected_hash = &file_version.hash("stale") },
         .{ .path = "text.txt", .content = "lost", .expected_hash = "bad" },
         .{ .path = "text.txt", .content = "lost", .expected_hash = &invalid_digest },
-        .{ .path = "text.txt", .content = "lost", .start_line = 2, .line_count = 2, .expected_hash = &digest },
-        .{ .path = "text.txt", .content = "lost", .start_line = 0, .expected_hash = &digest },
-        .{ .path = "text.txt", .content = "lost", .line_count = 1, .expected_hash = &digest },
-        .{ .path = "text.txt", .content = "lost", .start_line = 1, .line_count = -1, .expected_hash = &digest },
+        .{ .path = "text.txt", .content = "lost", .offset = 2, .limit = 2, .expected_hash = &digest },
+        .{ .path = "text.txt", .content = "lost", .offset = 0, .expected_hash = &digest },
+        .{ .path = "text.txt", .content = "lost", .limit = 1, .expected_hash = &digest },
+        .{ .path = "text.txt", .content = "lost", .offset = 1, .limit = -1, .expected_hash = &digest },
     };
 
     for (requests) |request| {
@@ -315,8 +315,8 @@ test "write：插入删除空文件以及无末尾换行保持行语义" {
     const inserted = try testRequest(std.testing.allocator, sandbox.env(), .{
         .path = "text.txt",
         .content = "c\n",
-        .start_line = 3,
-        .line_count = 0,
+        .offset = 3,
+        .limit = 0,
         .expected_hash = &file_version.hash("a\nb"),
     });
     defer std.testing.allocator.free(inserted.call_id);
@@ -327,8 +327,8 @@ test "write：插入删除空文件以及无末尾换行保持行语义" {
     const deleted = try testRequest(std.testing.allocator, sandbox.env(), .{
         .path = "text.txt",
         .content = "",
-        .start_line = 2,
-        .line_count = 2,
+        .offset = 2,
+        .limit = 2,
         .expected_hash = &file_version.hash("a\nb\nc"),
     });
     defer std.testing.allocator.free(deleted.call_id);
@@ -340,8 +340,8 @@ test "write：插入删除空文件以及无末尾换行保持行语义" {
     const empty = try testRequest(std.testing.allocator, sandbox.env(), .{
         .path = "empty.txt",
         .content = "first",
-        .start_line = 1,
-        .line_count = 0,
+        .offset = 1,
+        .limit = 0,
         .expected_hash = &file_version.hash(""),
     });
     defer std.testing.allocator.free(empty.call_id);
@@ -367,7 +367,7 @@ test "write：大文件范围改写按块复制并保留 CRLF 与跨块 UTF-8" {
     contents[64 * 1024 + 1] = 0x8c;
     try sandbox.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "large.txt", .data = contents });
     const before_hash = file_version.hash(contents);
-    const expected = try line_edit.replace(std.testing.allocator, contents, .{ .start_line = 2, .line_count = 2 }, "甲\n乙");
+    const expected = try line_edit.replace(std.testing.allocator, contents, .{ .offset = 2, .limit = 2 }, "甲\n乙");
     defer std.testing.allocator.free(expected);
 
     // 范围变换只依赖块缓冲，禁止分配与源文件等大的输出副本。
@@ -377,8 +377,8 @@ test "write：大文件范围改写按块复制并保留 CRLF 与跨块 UTF-8" {
     const res = try testRequest(bounded.allocator(), sandbox.env(), .{
         .path = "large.txt",
         .content = "甲\n乙",
-        .start_line = 2,
-        .line_count = 2,
+        .offset = 2,
+        .limit = 2,
         .expected_hash = &before_hash,
     });
     defer bounded.allocator().free(res.call_id);
@@ -403,13 +403,13 @@ test "write：大文件范围改写按块复制并保留 CRLF 与跨块 UTF-8" {
     try sandbox.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "large.txt", .data = tail_source });
     const tail_count = line_range.count(tail_source);
     const tail_hash = file_version.hash(tail_source);
-    const after_delete = try line_edit.replace(std.testing.allocator, tail_source, .{ .start_line = tail_count, .line_count = 1 }, "");
+    const after_delete = try line_edit.replace(std.testing.allocator, tail_source, .{ .offset = tail_count, .limit = 1 }, "");
     defer std.testing.allocator.free(after_delete);
     const deleted = try testRequest(std.testing.allocator, sandbox.env(), .{
         .path = "large.txt",
         .content = "",
-        .start_line = @intCast(tail_count),
-        .line_count = 1,
+        .offset = @intCast(tail_count),
+        .limit = 1,
         .expected_hash = &tail_hash,
     });
     try std.testing.expect(!deleted.failed);
@@ -419,13 +419,13 @@ test "write：大文件范围改写按块复制并保留 CRLF 与跨块 UTF-8" {
 
     const append_hash = file_version.hash(after_delete);
     const append_line = line_range.count(after_delete) + 1;
-    const after_append = try line_edit.replace(std.testing.allocator, after_delete, .{ .start_line = append_line, .line_count = 0 }, "tail");
+    const after_append = try line_edit.replace(std.testing.allocator, after_delete, .{ .offset = append_line, .limit = 0 }, "tail");
     defer std.testing.allocator.free(after_append);
     const appended = try testRequest(std.testing.allocator, sandbox.env(), .{
         .path = "large.txt",
         .content = "tail",
-        .start_line = @intCast(append_line),
-        .line_count = 0,
+        .offset = @intCast(append_line),
+        .limit = 0,
         .expected_hash = &append_hash,
     });
     try std.testing.expect(!appended.failed);
@@ -456,7 +456,7 @@ test "write：小源文件的超大替换内容走流式原子路径" {
     const res = try testRequest(std.testing.allocator, sandbox.env(), .{
         .path = "small.txt",
         .content = content,
-        .start_line = 1,
+        .offset = 1,
         .expected_hash = &digest,
     });
     defer std.testing.allocator.free(res.call_id);
@@ -517,8 +517,8 @@ test "write：叶子符号链接及不存在文件的范围写被拒绝" {
     const missing = try testRequest(std.testing.allocator, sandbox.env(), .{
         .path = "missing.txt",
         .content = "new",
-        .start_line = 1,
-        .line_count = 0,
+        .offset = 1,
+        .limit = 0,
     });
     try utils.expectResult(std.testing.allocator, missing, "no such file", true);
 }
@@ -613,7 +613,7 @@ test "write：任意分配失败均保留原文，不出现已提交却报失败
     const arguments = try std.json.Stringify.valueAlloc(std.testing.allocator, TestRequest{
         .path = "text.txt",
         .content = "after",
-        .start_line = 1,
+        .offset = 1,
         .expected_hash = &digest,
     }, .{ .emit_null_optional_fields = false });
     defer std.testing.allocator.free(arguments);

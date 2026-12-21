@@ -32,7 +32,7 @@ pub fn replace(
     var prefix = contents[0..span.start];
     const suffix = contents[span.end..];
 
-    if (range.line_count > 0 and replacement.len == 0 and suffix.len == 0 and !terminated) {
+    if (range.limit > 0 and replacement.len == 0 and suffix.len == 0 and !terminated) {
         if (std.mem.endsWith(u8, prefix, "\r\n")) {
             prefix = prefix[0 .. prefix.len - 2];
         } else if (std.mem.endsWith(u8, prefix, "\n")) {
@@ -85,7 +85,7 @@ test "小文件范围改写：插入删除保留块外字节和末行状态" {
     };
 
     for (cases) |case| {
-        const actual = try replace(std.testing.allocator, case.before, .{ .start_line = case.start, .line_count = case.count }, case.replacement);
+        const actual = try replace(std.testing.allocator, case.before, .{ .offset = case.start, .limit = case.count }, case.replacement);
         defer std.testing.allocator.free(actual);
         try std.testing.expectEqualStrings(case.after, actual);
     }

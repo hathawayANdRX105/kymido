@@ -139,7 +139,7 @@ pub fn failure(allocator: std.mem.Allocator, call: Tool.Call, err: anyerror) Too
     const message = switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.InvalidArguments => "invalid arguments: expected a non-empty path and valid tool arguments",
-        error.InvalidRange => "invalid range: start_line must be positive; line_count requires start_line and must be positive for read or non-negative for write",
+        error.InvalidRange => "invalid range: offset must be positive; limit requires offset and must be positive for read or non-negative for write",
         error.RangeOutOfBounds => "line range is outside the file; read the current file and retry",
         error.InvalidHash => "expected_hash must contain all 64 hexadecimal characters from read's file_hash",
         error.HashRequired => "expected_hash is required to modify an existing file; read it first",

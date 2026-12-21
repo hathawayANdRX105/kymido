@@ -30,10 +30,10 @@ pub const OutputInfo = struct {
 };
 
 fn isLastSelectedLine(line_number: u64, range: line_range.Range) bool {
-    if (range.line_count == 0) return false;
-    const start_line: u64 = @intCast(range.start_line);
-    if (line_number < start_line) return false;
-    return line_number - start_line == @as(u64, @intCast(range.line_count)) - 1;
+    if (range.limit == 0) return false;
+    const offset: u64 = @intCast(range.offset);
+    if (line_number < offset) return false;
+    return line_number - offset == @as(u64, @intCast(range.limit)) - 1;
 }
 
 pub fn scan(
@@ -54,8 +54,8 @@ pub fn scan(
     var previous_byte: ?u8 = null;
     var last_newline_crlf = false;
     var selected_newline_crlf: ?bool = null;
-    var start_offset: ?u64 = if (requested == null or requested.?.start_line == 1) 0 else null;
-    var end_offset: ?u64 = if (requested) |range| if (range.line_count == 0 and range.start_line == 1) 0 else null else null;
+    var start_offset: ?u64 = if (requested == null or requested.?.offset == 1) 0 else null;
+    var end_offset: ?u64 = if (requested) |range| if (range.limit == 0 and range.offset == 1) 0 else null else null;
     var prefix_ends_newline = false;
     var prefix_width: usize = 0;
 
@@ -95,12 +95,12 @@ pub fn scan(
             line_number += 1;
             line_start = absolute_newline + 1;
             if (requested) |range| {
-                if (start_offset == null and line_number == range.start_line) {
+                if (start_offset == null and line_number == range.offset) {
                     start_offset = line_start;
                     prefix_ends_newline = true;
                     prefix_width = if (last_newline_crlf) 2 else 1;
                 }
-                if (range.line_count == 0 and start_offset != null) end_offset = start_offset;
+                if (range.limit == 0 and start_offset != null) end_offset = start_offset;
             }
 
             previous_byte = '\n';
@@ -118,7 +118,7 @@ pub fn scan(
     if (line_has_bytes) {
         total_lines += 1;
         if (requested) |range| {
-            if (start_offset == null and line_number == range.start_line) {
+            if (start_offset == null and line_number == range.offset) {
                 start_offset = line_start;
                 prefix_ends_newline = line_start > 0;
                 prefix_width = if (last_newline_crlf) 2 else if (prefix_ends_newline) 1 else 0;
@@ -133,26 +133,26 @@ pub fn scan(
     if (requested) |range| {
         const total_lines_usize = std.math.cast(usize, total_lines) orelse return error.RangeOutOfBounds;
         _ = try line_range.selectedCount(range, total_lines_usize, .write);
-        if (start_offset == null and range.start_line == total_lines + 1) {
+        if (start_offset == null and range.offset == total_lines + 1) {
             start_offset = size;
             prefix_ends_newline = terminated;
             prefix_width = if (terminated) if (last_newline_crlf) 2 else 1 else 0;
         }
         const start = start_offset orelse return error.RangeOutOfBounds;
-        if (range.line_count == 0) end_offset = start;
+        if (range.limit == 0) end_offset = start;
         const end = end_offset orelse return error.RangeOutOfBounds;
         if (end < start) return error.RangeOutOfBounds;
         const span = line_range.Span{
             .start = @intCast(start),
             .end = @intCast(end),
-            .start_line = range.start_line,
-            .line_count = range.line_count,
+            .offset = range.offset,
+            .limit = range.limit,
         };
         const suffix_empty = end == size;
         const digest = hasher.final();
         return .{
             .span = span,
-            .prefix_trim_bytes = if (range.line_count > 0 and suffix_empty and !terminated) @min(prefix_width, @as(usize, @intCast(start))) else 0,
+            .prefix_trim_bytes = if (range.limit > 0 and suffix_empty and !terminated) @min(prefix_width, @as(usize, @intCast(start))) else 0,
             .digest = digest,
             .newline_crlf = selected_newline_crlf orelse last_newline_crlf,
             .prefix_ends_newline = prefix_ends_newline,
@@ -162,7 +162,7 @@ pub fn scan(
     }
 
     return .{
-        .span = .{ .start = 0, .end = @intCast(size), .start_line = if (total_lines == 0) 0 else 1, .line_count = @intCast(total_lines) },
+        .span = .{ .start = 0, .end = @intCast(size), .offset = if (total_lines == 0) 0 else 1, .limit = @intCast(total_lines) },
         .prefix_trim_bytes = 0,
         .digest = hasher.final(),
         .newline_crlf = false,
@@ -315,8 +315,8 @@ test "write scan：极大行范围不发生终点加法溢出" {
     try std.testing.expectError(
         error.RangeOutOfBounds,
         scan(file, std.testing.io, identity, 13, .{
-            .start_line = std.math.maxInt(usize),
-            .line_count = std.math.maxInt(usize),
+            .offset = std.math.maxInt(usize),
+            .limit = std.math.maxInt(usize),
         }),
     );
 }

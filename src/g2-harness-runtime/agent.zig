@@ -12,6 +12,7 @@
 //! - 纠正通过下一请求的 system 提醒传达，不伪造用户消息或改写历史。
 
 const std = @import("std");
+const builtin = @import("builtin");
 const types = @import("core").harness_types;
 const Tool = types.Tool;
 const Model = types.Model;
@@ -527,8 +528,10 @@ pub const Agent = struct {
         return .{ .model_response = .{ .has_tool_calls = response.tool_calls.len != 0 } };
     }
 
-    /// tooling 的工作：依次执行普通工具调用并落结果记录。complete_task 已在
+    /// tooling 的工作：执行普通工具调用并落结果记录。complete_task 已在
     /// modeling 终止 turn（报告即终止），永远不会进入这里。
+    /// 批内调用分组执行：连续的只读工具组成一个并行组，其余（写工具、未找
+    /// 到、参数非法）顺序执行并作为屏障；结果永远按调用顺序回收。
     fn tooling(
         self: *Agent,
         ctx: *TurnCtx,
@@ -538,19 +541,150 @@ pub const Agent = struct {
         control: Control,
     ) AgentEvent {
         const calls = if (ctx.response) |response| response.tool_calls else &.{};
-        for (calls) |call| {
+        var index: usize = 0;
+        while (index < calls.len) {
             if (control.cancelled() or self.turnCancelled()) {
                 ctx.terminal = .cancelled;
                 return .cancel_requested;
             }
+            // 收集下一段连续只读调用，截断到并行上限。
+            var end = index;
+            while (end < calls.len and end - index < max_parallel_reads) {
+                const call = calls[end];
+                const tool = findTool(tools, call.name) orelse break;
+                if (tool.risk != .read) break;
+                end += 1;
+            }
+            if (end > index) {
+                const group = calls[index..end];
+                self.runReadGroup(tools, ctx, group, observer, env) catch |err| {
+                    ctx.terminal = .{ .failed = @errorName(err) };
+                    return .turn_stopped;
+                };
+                index = end;
+                continue;
+            }
+            const call = calls[index];
             self.dispatch(tools, ctx.turn_id, call, observer, env) catch |err| {
                 ctx.terminal = .{ .failed = @errorName(err) };
                 return .turn_stopped;
             };
+            index += 1;
         }
 
         ctx.deinitResponse();
         return .tool_result;
+    }
+
+    const max_parallel_reads: usize = 8;
+
+    /// 一次并行调用的回收槽：结果与失败名称由工作线程填充，主线程 join 后
+    /// 按调用顺序逐个回收。字段全部 arena/page 分配，不碰 Agent。
+    const ReadSlot = struct {
+        result: Tool.Result = .{ .call_id = "", .output = "", .failed = false },
+        failed_err: bool = false,
+        err_name: []const u8 = "",
+        /// 参数校验失败的文案，此时工具不得执行。
+        invalid: bool = false,
+        invalid_message: []const u8 = "",
+        /// 已被工作线程（或顺序回退）执行过，回退路径不得重复执行。
+        executed: bool = false,
+    };
+
+    /// 一组只读调用：并行执行工具本身，串行回收结果。线程只用独立 arena，
+    /// 不碰 Agent 的分配器与记录；主线程 join 后把结果拷进会话分配器再发
+    /// 事件、落盘，工作线程的内存随 arena 释放。spawn 失败时退回顺序执行，
+    /// 结果顺序不变。参数非法的调用不 spawn，按 dispatch 语义回错误文案。
+    fn runReadGroup(
+        self: *Agent,
+        tools: []const Tool,
+        ctx: *TurnCtx,
+        group: []const Tool.Call,
+        observer: Observer,
+        env: Tool.Env,
+    ) std.mem.Allocator.Error!void {
+        for (group) |call| emitTool(observer, .{ .call = call });
+
+        var slots: [max_parallel_reads]ReadSlot = undefined;
+        for (&slots) |*slot| slot.* = .{};
+        var threads: [max_parallel_reads]std.Thread = undefined;
+        var spawned: usize = 0;
+        var arenas: [max_parallel_reads]std.heap.ArenaAllocator = undefined;
+        for (&arenas) |*arena| arena.* = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        var parallel = group.len <= max_parallel_reads and !builtin.single_threaded;
+        if (parallel) {
+            for (group, 0..) |call, i| {
+                const tool = findTool(tools, call.name) orelse continue;
+                const allocator = ctx.allocator;
+                if (validateArguments(allocator, tool, call.arguments) catch null) |message| {
+                    defer allocator.free(message);
+                    slots[i].invalid = true;
+                    slots[i].invalid_message = allocator.dupe(u8, message) catch "";
+                    continue;
+                }
+                threads[spawned] = std.Thread.spawn(.{}, readWorker, .{ tool, call, env, &slots[i], &arenas[i] }) catch {
+                    parallel = false;
+                    break;
+                };
+                spawned += 1;
+                slots[i].executed = true;
+            }
+        }
+        if (!parallel) {
+            for (threads[0..spawned]) |*thread| thread.join();
+            spawned = 0;
+            for (group, 0..) |call, i| {
+                const slot = &slots[i];
+                if (slot.invalid or slot.executed) continue;
+                const tool = findTool(tools, call.name) orelse continue;
+                readWorker(tool, call, env, slot, &arenas[i]);
+                slot.executed = true;
+            }
+        } else {
+            for (threads[0..spawned]) |*thread| thread.join();
+        }
+
+        for (group, 0..) |call, i| {
+            defer arenas[i].deinit();
+            defer if (slots[i].invalid) ctx.allocator.free(slots[i].invalid_message);
+            const slot = &slots[i];
+            const allocator = ctx.allocator;
+            if (slot.invalid) {
+                const result: Tool.Result = .{ .call_id = call.id, .output = slot.invalid_message, .failed = true };
+                emitTool(observer, .{ .result = result });
+                try self.append(ctx.turn_id, .{ .tool_result = result });
+            } else if (slot.failed_err) {
+                const output = try std.fmt.allocPrint(allocator, "tool failed: {s}", .{slot.err_name});
+                defer allocator.free(output);
+                const result: Tool.Result = .{ .call_id = call.id, .output = output, .failed = true };
+                emitTool(observer, .{ .result = result });
+                try self.append(ctx.turn_id, .{ .tool_result = result });
+            } else {
+                const owned = try allocator.dupe(u8, slot.result.output);
+                defer allocator.free(owned);
+                const id = try allocator.dupe(u8, slot.result.call_id);
+                defer allocator.free(id);
+                const result: Tool.Result = .{ .call_id = id, .output = owned, .failed = slot.result.failed };
+                emitTool(observer, .{ .result = result });
+                try self.append(ctx.turn_id, .{ .tool_result = result });
+            }
+        }
+    }
+
+    /// 工作线程本体：独立 arena 上 invoke，失败只记名称，不碰主线程内存。
+    fn readWorker(
+        tool: Tool,
+        call: Tool.Call,
+        env: Tool.Env,
+        slot: *ReadSlot,
+        arena: *std.heap.ArenaAllocator,
+    ) void {
+        const result = tool.invoke(arena.allocator(), call, env) catch |err| {
+            slot.failed_err = true;
+            slot.err_name = @errorName(err);
+            return;
+        };
+        slot.result = result;
     }
 
     /// 执行一次工具调用。先给观察者发 call 事件，再把结果事件与记录一起落盘。

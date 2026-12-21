@@ -12,15 +12,15 @@ const max_checkpoints = 513;
 const cache_slots = 8;
 
 pub const Request = struct {
-    start_line: u64 = 1,
-    line_count: ?u64 = null,
+    offset: u64 = 1,
+    limit: ?u64 = null,
     allow_empty: bool = true,
 };
 
 pub const Page = struct {
     body: []u8,
     returned_lines: u64,
-    next_start_line: ?u64,
+    next_offset: ?u64,
     total_lines: u64,
     digest: file_version.Hash,
 
@@ -160,9 +160,9 @@ const PageBuilder = struct {
     }
 
     fn shouldCapture(self: *const PageBuilder, line_number: u64) bool {
-        if (self.stopped_for_size or line_number < self.request.start_line) return false;
-        if (self.request.line_count) |count| {
-            if (line_number - self.request.start_line >= count) return false;
+        if (self.stopped_for_size or line_number < self.request.offset) return false;
+        if (self.request.limit) |count| {
+            if (line_number - self.request.offset >= count) return false;
         }
         return true;
     }
@@ -204,27 +204,27 @@ const PageBuilder = struct {
         try self.body.append(self.allocator, '\n');
         self.active_line = false;
         self.returned_lines += 1;
-        if (self.request.line_count) |count| {
+        if (self.request.limit) |count| {
             if (self.returned_lines >= count) self.stopped_for_size = true;
         }
     }
 
     fn finish(self: *PageBuilder, total_lines: u64, digest: file_version.Hash) !Page {
-        const available = if (self.request.start_line > total_lines)
+        const available = if (self.request.offset > total_lines)
             0
         else
-            total_lines - self.request.start_line + 1;
-        const requested = if (self.request.line_count) |count| @min(count, available) else available;
+            total_lines - self.request.offset + 1;
+        const requested = if (self.request.limit) |count| @min(count, available) else available;
         if (self.returned_lines == 0 and requested > 0) return error.OutputTooLarge;
 
         const next = if (self.returned_lines < requested)
-            self.request.start_line + self.returned_lines
+            self.request.offset + self.returned_lines
         else
             null;
         return .{
             .body = try self.body.toOwnedSlice(self.allocator),
             .returned_lines = self.returned_lines,
-            .next_start_line = next,
+            .next_offset = next,
             .total_lines = total_lines,
             .digest = digest,
         };
@@ -266,12 +266,12 @@ fn processChunk(
 }
 
 fn validateRequest(request: Request, total_lines: u64) error{ InvalidRange, RangeOutOfBounds }!void {
-    if (request.start_line == 0 or (request.line_count != null and request.line_count.? == 0)) return error.InvalidRange;
+    if (request.offset == 0 or (request.limit != null and request.limit.? == 0)) return error.InvalidRange;
     if (total_lines == 0) {
-        if (request.allow_empty and request.start_line == 1 and request.line_count == null) return;
+        if (request.allow_empty and request.offset == 1 and request.limit == null) return;
         return error.RangeOutOfBounds;
     }
-    if (request.start_line > total_lines) return error.RangeOutOfBounds;
+    if (request.offset > total_lines) return error.RangeOutOfBounds;
 }
 
 pub fn renderBuffer(allocator: std.mem.Allocator, contents: []const u8, request: Request) !Page {
@@ -354,7 +354,7 @@ pub fn renderCached(
 
     var checkpoint = metadata.checkpoints[0];
     for (metadata.checkpoints[0..metadata.checkpoint_len]) |candidate| {
-        if (candidate.line > request.start_line) break;
+        if (candidate.line > request.offset) break;
         checkpoint = candidate;
     }
 

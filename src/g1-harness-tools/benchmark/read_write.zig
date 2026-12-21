@@ -101,7 +101,7 @@ fn runSize(
 
     const total_lines = std.mem.count(u8, contents, "\n");
     const range_start = total_lines - 1;
-    const range_args = try std.fmt.allocPrint(allocator, "{{\"path\":\"{s}\",\"start_line\":{d},\"line_count\":2}}", .{ path, range_start });
+    const range_args = try std.fmt.allocPrint(allocator, "{{\"path\":\"{s}\",\"offset\":{d},\"limit\":2}}", .{ path, range_start });
     defer allocator.free(range_args);
     var range_samples: [sample_count]i64 = undefined;
     for (&range_samples) |*sample| {
@@ -116,7 +116,7 @@ fn runSize(
     var write_samples: [sample_count]i64 = undefined;
     for (&write_samples) |*sample| {
         try dir.writeFile(io, .{ .sub_path = path, .data = contents });
-        const arguments = try std.fmt.allocPrint(allocator, "{{\"path\":\"{s}\",\"start_line\":{d},\"content\":\"changed\",\"expected_hash\":\"{s}\"}}", .{ path, range_start, expected_hash });
+        const arguments = try std.fmt.allocPrint(allocator, "{{\"path\":\"{s}\",\"offset\":{d},\"content\":\"changed\",\"expected_hash\":\"{s}\"}}", .{ path, range_start, expected_hash });
         defer allocator.free(arguments);
 
         const start = std.Io.Clock.awake.now(io);

@@ -11,21 +11,21 @@ pub const tool: Tool = .{
     .name = "read",
     .description = "Read a text file or selected lines. Use grep to find an unknown path or line, then read " ++
         "the surrounding text. Example: {\"path\":\"src/config.zig\"} reads the whole file. " ++
-        "{\"path\":\"src/config.zig\",\"start_line\":24,\"line_count\":8} reads lines 24 through 31. " ++
-        "Results include original line numbers and file_hash for write.expected_hash. If next_start_line " ++
+        "{\"path\":\"src/config.zig\",\"offset\":24,\"limit\":8} reads lines 24 through 31. " ++
+        "Results include original line numbers and file_hash for write.expected_hash. If next_offset " ++
         "appears, continue from it. For a bounded request, subtract returned lines from the requested " ++
-        "count. To continue through EOF, use TOTAL-next_start_line+1 from the read result as line_count. " ++
+        "count. To continue through EOF, use TOTAL-next_offset+1 from the read result as limit. " ++
         "Omit both range fields " ++
-        "to read the whole file. With start_line set, line_count defaults to 1. A line_count requires " ++
-        "start_line, and a count extending past EOF reads through EOF. Empty files are readable. If the file " ++
+        "to read the whole file. With offset set, limit defaults to 1. A limit requires " ++
+        "offset, and a count extending past EOF reads through EOF. Empty files are readable. If the file " ++
         "is binary, over 512 MiB, or has a line too large to return, use bash with a targeted command. " ++
         "If the file changes before an edit, read it again.",
     .risk = .read,
     .parameters = .{
         .properties = &.{
             .{ .name = "path", .kind = .string, .description = "Required path relative to the session working directory. A path using .. to leave it is rejected. Reads follow symlinks." },
-            .{ .name = "start_line", .kind = .integer, .description = "Optional first line, starting at 1. Omit it and line_count to read the whole file. A start beyond EOF fails." },
-            .{ .name = "line_count", .kind = .integer, .description = "Optional positive count. Requires start_line and defaults to 1. A count extending past EOF reads through EOF." },
+            .{ .name = "offset", .kind = .integer, .description = "Optional first line, starting at 1. Omit it and limit to read the whole file. An offset beyond EOF fails." },
+            .{ .name = "limit", .kind = .integer, .description = "Optional positive count. Requires offset and defaults to 1. A count extending past EOF reads through EOF." },
         },
         .required = &.{"path"},
     },
@@ -45,7 +45,7 @@ fn execute(allocator: std.mem.Allocator, call: Tool.Call, env: Tool.Env) !Tool.R
     if (path.len == 0) return error.InvalidArguments;
     const range = try line_range.parse(args);
     const request: stream.Request = if (range) |selected|
-        .{ .start_line = @intCast(selected.start_line), .line_count = @intCast(selected.line_count), .allow_empty = false }
+        .{ .offset = @intCast(selected.offset), .limit = @intCast(selected.limit), .allow_empty = false }
     else
         .{};
     const resolved = try utils.resolveInCwd(allocator, env, path);
@@ -75,7 +75,7 @@ fn execute(allocator: std.mem.Allocator, call: Tool.Call, env: Tool.Env) !Tool.R
     var output: std.ArrayList(u8) = .empty;
     defer output.deinit(allocator);
     var header_buffer: [192]u8 = undefined;
-    const first_line = if (page.returned_lines == 0) 0 else request.start_line;
+    const first_line = if (page.returned_lines == 0) 0 else request.offset;
     const last_line = if (page.returned_lines == 0) 0 else first_line + page.returned_lines - 1;
     const header = try std.fmt.bufPrint(&header_buffer, "file_hash: {s}\nlines: {d}-{d}/{d}\n", .{
         &page.digest,
@@ -84,9 +84,9 @@ fn execute(allocator: std.mem.Allocator, call: Tool.Call, env: Tool.Env) !Tool.R
         page.total_lines,
     });
     try output.appendSlice(allocator, header);
-    if (page.next_start_line) |next| {
+    if (page.next_offset) |next| {
         var next_buffer: [48]u8 = undefined;
-        const line = try std.fmt.bufPrint(&next_buffer, "next_start_line: {d}\n", .{next});
+        const line = try std.fmt.bufPrint(&next_buffer, "next_offset: {d}\n", .{next});
         try output.appendSlice(allocator, line);
     }
     try output.appendSlice(allocator, page.body);
@@ -137,8 +137,8 @@ test "read：范围分页保留行号、CRLF 和完整文件 hash" {
     try sandbox.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "text.txt", .data = contents });
 
     const requests = [_][]const u8{
-        "{\"path\":\"text.txt\",\"start_line\":2}",
-        "{\"path\":\"text.txt\",\"start_line\":2,\"line_count\":100}",
+        "{\"path\":\"text.txt\",\"offset\":2}",
+        "{\"path\":\"text.txt\",\"offset\":2,\"limit\":100}",
     };
     const bodies = [_][]const u8{ "lines: 2-2/3\n2: 乙\n", "lines: 2-3/3\n2: 乙\n3: 丙\n" };
     for (requests, bodies) |arguments, body| {
@@ -164,11 +164,11 @@ test "read：大行分页不截断行，空文件与非法范围处理一致" {
     try std.testing.expect(std.mem.endsWith(u8, empty.output, "lines: 0-0/0\n"));
 
     for ([_][]const u8{
-        "{\"path\":\"empty.txt\",\"line_count\":2}",
-        "{\"path\":\"empty.txt\",\"start_line\":0}",
-        "{\"path\":\"empty.txt\",\"start_line\":1}",
-        "{\"path\":\"empty.txt\",\"start_line\":1,\"line_count\":0}",
-        "{\"path\":\"empty.txt\",\"start_line\":\"1\"}",
+        "{\"path\":\"empty.txt\",\"limit\":2}",
+        "{\"path\":\"empty.txt\",\"offset\":0}",
+        "{\"path\":\"empty.txt\",\"offset\":1}",
+        "{\"path\":\"empty.txt\",\"offset\":1,\"limit\":0}",
+        "{\"path\":\"empty.txt\",\"offset\":\"1\"}",
     }) |arguments| {
         const res = try tool.invoke(std.testing.allocator, .{ .id = "bad", .name = "read", .arguments = arguments }, sandbox.env());
         defer std.testing.allocator.free(res.call_id);
@@ -200,9 +200,9 @@ test "read：大文件首读建索引，后续范围读取复用摘要和偏移"
     defer bounded.allocator().free(first.call_id);
     defer bounded.allocator().free(first.output);
     try std.testing.expect(!first.failed);
-    try std.testing.expect(std.mem.indexOf(u8, first.output, "next_start_line:") != null);
+    try std.testing.expect(std.mem.indexOf(u8, first.output, "next_offset:") != null);
 
-    const ranged = try tool.invoke(std.testing.allocator, .{ .id = "range", .name = "read", .arguments = "{\"path\":\"large.txt\",\"start_line\":120000,\"line_count\":2}" }, sandbox.env());
+    const ranged = try tool.invoke(std.testing.allocator, .{ .id = "range", .name = "read", .arguments = "{\"path\":\"large.txt\",\"offset\":120000,\"limit\":2}" }, sandbox.env());
     defer std.testing.allocator.free(ranged.call_id);
     defer std.testing.allocator.free(ranged.output);
     try std.testing.expect(!ranged.failed);
@@ -213,7 +213,7 @@ test "read：大文件首读建索引，后续范围读取复用摘要和偏移"
     defer std.testing.allocator.free(changed);
     changed[0] = 'b';
     try sandbox.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "large.txt", .data = changed });
-    const refreshed = try tool.invoke(std.testing.allocator, .{ .id = "refreshed", .name = "read", .arguments = "{\"path\":\"large.txt\",\"start_line\":120000,\"line_count\":1}" }, sandbox.env());
+    const refreshed = try tool.invoke(std.testing.allocator, .{ .id = "refreshed", .name = "read", .arguments = "{\"path\":\"large.txt\",\"offset\":120000,\"limit\":1}" }, sandbox.env());
     defer std.testing.allocator.free(refreshed.call_id);
     defer std.testing.allocator.free(refreshed.output);
     try std.testing.expect(!refreshed.failed);
@@ -246,6 +246,6 @@ test "read：拒绝非普通文件和超过 512 MiB 的稀疏文件" {
     const sparse = try sandbox.tmp.dir.createFile(std.testing.io, "oversized.txt", .{});
     defer sparse.close(std.testing.io);
     try sparse.setLength(std.testing.io, file_version.max_file_bytes + 1);
-    const oversized = try tool.invoke(std.testing.allocator, .{ .id = "oversized", .name = "read", .arguments = "{\"path\":\"oversized.txt\",\"start_line\":1}" }, sandbox.env());
+    const oversized = try tool.invoke(std.testing.allocator, .{ .id = "oversized", .name = "read", .arguments = "{\"path\":\"oversized.txt\",\"offset\":1}" }, sandbox.env());
     try utils.expectResult(std.testing.allocator, oversized, "file or generated content exceeds 512 MiB", true);
 }

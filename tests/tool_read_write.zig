@@ -18,7 +18,7 @@ const ToolCycleModel = struct {
         defer self.step += 1;
 
         if (self.step == 0) {
-            const calls = [_]tool.Tool.Call{.{ .id = "read", .name = "read", .arguments = "{\"path\":\"note.txt\",\"start_line\":2}" }};
+            const calls = [_]tool.Tool.Call{.{ .id = "read", .name = "read", .arguments = "{\"path\":\"note.txt\",\"offset\":2}" }};
             return (Model.Response{ .text = "", .tool_calls = &calls }).deepDupe(allocator) catch return error.OutOfMemory;
         }
         if (self.step == 1) {
@@ -33,7 +33,7 @@ const ToolCycleModel = struct {
             const read_output = output orelse return error.Failed;
             const hash_start = "file_hash: ".len;
             if (read_output.len < hash_start + 64) return error.Failed;
-            const arguments = std.fmt.allocPrint(allocator, "{{\"path\":\"note.txt\",\"start_line\":2,\"content\":\"changed\",\"expected_hash\":\"{s}\"}}", .{read_output[hash_start .. hash_start + 64]}) catch return error.OutOfMemory;
+            const arguments = std.fmt.allocPrint(allocator, "{{\"path\":\"note.txt\",\"offset\":2,\"content\":\"changed\",\"expected_hash\":\"{s}\"}}", .{read_output[hash_start .. hash_start + 64]}) catch return error.OutOfMemory;
             defer allocator.free(arguments);
             const calls = [_]tool.Tool.Call{.{ .id = "write", .name = "write", .arguments = arguments }};
             return (Model.Response{ .text = "", .tool_calls = &calls }).deepDupe(allocator) catch return error.OutOfMemory;

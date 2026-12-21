@@ -21,7 +21,7 @@ const search_time_limit_ms: u64 = 180_000;
 
 pub const tool: Tool = .{
     .name = "grep",
-    .description = "Search file contents to locate symbols, references, imports, configuration keys, errors, or TODOs; use read to inspect a known file. Every call MUST include pattern (regex), path (file or directory inside the session cwd), and glob (candidate-file filter). Directories are searched recursively; glob filters files, not directory traversal, so narrow path first. Example: {\"pattern\":\"TODO\",\"path\":\"src/tool\",\"glob\":\"*.zig\"}. Optional: fixed_strings=true matches literal text; context=N adds surrounding lines; matching is case-insensitive by default, with case_insensitive=false for exact case. Directory traversal skips hidden and ignore-excluded entries by default; include_hidden_and_ignored=true includes both within the same path/glob, without lifting binary, size, or fixed directory exclusions. Example: {\"pattern\":\"timeout\",\"path\":\"src/.config\",\"glob\":\"*.toml\",\"include_hidden_and_ignored\":true}. Each search has a 3-minute cooperative budget, 100,000 traversal entries, 10,000 files, and 64 MiB total input; one blocking filesystem or regex operation may overrun the budget. Limits produce incomplete or truncated results, not proof of no matches. Narrow path/glob and check hidden/ignore filtering before retrying; enable inclusion only in that narrowed scope when needed.",
+    .description = "Search file contents to locate symbols, references, imports, configuration keys, errors, or TODOs; use read to inspect a known file. Every call MUST include pattern (regex), path (file or directory inside the session cwd), and glob (candidate-file filter). Directories are searched recursively; glob filters files, not directory traversal, so narrow path first. Example: {\"pattern\":\"TODO\",\"path\":\"src/tool\",\"glob\":\"*.zig\"}. Optional: fixed_strings=true matches literal text; context=N adds surrounding lines; limit=N caps returned matching lines (default 200); matching is case-insensitive by default, with case_insensitive=false for exact case. Directory traversal skips hidden and ignore-excluded entries by default; include_hidden_and_ignored=true includes both within the same path/glob, without lifting binary, size, or fixed directory exclusions. Example: {\"pattern\":\"timeout\",\"path\":\"src/.config\",\"glob\":\"*.toml\",\"include_hidden_and_ignored\":true}. Each search has a 3-minute cooperative budget, 100,000 traversal entries, 10,000 files, and 64 MiB total input; one blocking filesystem or regex operation may overrun the budget. Limits produce incomplete or truncated results, not proof of no matches. Narrow path/glob and check hidden/ignore filtering before retrying; enable inclusion only in that narrowed scope when needed.",
     .risk = .read,
     .parameters = .{
         .properties = &.{
@@ -30,6 +30,7 @@ pub const tool: Tool = .{
             .{ .name = "glob", .kind = .string, .description = "Required. Filter paths relative to a directory path, or relative to session cwd for a single-file path. * can cross directory separators; at most one **; prefix ! to exclude. Does not prune directory traversal." },
             .{ .name = "fixed_strings", .kind = .boolean, .description = "Optional. Treat pattern as literal text instead of a regex." },
             .{ .name = "context", .kind = .integer, .description = "Optional. Include this many surrounding lines on each side; defaults to 0, maximum 100." },
+            .{ .name = "limit", .kind = .integer, .description = "Optional. Maximum matching lines to return; defaults to 200, which is also the cap." },
             .{ .name = "case_insensitive", .kind = .boolean, .description = "Match without case sensitivity; defaults to true." },
             .{ .name = "include_hidden_and_ignored", .kind = .boolean, .description = "Optional. Include hidden paths and ignore-excluded files together; still confined to the required path and glob. Defaults to false." },
         },
@@ -40,6 +41,7 @@ pub const tool: Tool = .{
 
 const SearchOutput = struct {
     allocator: std.mem.Allocator,
+    match_limit: usize = max_grep_matches,
     output: std.ArrayList(u8) = .empty,
     record_buffer: [max_record_bytes]u8 = undefined,
     entries: usize = 0,
@@ -74,6 +76,7 @@ fn invoke(context: *anyopaque, allocator: std.mem.Allocator, call: Tool.Call, en
     const fixed_strings = args.boolean("fixed_strings") orelse false;
     const include_hidden_and_ignored = args.boolean("include_hidden_and_ignored") orelse false;
     const context_lines = clampContext(args.integer("context") orelse 0);
+    const match_limit = clampLimit(args.integer("limit") orelse max_grep_matches);
 
     const resolved = utils.resolveInCwd(allocator, env, path) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
@@ -99,7 +102,7 @@ fn invoke(context: *anyopaque, allocator: std.mem.Allocator, call: Tool.Call, en
     };
     defer directory.close(env.io);
 
-    var output: SearchOutput = .{ .allocator = allocator };
+    var output: SearchOutput = .{ .allocator = allocator, .match_limit = match_limit };
     defer output.output.deinit(allocator);
     const request: grep_ffi.Request = .{
         .root = resolved.ptr,
@@ -187,7 +190,7 @@ fn emitRecord(context: *anyopaque, record: *const grep_ffi.Record) callconv(.c) 
         output.truncated = true;
         return 1;
     };
-    if (output.entries >= max_grep_matches or formatted.len > max_grep_output_bytes - output.output.items.len) {
+    if (output.entries >= output.match_limit or formatted.len > max_grep_output_bytes - output.output.items.len) {
         output.truncated = true;
         return 1;
     }
@@ -202,6 +205,12 @@ fn emitRecord(context: *anyopaque, record: *const grep_ffi.Record) callconv(.c) 
 fn clampContext(value: i64) usize {
     if (value <= 0) return 0;
     return @intCast(@min(value, max_context_lines));
+}
+
+/// limit 不传时为上限；非正数回落到上限，超过上限按上限。
+fn clampLimit(value: i64) usize {
+    if (value <= 0) return max_grep_matches;
+    return @intCast(@min(value, max_grep_matches));
 }
 
 fn clampLine(text: []const u8) []const u8 {
@@ -333,6 +342,19 @@ test "grep：超过全局输出配额时截断" {
         try std.testing.expectEqualStrings(expected, lines.next() orelse return error.TestUnexpectedResult);
     }
     try std.testing.expect(std.mem.indexOf(u8, result.output, "f10.txt:") == null);
+}
+
+// limit 参数缩小单次返回的匹配行数，并标记结果不完整。
+test "grep：limit 参数限制返回的匹配行" {
+    var sandbox = try utils.Sandbox.init(std.testing.allocator);
+    defer sandbox.deinit(std.testing.allocator);
+    try sandbox.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "lines.txt", .data = "needle\nneedle\nneedle\nneedle\n" });
+    const result = try tool.invoke(std.testing.allocator, .{ .id = "c1", .name = "grep", .arguments = "{\"pattern\":\"needle\",\"path\":\".\",\"glob\":\"*.txt\",\"limit\":2}" }, sandbox.env());
+    defer std.testing.allocator.free(result.call_id);
+    defer std.testing.allocator.free(result.output);
+    try std.testing.expect(std.mem.startsWith(u8, result.output, "lines.txt:1: needle\nlines.txt:2: needle\n"));
+    try std.testing.expect(std.mem.indexOf(u8, result.output, "lines.txt:3:") == null);
+    try std.testing.expect(std.mem.indexOf(u8, result.output, "[truncated: more matches exist]") != null);
 }
 
 // 非法正则或超出会话 cwd 的路径必须显式失败。
