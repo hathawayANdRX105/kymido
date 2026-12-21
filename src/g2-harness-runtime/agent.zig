@@ -1374,7 +1374,7 @@ const Boomer = struct {
         _ = allocator;
         _ = call;
         _ = env;
-        return error.Boom;
+        return error.Failed;
     }
 };
 
@@ -1401,7 +1401,7 @@ const Rendezvous = struct {
                 met.store(true, .release);
                 break;
             }
-            std.Thread.sleep(1 * std.time.ns_per_ms);
+            env.io.sleep(.fromMilliseconds(1), .awake) catch {};
         }
         return .{
             .call_id = allocator.dupe(u8, call.id) catch return error.OutOfMemory,
@@ -1479,12 +1479,11 @@ const SeqTool = struct {
         call: Tool.Call,
         env: Tool.Env,
     ) Tool.Error!Tool.Result {
-        _ = env;
         const self: *SeqTool = @ptrCast(@alignCast(context));
         switch (self.kind) {
             .read => {
                 // 读慢一点，若写与读并行，写会插到读前完成。
-                std.Thread.sleep(5 * std.time.ns_per_ms);
+                env.io.sleep(.fromMilliseconds(5), .awake) catch {};
                 Sequence.record(call.id);
             },
             .write => Sequence.record(call.id),
@@ -1579,7 +1578,7 @@ test "tooling：混合批次里非法参数与工具失败按调用顺序回执"
     try std.testing.expectEqualStrings("invalid arguments: missing \"path\"", agent.records.items[4].part.tool_result.output);
     try std.testing.expectEqualStrings("err", agent.records.items[5].part.tool_result.call_id);
     try std.testing.expect(agent.records.items[5].part.tool_result.failed);
-    try std.testing.expectEqualStrings("tool failed: Boom", agent.records.items[5].part.tool_result.output);
+    try std.testing.expectEqualStrings("tool failed: Failed", agent.records.items[5].part.tool_result.output);
     try std.testing.expectEqualStrings("good", agent.records.items[6].part.tool_result.call_id);
     try std.testing.expect(!agent.records.items[6].part.tool_result.failed);
     // 非法参数的工具不得执行：只有 good 进了执行序。
