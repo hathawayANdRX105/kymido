@@ -1391,7 +1391,6 @@ const Rendezvous = struct {
         env: Tool.Env,
     ) Tool.Error!Tool.Result {
         _ = context;
-        _ = env;
         const slot: usize = if (std.mem.eql(u8, call.id, "c1")) 0 else 1;
         entered[slot].store(1, .release);
         // 等对方进入：最多 ~2 秒，期间偶尔让出 CPU。
