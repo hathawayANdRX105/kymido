@@ -1362,6 +1362,230 @@ test "dispatch：工具拿得到调度层给的 cwd" {
     try std.testing.expectEqualStrings("/tmp/project", CwdCapture.seen);
 }
 
+/// 必败工具：invoke 总是返回错误，验证错误回执文案。
+const Boomer = struct {
+    fn invoke(
+        context: *anyopaque,
+        allocator: std.mem.Allocator,
+        call: Tool.Call,
+        env: Tool.Env,
+    ) Tool.Error!Tool.Result {
+        _ = context;
+        _ = allocator;
+        _ = call;
+        _ = env;
+        return error.Boom;
+    }
+};
+
+/// 会合型只读工具：两个调用互相等对方进入，只有真正并行才能同时通过。
+/// 用自旋 + 短暂 sleep，避免死锁；超时视为未并行。
+const Rendezvous = struct {
+    var entered: [2]std.atomic.Value(u32) = .{ .{ .raw = 0 }, .{ .raw = 0 } };
+    var met: std.atomic.Value(bool) = .{ .raw = false };
+
+    fn invoke(
+        context: *anyopaque,
+        allocator: std.mem.Allocator,
+        call: Tool.Call,
+        env: Tool.Env,
+    ) Tool.Error!Tool.Result {
+        _ = context;
+        _ = env;
+        const slot: usize = if (std.mem.eql(u8, call.id, "c1")) 0 else 1;
+        entered[slot].store(1, .release);
+        // 等对方进入：最多 ~2 秒，期间偶尔让出 CPU。
+        var spins: usize = 0;
+        while (spins < 2000) : (spins += 1) {
+            if (entered[1 - slot].load(.acquire) != 0) {
+                met.store(true, .release);
+                break;
+            }
+            std.Thread.sleep(1 * std.time.ns_per_ms);
+        }
+        return .{
+            .call_id = allocator.dupe(u8, call.id) catch return error.OutOfMemory,
+            .output = std.fmt.allocPrint(allocator, "out-{s}", .{call.id}) catch return error.OutOfMemory,
+            .failed = false,
+        };
+    }
+};
+
+test "tooling：连续只读调用并行执行，结果按调用顺序回收" {
+    if (builtin.single_threaded) return error.SkipZigTest;
+    Rendezvous.entered = .{ .{ .raw = 0 }, .{ .raw = 0 } };
+    Rendezvous.met = .{ .raw = false };
+
+    const tool = Tool{
+        .name = "probe",
+        .description = "",
+        .risk = .read,
+        .invoke_fn = Rendezvous.invoke,
+    };
+    const calls = [_]Tool.Call{
+        .{ .id = "c1", .name = "probe", .arguments = "{\"path\":\"a\"}" },
+        .{ .id = "c2", .name = "probe", .arguments = "{\"path\":\"b\"}" },
+    };
+    var fake = FakeModel{ .responses = &.{
+        .{ .text = "", .tool_calls = &calls },
+        .{ .text = "done", .tool_calls = &.{.{ .id = "complete", .name = complete_task_name, .arguments = "{}" }} },
+    } };
+    const model = Model{ .context = &fake, .request_fn = FakeModel.request };
+
+    var agent = Agent{ .id = 1, .allocator = std.testing.allocator };
+    defer agent.deinit();
+
+    const reason = agent.run(&model, &.{tool}, "hi", .{}, .{}, testEnv());
+    try std.testing.expect(std.meta.activeTag(reason) == .completed);
+
+    // 只有并行执行，两个会合才同时通过。
+    try std.testing.expect(Rendezvous.met.load(.acquire));
+
+    // input, tool_call×2, tool_result×2, tool_call(完成), tool_result, final, turn_end。
+    try std.testing.expectEqual(@as(usize, 8), agent.records.items.len);
+    // 调用顺序落盘：c1 在 c2 前。
+    try std.testing.expectEqualStrings("c1", agent.records.items[1].part.tool_call.id);
+    try std.testing.expectEqualStrings("c2", agent.records.items[2].part.tool_call.id);
+    // 结果按调用顺序回收：第一条结果是 c1 的。
+    try std.testing.expectEqualStrings("c1", agent.records.items[3].part.tool_result.call_id);
+    try std.testing.expectEqualStrings("out-c1", agent.records.items[3].part.tool_result.output);
+    try std.testing.expectEqualStrings("c2", agent.records.items[4].part.tool_result.call_id);
+    try std.testing.expectEqualStrings("out-c2", agent.records.items[4].part.tool_result.output);
+}
+
+/// 写型工具：记录进入顺序，证明写调用不进并行组。
+const Sequence = struct {
+    var order: [8][]const u8 = undefined;
+    var count: usize = 0;
+
+    fn reset() void {
+        count = 0;
+    }
+
+    fn record(id: []const u8) void {
+        if (count < order.len) {
+            order[count] = id;
+            count += 1;
+        }
+    }
+};
+
+const SeqTool = struct {
+    kind: enum { read, write },
+
+    fn invoke(
+        context: *anyopaque,
+        allocator: std.mem.Allocator,
+        call: Tool.Call,
+        env: Tool.Env,
+    ) Tool.Error!Tool.Result {
+        _ = env;
+        const self: *SeqTool = @ptrCast(@alignCast(context));
+        switch (self.kind) {
+            .read => {
+                // 读慢一点，若写与读并行，写会插到读前完成。
+                std.Thread.sleep(5 * std.time.ns_per_ms);
+                Sequence.record(call.id);
+            },
+            .write => Sequence.record(call.id),
+        }
+        return .{
+            .call_id = allocator.dupe(u8, call.id) catch return error.OutOfMemory,
+            .output = allocator.dupe(u8, "ok") catch return error.OutOfMemory,
+            .failed = false,
+        };
+    }
+};
+
+test "tooling：写调用与读不并行，整体按调用顺序执行" {
+    Sequence.reset();
+    var read_tool = SeqTool{ .kind = .read };
+    var write_tool = SeqTool{ .kind = .write };
+    const tools = [_]Tool{
+        .{ .name = "read", .description = "", .risk = .read, .context = &read_tool, .invoke_fn = SeqTool.invoke },
+        .{ .name = "write", .description = "", .risk = .write, .context = &write_tool, .invoke_fn = SeqTool.invoke },
+    };
+    const calls = [_]Tool.Call{
+        .{ .id = "r1", .name = "read", .arguments = "{\"path\":\"a\"}" },
+        .{ .id = "w1", .name = "write", .arguments = "{}" },
+        .{ .id = "r2", .name = "read", .arguments = "{\"path\":\"b\"}" },
+    };
+    var fake = FakeModel{ .responses = &.{
+        .{ .text = "", .tool_calls = &calls },
+        .{ .text = "done", .tool_calls = &.{.{ .id = "complete", .name = complete_task_name, .arguments = "{}" }} },
+    } };
+    const model = Model{ .context = &fake, .request_fn = FakeModel.request };
+
+    var agent = Agent{ .id = 1, .allocator = std.testing.allocator };
+    defer agent.deinit();
+
+    const reason = agent.run(&model, &tools, "hi", .{}, .{}, testEnv());
+    try std.testing.expect(std.meta.activeTag(reason) == .completed);
+
+    // 执行顺序 = 调用顺序：r1 先于 w1，w1 先于 r2（读的 5ms 睡眠若与写并行，
+    // w1 会先落序）。
+    try std.testing.expectEqual(@as(usize, 3), Sequence.count);
+    try std.testing.expectEqualStrings("r1", Sequence.order[0]);
+    try std.testing.expectEqualStrings("w1", Sequence.order[1]);
+    try std.testing.expectEqualStrings("r2", Sequence.order[2]);
+
+    // 回执仍按调用顺序成对。
+    // input, tool_call×3, tool_result×3, tool_call(完成), tool_result, final, turn_end。
+    try std.testing.expectEqual(@as(usize, 10), agent.records.items.len);
+    try std.testing.expectEqualStrings("r1", agent.records.items[4].part.tool_result.call_id);
+    try std.testing.expectEqualStrings("w1", agent.records.items[5].part.tool_result.call_id);
+    try std.testing.expectEqualStrings("r2", agent.records.items[6].part.tool_result.call_id);
+}
+
+test "tooling：混合批次里非法参数与工具失败按调用顺序回执" {
+    Sequence.reset();
+    var read_tool = SeqTool{ .kind = .read };
+    const tools = [_]Tool{
+        .{
+            .name = "read",
+            .description = "",
+            .risk = .read,
+            .context = &read_tool,
+            .invoke_fn = SeqTool.invoke,
+            .parameters = .{
+                .required = &.{"path"},
+                .properties = &.{.{ .name = "path", .kind = .string, .description = "" }},
+            },
+        },
+        .{ .name = "boom", .description = "", .risk = .read, .invoke_fn = Boomer.invoke },
+    };
+    const calls = [_]Tool.Call{
+        .{ .id = "bad", .name = "read", .arguments = "{}" },
+        .{ .id = "err", .name = "boom", .arguments = "{}" },
+        .{ .id = "good", .name = "read", .arguments = "{\"path\":\"a\"}" },
+    };
+    var fake = FakeModel{ .responses = &.{
+        .{ .text = "", .tool_calls = &calls },
+        .{ .text = "done", .tool_calls = &.{.{ .id = "complete", .name = complete_task_name, .arguments = "{}" }} },
+    } };
+    const model = Model{ .context = &fake, .request_fn = FakeModel.request };
+
+    var agent = Agent{ .id = 1, .allocator = std.testing.allocator };
+    defer agent.deinit();
+
+    const reason = agent.run(&model, &tools, "hi", .{}, .{}, testEnv());
+    try std.testing.expect(std.meta.activeTag(reason) == .completed);
+
+    // input, tool_call×3, tool_result×3, tool_call(完成), tool_result, final, turn_end。
+    try std.testing.expectEqual(@as(usize, 10), agent.records.items.len);
+    // 每个调用都有一条结果，顺序与调用一致。
+    try std.testing.expectEqualStrings("bad", agent.records.items[4].part.tool_result.call_id);
+    try std.testing.expect(agent.records.items[4].part.tool_result.failed);
+    try std.testing.expectEqualStrings("invalid arguments: missing \"path\"", agent.records.items[4].part.tool_result.output);
+    try std.testing.expectEqualStrings("err", agent.records.items[5].part.tool_result.call_id);
+    try std.testing.expect(agent.records.items[5].part.tool_result.failed);
+    try std.testing.expectEqualStrings("tool failed: Boom", agent.records.items[5].part.tool_result.output);
+    try std.testing.expectEqualStrings("good", agent.records.items[6].part.tool_result.call_id);
+    try std.testing.expect(!agent.records.items[6].part.tool_result.failed);
+    // 非法参数的工具不得执行：只有 good 进了执行序。
+    try std.testing.expectEqual(@as(usize, 2), Sequence.count);
+}
+
 test "run：超阈值先写压缩检查点，再发本轮请求" {
     // 3 个历史 turn，每轮约 500 token，窗口 1200 → 占比 >80%，触发 S3。
     var turn_buffer: [1_000]u8 = undefined;
