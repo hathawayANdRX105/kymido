@@ -1577,7 +1577,7 @@ test "tooling：混合批次里非法参数与工具失败按调用顺序回执"
     try std.testing.expect(std.meta.activeTag(reason) == .completed);
 
     // input, tool_call×3, tool_result×3, tool_call(完成), tool_result, final, turn_end。
-    try std.testing.expectEqual(@as(usize, 12), agent.records.items.len);
+    try std.testing.expectEqual(@as(usize, 11), agent.records.items.len);
     // 每个调用都有一条结果，顺序与调用一致。
     try std.testing.expectEqualStrings("bad", agent.records.items[4].part.tool_result.call_id);
     try std.testing.expect(agent.records.items[4].part.tool_result.failed);
