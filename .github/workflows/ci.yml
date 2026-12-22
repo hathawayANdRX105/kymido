@@ -103,3 +103,25 @@ jobs:
 
       - name: Vitest
         run: pnpm exec vitest run
+
+  python:
+    name: Python backend tests and type check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      # 依赖装进 pkgs/.deps，与本地开发布局一致。
+      - name: Install Python dependencies
+        run: python3 -m pip install --only-binary=:all: --target pkgs/.deps aiohttp pytest ty
+
+      - name: Pytest
+        working-directory: pkgs
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m pytest tests/
+
+      - name: ty check
+        working-directory: pkgs
+        run: .deps/bin/ty check --extra-search-path .deps
