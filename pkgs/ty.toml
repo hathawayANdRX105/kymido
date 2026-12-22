@@ -1,0 +1,19 @@
+# ty（Astral）类型检查配置。二进制在 .deps/bin/ty（musllinux aarch64 wheel 解出）。
+# 依赖装在 .deps，因此运行时需要 --extra-search-path .deps。
+environment.python-version = "3.14"
+src = { include = [
+  "g0_core",
+  "g1_harness_context",
+  "g1_harness_storage",
+  "g1_harness_tools",
+  "g1_model_request",
+  "g1_prompt",
+  "g1_state",
+  "g2_model",
+  "g2_presets",
+  "g2_harness_runtime",
+  "g3_config",
+  "g3_migration",
+  "g3_router",
+  "mobile",
+] }

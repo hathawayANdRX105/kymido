@@ -1,0 +1,41 @@
+"""g1_prompt：静态/动态系统提示渲染。"""
+
+from __future__ import annotations
+
+import pytest
+
+from g0_core.harness_types.record import Input, Record
+from g1_prompt import DEFAULT_TEXT, Prompt, PromptRenderError
+from g1_state import View
+
+
+def _view(records: list[Record]) -> View:
+    return View(session_id=1, turn_id=1, cwd="/tmp", records=records)
+
+
+def test_static_prompt_renders_text() -> None:
+    """静态 Prompt 原样返回文本。"""
+    assert Prompt.of("hello system").render(_view([])) == "hello system"
+
+
+def test_default_prompt_is_default_text() -> None:
+    """默认 Prompt 使用 DEFAULT_TEXT。"""
+    assert Prompt.default().render(_view([])) == DEFAULT_TEXT
+    assert Prompt().text == DEFAULT_TEXT
+
+
+def test_dynamic_prompt_reads_view() -> None:
+    """带 render_fn 的 Prompt 每次按当前 View 渲染。"""
+    history = [Record(1, None, 1, Input("first")), Record(2, 1, 1, Input("second"))]
+    prompt = Prompt(render_fn=lambda view: f"user:{view.last_input()}:{len(view.records)}")
+    assert prompt.render(_view(history)) == "user:second:2"
+
+
+def test_render_error_propagates() -> None:
+    """渲染函数抛出的异常原样向调用方传播。"""
+
+    def failing(_: View) -> str:
+        raise PromptRenderError("boom")
+
+    with pytest.raises(PromptRenderError):
+        Prompt(render_fn=failing).render(_view([]))
