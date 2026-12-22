@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from g1_model_request.protocol import (
+from g1_model_request.protocol.ir import (
     MessageIR,
     Protocol,
     RequestIR,
@@ -16,8 +16,10 @@ from g1_model_request.protocol import (
     StreamKind,
     ToolCallIR,
     ToolSpecIR,
-    UnsupportedProtocol,
     UsageIR,
+)
+from g1_model_request.protocol.registry import (
+    UnsupportedProtocol,
     codec_for,
     protocol_for_channel_type,
     protocol_for_path,

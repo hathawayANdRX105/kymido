@@ -47,12 +47,26 @@ _STATUS: dict[Code, int] = {
 
 
 class CodedError(Exception):
-    """带稳定字符串 code 与人类可读 message 的领域失败（各业务域继承它）。"""
+    """带稳定字符串 code 与人类可读 message 的领域失败（各业务域继承它）。
 
-    def __init__(self, code: str, message: str) -> None:
+    `status` 缺省由 code 推导（常见冲突/缺失/上游错误），也可显式传入。
+    """
+
+    _STATUS_BY_CODE: dict[str, int] = {
+        "not_found": 404,
+        "alias_taken": 409,
+        "name_taken": 409,
+        "conflict": 409,
+        "forbidden": 403,
+        "upstream_error": 502,
+        "internal": 500,
+    }
+
+    def __init__(self, code: str, message: str, status: int | None = None) -> None:
         super().__init__(message)
         self.code = code
         self.message = message
+        self.status = status if status is not None else self._STATUS_BY_CODE.get(code, 400)
 
 
 class Error(Exception):

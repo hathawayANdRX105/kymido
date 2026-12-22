@@ -1,4 +1,4 @@
-"""g3_router.model_routes：模型管理面 HTTP 接口（渠道/模型/探活/用量日志/预设）。"""
+"""g3_router.admin_routes：模型管理面 HTTP 接口（渠道/模型/探活/用量日志/预设）。"""
 
 from __future__ import annotations
 
@@ -6,13 +6,12 @@ import asyncio
 from pathlib import Path
 from typing import Any
 
-import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
 from g0_core.db import Database
-from g0_core.http import create_app
+from g0_core.http.application import create_app
 from g3_migration import apply as apply_migrations
-from g3_router.model_routes import MODELS_DB_KEY, ROUTES
+from g3_router.admin_routes import MODELS_DB_KEY, ROUTES
 
 
 class _AdminAuth:
@@ -49,7 +48,8 @@ def _app(tmp_path: Path, auth: Any | None = None) -> tuple[Any, Database]:
     return app, db
 
 
-def _run(coro: Any) -> Any:
+def run_async(coro: Any) -> Any:
+    """在测试里同步执行一个协程。"""
     return asyncio.run(coro)
 
 
@@ -89,7 +89,7 @@ def test_http_channel_crud(tmp_path: Path) -> None:
                 r = await client.delete(f"/api/channel/{key}", headers=h)
                 assert r.status == 404
 
-        _run(scenario())
+        run_async(scenario())
     finally:
         db.close()
 
@@ -126,7 +126,7 @@ def test_http_model_crud_and_validation(tmp_path: Path) -> None:
                 r = await client.delete(f"/api/models/{key}", headers=h)
                 assert r.status == 404
 
-        _run(scenario())
+        run_async(scenario())
     finally:
         db.close()
 
@@ -158,7 +158,7 @@ def test_http_presets_crud(tmp_path: Path) -> None:
                 r = await client.delete(f"/api/presets/{key}", headers=h)
                 assert r.status == 404
 
-        _run(scenario())
+        run_async(scenario())
     finally:
         db.close()
 
@@ -188,7 +188,7 @@ def test_http_log_endpoints(tmp_path: Path) -> None:
                 r = await client.get("/api/log/channel-stats", headers=h)
                 assert r.status == 200 and (await r.json())[0]["channel_key"] == "ch-a"
 
-        _run(scenario())
+        run_async(scenario())
     finally:
         db.close()
 
@@ -232,7 +232,7 @@ def test_http_monitor_endpoints(tmp_path: Path) -> None:
                 view = await r.json()
                 assert view["history_total"] == 1 and view["availability"]["ok_count"] == 1
 
-        _run(scenario())
+        run_async(scenario())
     finally:
         db.close()
 
@@ -247,6 +247,6 @@ def test_http_admin_requires_admin_role(tmp_path: Path) -> None:
                 r = await client.get("/api/channel", headers={"Authorization": "Bearer dev"})
                 assert r.status == 403 and (await r.json())["code"] == "forbidden"
 
-        _run(scenario())
+        run_async(scenario())
     finally:
         db.close()

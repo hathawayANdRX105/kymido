@@ -28,12 +28,13 @@ from g0_core.harness_types.record import (
     TurnEnd,
 )
 from g0_core.harness_types.tool_contract import Call, Result
-from g0_core.http import create_app, json_error
+from g0_core.http.application import create_app
+from g0_core.http.errors import json_error
 from g1_harness_storage import Storage
 from g2_harness_runtime import RuntimeConfig
-from g3_router.extension import HARNESS_RUNTIME_KEY
+from g3_router.harness_routes import HARNESS_RUNTIME_KEY
 from g3_router import (
-    ROUTES,
+    HARNESS_ROUTES,
     Forbidden,
     PromptStream,
     RouterRuntime,
@@ -272,12 +273,13 @@ def _app(tmp_path: Path, responses: list[Any]) -> tuple[Any, RouterRuntime]:
             model_factory=_Factory(responses),
         )
     )
-    app = create_app(ROUTES, auth_policy=_LocalAuth(), jwt_secret="x")
+    app = create_app(HARNESS_ROUTES, auth_policy=_LocalAuth(), jwt_secret="x")
     app[HARNESS_RUNTIME_KEY] = runtime
     return app, runtime
 
 
-def _run(coro: Any) -> Any:
+def run_async(coro: Any) -> Any:
+    """在测试里同步执行一个协程。"""
     return asyncio.run(coro)
 
 
@@ -331,7 +333,7 @@ def test_http_session_crud_and_errors(tmp_path: Path) -> None:
                 r = await client.post("/api/harness/session/delete", json={"session_id": sid}, headers=h)
                 assert r.status == 200
 
-        _run(scenario())
+        run_async(scenario())
     finally:
         runtime.close()
 
@@ -371,7 +373,7 @@ def test_http_prompt_streams_ndjson_events(tmp_path: Path) -> None:
                 kinds = [m["kind"] for m in (await r.json())["messages"]]
                 assert kinds == ["input", "tool_call", "tool_result", "final", "turn_end"]
 
-        _run(scenario())
+        run_async(scenario())
     finally:
         runtime.close()
 
@@ -393,7 +395,7 @@ def test_http_prompt_failure_emits_error_and_done_failed(tmp_path: Path) -> None
                 assert lines[-1] == {"type": "done", "stop_reason": "failed"}
                 assert any(line["type"] == "error" and line["message"] == "Failed" for line in lines)
 
-        _run(scenario())
+        run_async(scenario())
     finally:
         runtime.close()
 
@@ -428,7 +430,7 @@ def test_http_workspaces_and_directories(tmp_path: Path) -> None:
                 r = await client.post("/api/harness/dirs", json={"path": "/etc"}, headers=h)
                 assert r.status == 400
 
-        _run(scenario())
+        run_async(scenario())
     finally:
         runtime.close()
 
@@ -448,6 +450,6 @@ def test_http_prompt_requires_model_and_cancel_works(tmp_path: Path) -> None:
                 r = await client.post("/api/harness/cancel", json={"session_id": sid}, headers=h)
                 assert r.status == 204
 
-        _run(scenario())
+        run_async(scenario())
     finally:
         runtime.close()

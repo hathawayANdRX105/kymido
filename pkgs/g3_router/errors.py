@@ -1,23 +1,13 @@
-"""Harness HTTP 的访问控制与错误映射。
-
-私有实例按 owner_key 鉴权：owner_key 为空时要求管理员角色（>= 10），
-否则要求 user_key 等于 owner_key。`failure_view` 把内部错误映射成统一信封。
-"""
+"""HTTP 失败信封：把内部异常与业务错误映射成稳定的 (status, code, message)。"""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
 
-from .runtime import RouterRuntime
+from g0_core.core import CodedError
 
-
-class Unavailable(Exception):
-    """Harness 运行时未启用或未装配。"""
-
-
-class Forbidden(Exception):
-    """调用者不是本实例的 owner。"""
+from .authz import Forbidden, Unavailable
 
 
 class FailureCode(StrEnum):
@@ -41,23 +31,6 @@ class FailureView:
     message: str
 
 
-def require_runtime(app_context: object | None, user_key: str | None, user_role: int | None) -> RouterRuntime:
-    """取出并鉴权 Harness 运行时；app_context 不是 RouterRuntime 时视为未装配。"""
-    match app_context:
-        case RouterRuntime() as runtime:
-            pass
-        case _:
-            raise Unavailable()
-    match runtime.owner_key:
-        case "":
-            if (user_role or 0) < 10:
-                raise Forbidden()
-        case owner:
-            if owner != user_key:
-                raise Forbidden()
-    return runtime
-
-
 # 错误的 kind（或类名）→ (status, code)。查不到的一律归为 502 协议错误。
 _STATUS_BY_KIND: dict[str, tuple[int, str]] = {
     "Busy": (409, FailureCode.HARNESS_BUSY.value),
@@ -77,12 +50,14 @@ _STATUS_BY_KIND: dict[str, tuple[int, str]] = {
 
 
 def failure_view(exc: BaseException) -> FailureView:
-    """把内部错误映射成 (status, code, message) 三元组。
+    """把内部错误或业务错误映射成 (status, code, message) 三元组。
 
-    Forbidden→403、Busy→409、未知会话→404、参数类→400、未启用→503，
-    其余归为 502 协议错误。
+    CodedError 自带状态与 code；Forbidden→403、Unavailable→503；
+    Harness 内部错误按 kind（或类名）查表；查不到的一律归为 502 协议错误。
     """
     match exc:
+        case CodedError():
+            return FailureView(exc.status, exc.code, exc.message)
         case Forbidden():
             return FailureView(403, FailureCode.FORBIDDEN.value, str(exc) or "Forbidden")
         case Unavailable():

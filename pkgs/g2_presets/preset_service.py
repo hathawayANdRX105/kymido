@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Any
 
 from g0_core.core import CodedError
 from g0_core.db import Database
-from g0_core.helper import now_iso
+from g0_core.dto import page_dict
+from g0_core.timestamps import now_iso
 
 VALID_FORMATS = ("text", "headers", "json", "options")
 
@@ -29,15 +30,7 @@ class PresetView:
     updated_at: str
 
     def to_dict(self) -> dict[str, str]:
-        return {
-            "key": self.key,
-            "kind": self.kind,
-            "name": self.name,
-            "body": self.body,
-            "format": self.format,
-            "created_at": self.created_at,
-            "updated_at": self.updated_at,
-        }
+        return asdict(self)
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,15 +42,10 @@ class PresetPage:
     size: int
 
     def to_dict(self) -> dict[str, Any]:
-        return {
-            "items": [item.to_dict() for item in self.items],
-            "total": self.total,
-            "page": self.page,
-            "size": self.size,
-        }
+        return page_dict([item.to_dict() for item in self.items], self.total, self.page, self.size)
 
 
-def _view(row: Any) -> PresetView:
+def _preset_view(row: Any) -> PresetView:
     return PresetView(
         key=row["key"],
         kind=row["kind"],
@@ -123,14 +111,14 @@ class PresetService:
                 (size, offset),
             )
         total = int(total_row["n"]) if total_row is not None else 0
-        return PresetPage(items=tuple(_view(row) for row in rows), total=total, page=page, size=size)
+        return PresetPage(items=tuple(_preset_view(row) for row in rows), total=total, page=page, size=size)
 
     def get(self, key: str) -> PresetView | None:
         row = self.db.query_one(
             "SELECT CAST(key AS TEXT) AS key, kind, name, body, format, created_at, updated_at FROM presets WHERE key = ?",
             (key,),
         )
-        return None if row is None else _view(row)
+        return None if row is None else _preset_view(row)
 
     def _name_taken(self, kind: str, name: str, except_key: str = "") -> bool:
         rows = self.db.query("SELECT CAST(key AS TEXT) AS key FROM presets WHERE kind = ? AND name = ?", (kind, name))

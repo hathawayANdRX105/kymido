@@ -8,8 +8,6 @@ from pathlib import Path
 import pytest
 
 from g0_core.harness_types.tool_contract import Call, Env
-from g1_harness_tools import read as read_pkg
-from g1_harness_tools import write as write_pkg
 from g1_harness_tools.read import file_version, line_range, stream
 from g1_harness_tools.read.line_range import RangeError, Selection
 from g1_harness_tools.read.read import tool as read_tool

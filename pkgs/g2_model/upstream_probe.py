@@ -7,41 +7,12 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
-from enum import StrEnum
 from typing import Any
 
+from g1_model_request.protocol.ir import Protocol
+from g1_model_request.protocol.registry import protocol_for_channel_type
+
 DEFAULT_TIMEOUT_SECONDS = 15.0
-
-
-class ProtocolKind(StrEnum):
-    """上游协议族：决定 URL 路径、认证头与请求体形状。"""
-
-    OPENAI = "openai"
-    OPENAI_RESPONSES = "openai_responses"
-    ANTHROPIC = "anthropic"
-    GEMINI = "gemini"
-    PASSTHROUGH = "passthrough"
-
-
-# 渠道类型别名 → 协议族。
-_PROTOCOL_ALIASES: dict[str, ProtocolKind] = {
-    "openai": ProtocolKind.OPENAI,
-    "openai-responses": ProtocolKind.OPENAI_RESPONSES,
-    "openai-resp": ProtocolKind.OPENAI_RESPONSES,
-    "responses": ProtocolKind.OPENAI_RESPONSES,
-    "anthropic": ProtocolKind.ANTHROPIC,
-    "claude": ProtocolKind.ANTHROPIC,
-    "gemini": ProtocolKind.GEMINI,
-    "google": ProtocolKind.GEMINI,
-}
-
-
-def normalize_protocol(channel_type: str) -> ProtocolKind:
-    """把渠道的 channel_type 归一化到协议族；空串按 openai，未知类型归为 passthrough。"""
-    text = channel_type.strip().lower()
-    if not text:
-        return ProtocolKind.OPENAI
-    return _PROTOCOL_ALIASES.get(text, ProtocolKind.PASSTHROUGH)
 
 
 def _trim_base(base_url: str) -> str:
@@ -53,27 +24,27 @@ def _with_v1(base: str, suffix: str) -> str:
     return f"{base}/{suffix}" if base.endswith("/v1") else f"{base}/v1/{suffix}"
 
 
-def build_models_url(base_url: str, proto: ProtocolKind) -> str:
+def build_models_url(base_url: str, proto: Protocol) -> str:
     """模型列表 URL：Gemini 走 /v1beta/models，其余走 /v1/models。"""
     base = _trim_base(base_url)
     match proto:
-        case ProtocolKind.GEMINI:
+        case Protocol.GEMINI:
             prefix = base if base.endswith(("/v1beta", "/v1")) else f"{base}/v1beta"
             return f"{prefix}/models"
         case _:
             return _with_v1(base, "models")
 
 
-def build_probe_url(base_url: str, proto: ProtocolKind, model: str) -> str:
+def build_probe_url(base_url: str, proto: Protocol, model: str) -> str:
     """探活请求 URL：按协议族选 /chat/completions、/messages、:generateContent 或 /responses。"""
     base = _trim_base(base_url)
     match proto:
-        case ProtocolKind.ANTHROPIC:
+        case Protocol.MESSAGES:
             return _with_v1(base, "messages")
-        case ProtocolKind.GEMINI:
+        case Protocol.GEMINI:
             prefix = base if base.endswith(("/v1beta", "/v1")) else f"{base}/v1beta"
             return f"{prefix}/models/{model}:generateContent"
-        case ProtocolKind.OPENAI_RESPONSES:
+        case Protocol.RESPONSES:
             return _with_v1(base, "responses")
         case _:
             return _with_v1(base, "chat/completions")
@@ -93,13 +64,13 @@ def headers_from_settings(settings: Any) -> list[tuple[str, str]]:
     return [(str(name), value) for name, value in headers.items() if isinstance(value, str)]
 
 
-def _custom_headers_override_auth(custom: list[tuple[str, str]], proto: ProtocolKind) -> bool:
-    auth_name = "x-goog-api-key" if proto is ProtocolKind.GEMINI else "x-api-key" if proto is ProtocolKind.ANTHROPIC else "authorization"
+def _custom_headers_override_auth(custom: list[tuple[str, str]], proto: Protocol) -> bool:
+    auth_name = "x-goog-api-key" if proto is Protocol.GEMINI else "x-api-key" if proto is Protocol.MESSAGES else "authorization"
     return any(name.lower() == auth_name for name, _ in custom)
 
 
 def append_auth_and_custom_headers(
-    proto: ProtocolKind,
+    proto: Protocol,
     api_key: str,
     custom: list[tuple[str, str]],
     *,
@@ -111,10 +82,10 @@ def append_auth_and_custom_headers(
         headers["content-type"] = "application/json"
     if api_key and not _custom_headers_override_auth(custom, proto):
         match proto:
-            case ProtocolKind.ANTHROPIC:
+            case Protocol.MESSAGES:
                 headers["x-api-key"] = api_key
                 headers["anthropic-version"] = "2023-06-01"
-            case ProtocolKind.GEMINI:
+            case Protocol.GEMINI:
                 headers["x-goog-api-key"] = api_key
             case _:
                 headers["authorization"] = f"Bearer {api_key}"
@@ -156,7 +127,7 @@ def _http(method: str, url: str, headers: dict[str, str], payload: bytes | None,
         return exc.code, body
 
 
-def parse_models_response(proto: ProtocolKind, body: bytes) -> list[str]:
+def parse_models_response(proto: Protocol, body: bytes) -> list[str]:
     """解析 /models 响应：OpenAI 取 data[].id，Gemini 取 models[].name 并去掉 models/ 前缀。"""
     try:
         parsed = json.loads(body.decode("utf-8", "replace"))
@@ -167,7 +138,7 @@ def parse_models_response(proto: ProtocolKind, body: bytes) -> list[str]:
             pass
         case _:
             raise ValueError("invalid upstream models response")
-    if proto is ProtocolKind.GEMINI:
+    if proto is Protocol.GEMINI:
         names = [str(item["name"]).removeprefix("models/") for item in _as_dict_items(obj.get("models")) if isinstance(item.get("name"), str)]
         return [name for name in names if name]
     items = obj.get("data") if "data" in obj else obj.get("models")
@@ -202,7 +173,7 @@ def fetch_models(
     timeout: float = DEFAULT_TIMEOUT_SECONDS,
 ) -> FetchResult:
     """GET /models 拉取上游模型列表；非 2xx 返回空列表加 http_status。"""
-    proto = normalize_protocol(channel_type)
+    proto = protocol_for_channel_type(channel_type)
     url = build_models_url(base_url, proto)
     headers = append_auth_and_custom_headers(proto, api_key, custom_headers, include_content_type=False)
     status, body = _http("GET", url, headers, None, timeout)
@@ -211,12 +182,12 @@ def fetch_models(
     return FetchResult(tuple(parse_models_response(proto, body)))
 
 
-def build_probe_payload(proto: ProtocolKind, model: str) -> bytes:
+def build_probe_payload(proto: Protocol, model: str) -> bytes:
     """构造最小 LLM 请求体（max_tokens=1），形状按协议族区分。"""
     match proto:
-        case ProtocolKind.GEMINI:
+        case Protocol.GEMINI:
             payload: dict[str, Any] = {"contents": [{"parts": [{"text": "hi"}]}], "generationConfig": {"maxOutputTokens": 1}}
-        case ProtocolKind.OPENAI_RESPONSES:
+        case Protocol.RESPONSES:
             payload = {"model": model, "input": "hi", "max_output_tokens": 1}
         case _:
             payload = {"model": model, "max_tokens": 1, "messages": [{"role": "user", "content": "hi"}]}
@@ -241,7 +212,7 @@ def probe_channel(
 ) -> ProbeResult:
     """向上游发一次最小 LLM 请求；2xx 视为 ok，其余记 HTTP 状态与截断的错误体。"""
     start_ms = int(time.monotonic() * 1000)
-    proto = normalize_protocol(channel_type)
+    proto = protocol_for_channel_type(channel_type)
     try:
         url = build_probe_url(base_url, proto, model)
         headers = append_auth_and_custom_headers(proto, api_key, custom_headers, include_content_type=True)

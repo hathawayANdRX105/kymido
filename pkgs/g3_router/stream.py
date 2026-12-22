@@ -16,7 +16,7 @@ from g0_core.harness_types.tool_contract import Call, Result
 from g2_harness_runtime import PreparedTurn
 
 from . import event
-from .access import failure_view
+from .errors import failure_view
 from .runtime import RouterRuntime, StreamBusy, parse_session_id
 
 _SENTINEL: bytes | None = None

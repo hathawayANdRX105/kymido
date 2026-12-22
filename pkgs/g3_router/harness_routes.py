@@ -1,7 +1,7 @@
 """Harness HTTP 路由：把嵌入的 Host 投影成前端契约（aiohttp 路由表）。
 
 所有 handler 直接收 aiohttp 的 `web.Request`，返回 aiohttp 响应；访问级别挂在
-`RouteSpec.access` 上由 `g0_core.http` 的鉴权中间件读取。请求体用 `match`
+`RouteSpec.access` 上由 `g0_core.http.auth` 的鉴权中间件读取。请求体用 `match`
 按形状解构，响应形状与 `ui/api/harness.ts` 对齐。
 """
 
@@ -15,11 +15,15 @@ from typing import Any
 
 from aiohttp import web
 
-from g0_core.http import Access, ROLE_KEY, USER_KEY, RouteSpec, json_error, stream_response
+from g0_core.http.auth import ROLE_KEY, USER_KEY
+from g0_core.http.errors import json_error
+from g0_core.http.responses import stream_response
+from g0_core.http.routes import Access, RouteSpec
 
-from . import event, views
-from .access import FailureView, failure_view, require_runtime
-from .runtime import RouterRuntime, StreamBusy, UnknownSession, parse_session_id
+from . import views
+from .authz import require_runtime
+from .errors import FailureView, failure_view
+from .runtime import RouterRuntime, parse_session_id
 from .stream import PromptStream
 
 HARNESS_RUNTIME_KEY: web.AppKey[Any] = web.AppKey("kymido.harness_runtime", object)

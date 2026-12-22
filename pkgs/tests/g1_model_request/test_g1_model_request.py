@@ -26,9 +26,12 @@ from g0_core.harness_types.record import (
 )
 from g0_core.harness_types.tool_contract import Call as ToolCall
 from g0_core.harness_types.tool_contract import Kind, Parameters, Property, Result, Risk
-from g1_model_request import inference, messages, sse
-from g1_model_request.inference import BackendResponse, OpenAiConfig, OpenAiModel, factory
-from g1_model_request.messages import append_history, build_tools, parse_response
+from g1_model_request import sse
+from g1_model_request.backend import BackendResponse
+from g1_model_request.factory import factory
+from g1_model_request.history_messages import append_history, build_tools
+from g1_model_request.openai_model import OpenAiConfig, OpenAiModel
+from g1_model_request.response_parser import parse_response
 from g1_model_request.sse import read_sse
 
 

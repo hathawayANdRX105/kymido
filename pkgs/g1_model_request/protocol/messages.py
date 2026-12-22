@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from .frames import sse_data
 from .ir import (
     DecodedStream,
     canonical_finish,
@@ -209,12 +210,13 @@ class MessagesCodec:
 
     def decode_stream_line(self, line: bytes) -> DecodedStream:
         """解码一行 SSE：`event:` 行忽略，`data:` 行按事件类型产出 IR。"""
-        text = line.decode("utf-8", "replace").strip()
-        if not text.startswith("data:"):
+        data = sse_data(line)
+        if data is None:
             return DecodedStream()
-        data = text[len("data:") :].strip()
-        if not data or data == "[DONE]":
-            return DecodedStream(done=data == "[DONE]")
+        if not data:
+            return DecodedStream()
+        if data == "[DONE]":
+            return DecodedStream(done=True)
         try:
             root = json.loads(data)
         except ValueError:

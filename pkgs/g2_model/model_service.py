@@ -4,13 +4,17 @@ from __future__ import annotations
 
 import json
 import math
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Any
 
-from g0_core.core import CodedError
 from g0_core.db import Database
-from g0_core.dto import Patch
-from g0_core.helper import mask_secret, now_iso, parse_json, parse_json_or
+from g0_core.dto import Patch, page_dict
+from g0_core.json_values import parse_json_or
+from g0_core.secrets import mask_secret
+from g0_core.timestamps import now_iso
+
+from .errors import ModelError
+from .routing_config import validate_routing
 
 _COLUMNS = (
     "CAST(m.key AS TEXT) AS key, m.alias, m.description, m.upstream, m.owner, m.api_key, m.masked_key, m.model_type, "
@@ -18,10 +22,6 @@ _COLUMNS = (
     "m.is_vision, m.is_tool, m.status, m.input_per_1k, m.output_per_1k, "
     "m.multiplier, m.context_window, m.routing, m.created_at, m.updated_at"
 )
-
-
-class ModelError(CodedError):
-    """模型校验/查找失败；`code` 标识原因，`message` 是稳定文本。"""
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,33 +56,7 @@ class ModelView:
 
     def to_dict(self) -> dict[str, Any]:
         """转成 JSON 形状：alias 同时以 name 暴露给前端。"""
-        return {
-            "key": self.key,
-            "alias": self.alias,
-            "name": self.name,
-            "description": self.description,
-            "upstream": self.upstream,
-            "owner": self.owner,
-            "model_type": self.model_type,
-            "base_url": self.base_url,
-            "llm_icon": self.llm_icon,
-            "masked_key": self.masked_key,
-            "capabilities": self.capabilities,
-            "speed": self.speed,
-            "rating": self.rating,
-            "usage_count": self.usage_count,
-            "max_tokens": self.max_tokens,
-            "is_vision": self.is_vision,
-            "is_tool": self.is_tool,
-            "status": self.status,
-            "input_per_1k": self.input_per_1k,
-            "output_per_1k": self.output_per_1k,
-            "multiplier": self.multiplier,
-            "context_window": self.context_window,
-            "routing": self.routing,
-            "created_at": self.created_at,
-            "updated_at": self.updated_at,
-        }
+        return asdict(self)
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,10 +70,10 @@ class ModelPage:
 
     def to_dict(self) -> dict[str, Any]:
         """转成前端分页形状。"""
-        return {"items": [item.to_dict() for item in self.items], "total": self.total, "page": self.page, "size": self.size}
+        return page_dict([item.to_dict() for item in self.items], self.total, self.page, self.size)
 
 
-def _view(row: Any) -> ModelView:
+def _model_view(row: Any) -> ModelView:
     masked = row["masked_key"] or mask_secret(row["api_key"] or "")
     routing = parse_json_or(row["routing"], None) if row["routing"] is not None else None
     return ModelView(
@@ -213,55 +187,6 @@ def _validate_shape(capabilities: object, rating: object) -> None:
             raise ModelError("bad_capabilities", "capabilities must be an array")
 
 
-def _channel_has_upstream_model(models_text: str, upstream: str) -> bool:
-    """渠道 models 里是否包含给定上游模型（兼容裸字符串与 {alias, upstream} 对象）。"""
-    models = parse_json_or(models_text, None)
-    match models:
-        case list() as items:
-            pass
-        case _:
-            return False
-    for item in items:
-        match item:
-            case str() as candidate:
-                pass
-            case {"alias": str() as alias, "upstream": str() as mapped}:
-                candidate = mapped or alias
-            case {"alias": str() as alias}:
-                candidate = alias
-            case _:
-                continue
-        if candidate == upstream:
-            return True
-    return False
-
-
-_BAD_ROUTING = ModelError("bad_routing", "invalid alias routing")
-
-
-def _parse_tier(tier: object) -> tuple[str, int, int, list[object]]:
-    """校验一个 routing tier：id 非空、priority/context_window 是非负有界整数、routes 是数组。"""
-    match tier:
-        case {"id": str() as tier_id, "routes": list() as routes, **rest} if tier_id:
-            priority = rest.get("priority", 0)
-            context_window = rest.get("context_window", 0)
-            match (priority, context_window):
-                case (int() as p, int() as w) if not isinstance(p, bool) and not isinstance(w, bool) and 0 <= p <= 2**32 - 1 and 0 <= w <= 10_000_000:
-                    return tier_id, p, w, routes
-        case _:
-            pass
-    raise _BAD_ROUTING
-
-
-def _parse_route(candidate: object) -> tuple[str, str]:
-    """校验一条 routing route：渠道 key 与上游模型名都必须非空。"""
-    match candidate:
-        case {"channel_key": str() as channel_key, "upstream_model": str() as upstream_model} if channel_key and upstream_model:
-            return channel_key, upstream_model
-        case _:
-            raise _BAD_ROUTING
-
-
 def _resolve_alias(body: dict[str, Any]) -> str:
     """从创建请求体取别名：name 与 alias 都给时必须一致。"""
     name = body.get("name")
@@ -300,48 +225,12 @@ class ModelService:
                 (size, offset),
             )
         total = int(total_row["n"]) if total_row is not None else 0
-        return ModelPage(items=tuple(_view(row) for row in rows), total=total, page=page, size=size)
+        return ModelPage(items=tuple(_model_view(row) for row in rows), total=total, page=page, size=size)
 
     def get(self, key: str) -> ModelView | None:
         """按 key 读模型详情；不存在返回 None。"""
         row = self.db.query_one(f"SELECT {_COLUMNS} FROM api_models m WHERE m.key = ?", (key,))
-        return None if row is None else _view(row)
-
-    def _validate_routing(self, routing: object) -> None:
-        """校验别名 routing：strategy 合法、tier 唯一、priority/context 不重复、路由唯一且渠道含上游模型。"""
-        match routing:
-            case {"strategy": "priority" | "context" as strategy, "tiers": list() as tiers} if tiers:
-                pass
-            case _:
-                raise _BAD_ROUTING
-        seen_tier_ids: set[str] = set()
-        seen_priorities: set[int] = set()
-        seen_windows: set[int] = set()
-        seen_route_keys: set[str] = set()
-        route_count = 0
-        for tier in tiers:
-            tier_id, priority, context_window, routes = _parse_tier(tier)
-            if tier_id in seen_tier_ids:
-                raise _BAD_ROUTING
-            if strategy == "priority" and priority in seen_priorities:
-                raise _BAD_ROUTING
-            if strategy == "context" and context_window in seen_windows:
-                raise _BAD_ROUTING
-            seen_tier_ids.add(tier_id)
-            seen_priorities.add(priority)
-            seen_windows.add(context_window)
-            for candidate in routes:
-                channel_key, upstream_model = _parse_route(candidate)
-                identity = f"{len(channel_key)}:{channel_key}{upstream_model}"
-                if identity in seen_route_keys:
-                    raise _BAD_ROUTING
-                seen_route_keys.add(identity)
-                rows = self.db.query("SELECT models FROM channel WHERE key = ?", (channel_key,))
-                if len(rows) != 1 or not _channel_has_upstream_model(rows[0]["models"], upstream_model):
-                    raise _BAD_ROUTING
-                route_count += 1
-        if route_count == 0:
-            raise _BAD_ROUTING
+        return None if row is None else _model_view(row)
 
     def create(self, body: dict[str, Any]) -> ModelView:
         """创建模型别名：校验 → 落库（隐藏 api_key，存掩码）→ 返回视图。"""
@@ -362,11 +251,8 @@ class ModelService:
         rating = body.get("rating", {})
         _validate_shape(capabilities, rating)
         routing = body.get("routing")
-        match routing:
-            case None:
-                pass
-            case _:
-                self._validate_routing(routing)
+        if routing is not None:
+            validate_routing(self.db, routing)
 
         api_key = body.get("api_key")
         masked = mask_secret(api_key or "")

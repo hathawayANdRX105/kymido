@@ -14,7 +14,7 @@ from typing import Literal
 from g0_core.harness_types.model_contract import DeltaSink, ModelCallError, Response
 from g0_core.harness_types.tool_contract import Call as ToolCall
 
-from .messages import check_terminal_reason
+from .response_parser import check_terminal_reason
 
 
 @dataclass(slots=True)

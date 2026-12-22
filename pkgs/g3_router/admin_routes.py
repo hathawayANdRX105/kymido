@@ -1,8 +1,8 @@
 """模型管理面 HTTP 路由：/api/channel、/api/models、/api/monitor、/api/log 与 /api/presets。
 
 handler 直接收 aiohttp 的 `web.Request`，把服务层（g2_model / g2_presets）的
-结果投影为 JSON；错误统一走 `g0_core.http` 的错误信封与中间件。
-路径参数 `:key` 由 aiohttp 解析到 `request.match_info["key"]`。
+结果投影为 JSON；错误统一走 `g0_core.http.errors` 的错误信封与中间件。
+路径参数 `{key}` 由 aiohttp 解析到 `request.match_info["key"]`。
 """
 
 from __future__ import annotations
@@ -14,42 +14,18 @@ from typing import Any
 from aiohttp import web
 
 from g0_core.db import Database
-from g0_core.http import Access, RouteSpec, json_error
+from g0_core.http.errors import json_error
+from g0_core.http.routes import Access, RouteSpec
 from g2_model import (
-    ChannelError,
     ChannelService,
-    ModelError,
     ModelService,
-    MonitorError,
     MonitorService,
-    UsageError,
     UsageService,
     normalize_days,
 )
-from g2_presets import PresetError, PresetService
+from g2_presets import PresetService
 
-from .access import FailureView, failure_view
-
-
-# 业务错误码 → HTTP 状态；未列出的按 400 处理。
-_STATUS_BY_CODE: dict[str, int] = {
-    "not_found": 404,
-    "alias_taken": 409,
-    "name_taken": 409,
-    "conflict": 409,
-    "forbidden": 403,
-    "upstream_error": 502,
-    "internal": 500,
-}
-
-
-def _error_view(exc: BaseException) -> FailureView:
-    """业务错误（带 code/message）映射到状态码；其余交给通用失败映射。"""
-    match exc:
-        case ChannelError() | ModelError() | PresetError() | MonitorError() | UsageError():
-            return FailureView(_STATUS_BY_CODE.get(exc.code, 400), exc.code, exc.message)
-        case _:
-            return failure_view(exc)
+from .errors import failure_view
 
 
 async def _body(request: web.Request, *, allow_empty: bool = False) -> dict[str, Any]:
@@ -81,10 +57,10 @@ def _wrap(handler: Any) -> Any:
         except _InvalidBody:
             return json_error("bad_request", "invalid JSON body", 400)
         except Exception as exc:  # noqa: BLE001 - 边界统一映射
-            view = _error_view(exc)
+            view = failure_view(exc)
             return json_error(view.code, view.message, view.status)
 
-    wrapped.__name__ = handler.__name__
+    wrapped.__name__ = getattr(handler, "__name__", "handler")
     return wrapped
 
 

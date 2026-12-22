@@ -7,6 +7,12 @@ from typing import Any, Generic, TypeVar
 
 T = TypeVar("T")
 
+
+def page_dict(items: list[dict[str, Any]], total: int, page: int, size: int) -> dict[str, Any]:
+    """分页响应的统一 JSON 形状：items / total / page / size。"""
+    return {"items": items, "total": total, "page": page, "size": size}
+
+
 class Patch(Generic[T]):
     """三态字段：missing（未提供）/ set（给了值）/ clear（显式 null）。"""
 

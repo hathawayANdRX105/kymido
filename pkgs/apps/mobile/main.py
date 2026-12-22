@@ -13,18 +13,17 @@ from typing import Any
 
 from aiohttp import web
 
-from g0_core import http as core_http
 from g0_core.db import Database
-from g0_core.http import AuthPolicy
+from g0_core.http.application import create_app
+from g0_core.http.auth import AuthPolicy
 from g1_harness_tools import PlatformProfile, UsagePreset
 from g1_harness_tools.builder import build as build_toolset
-from g2_harness_runtime.runtime import Runtime as HarnessRuntime
 from g2_harness_runtime.runtime import RuntimeConfig as HarnessRuntimeConfig
 from g3_config import Config, load as load_config
 from g3_migration import apply as apply_migrations
-from g3_router import MODEL_ROUTES, ROUTES as HARNESS_ROUTES, RouterRuntime
-from g3_router.extension import HARNESS_RUNTIME_KEY
-from g3_router.model_routes import MODELS_DB_KEY
+from g3_router import ADMIN_ROUTES, HARNESS_ROUTES, RouterRuntime
+from g3_router.admin_routes import MODELS_DB_KEY
+from g3_router.harness_routes import HARNESS_RUNTIME_KEY
 
 CONFIG_KEY: web.AppKey[Config] = web.AppKey("kymido.config", Config)
 
@@ -98,8 +97,8 @@ def build_app(config: dict[str, str] | None = None) -> web.Application:
     cfg = load_config(env=config if config is not None else dict(os.environ))
     models_db = _open_models_db(cfg)
     harness = _build_harness_runtime(cfg)
-    routes = (*MODEL_ROUTES, *HARNESS_ROUTES)
-    app = core_http.create_app(
+    routes = (*ADMIN_ROUTES, *HARNESS_ROUTES)
+    app = create_app(
         routes,
         auth_policy=LocalAuth(),
         jwt_secret=cfg.value("config.auth.jwt_secret") or "",

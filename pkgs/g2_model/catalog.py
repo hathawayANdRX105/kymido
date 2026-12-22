@@ -24,7 +24,7 @@ from g0_core.catalog_types import (
     RouteUnitRecord,
 )
 from g0_core.db import Database
-from g0_core.helper import as_dict, as_list, parse_json_or
+from g0_core.json_values import as_dict, as_list, parse_json_or
 
 ENABLED_STATUS = 1
 

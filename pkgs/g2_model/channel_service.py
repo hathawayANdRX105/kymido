@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Any
 
 from g0_core.core import CodedError
 from g0_core.db import Database
-from g0_core.dto import Patch
-from g0_core.helper import now_iso, parse_json, parse_json_or
+from g0_core.dto import Patch, page_dict
+from g0_core.json_values import as_list, parse_json_or
+from g0_core.timestamps import now_iso
 
 _COLUMNS = (
     "CAST(key AS TEXT) AS key, name, channel_type, base_url, keys, models, groups, "
@@ -44,24 +45,10 @@ class ChannelView:
 
     def to_dict(self) -> dict[str, Any]:
         """转成 JSON 形状：keys 为空时给 null，与前端「未配置密钥」的语义一致。"""
-        return {
-            "key": self.key,
-            "name": self.name,
-            "channel_type": self.channel_type,
-            "base_url": self.base_url,
-            "key_count": self.key_count,
-            "keys": None if self.keys is None else list(self.keys),
-            "models": self.models,
-            "groups": list(self.groups),
-            "weight": self.weight,
-            "status": self.status,
-            "tags": self.tags,
-            "settings": self.settings,
-            "test_model": self.test_model,
-            "remark": self.remark,
-            "created_at": self.created_at,
-            "updated_at": self.updated_at,
-        }
+        data = asdict(self)
+        data["keys"] = None if self.keys is None else list(self.keys)
+        data["groups"] = list(self.groups)
+        return data
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,20 +62,12 @@ class ChannelPage:
 
     def to_dict(self) -> dict[str, Any]:
         """转成前端分页形状。"""
-        return {"items": [item.to_dict() for item in self.items], "total": self.total, "page": self.page, "size": self.size}
+        return page_dict([item.to_dict() for item in self.items], self.total, self.page, self.size)
 
 
-def _as_list(value: object) -> list[Any]:
-    match value:
-        case list() as items:
-            return items
-        case _:
-            return []
-
-
-def _view(row: Any) -> ChannelView:
-    keys = _as_list(parse_json_or(row["keys"], []))
-    groups = _as_list(parse_json_or(row["groups"], []))
+def _channel_view(row: Any) -> ChannelView:
+    keys = as_list(parse_json_or(row["keys"], []))
+    groups = as_list(parse_json_or(row["groups"], []))
     return ChannelView(
         key=str(row["key"]),
         name=row["name"],
@@ -154,12 +133,12 @@ class ChannelService:
         total_row = self.db.query_one("SELECT COUNT(*) AS n FROM channel")
         rows = self.db.query(f"SELECT {_COLUMNS} FROM channel ORDER BY created_at, key LIMIT ? OFFSET ?", (size, offset))
         total = int(total_row["n"]) if total_row is not None else 0
-        return ChannelPage(items=tuple(_view(row) for row in rows), total=total, page=page, size=size)
+        return ChannelPage(items=tuple(_channel_view(row) for row in rows), total=total, page=page, size=size)
 
     def get(self, key: str) -> ChannelView | None:
         """按 key 读渠道详情；不存在返回 None。"""
         row = self.db.query_one(f"SELECT {_COLUMNS} FROM channel WHERE key = ?", (key,))
-        return None if row is None else _view(row)
+        return None if row is None else _channel_view(row)
 
     def create(self, body: dict[str, Any]) -> ChannelView:
         """创建渠道：校验 name/base_url/keys/models 后落库并返回视图。"""
@@ -171,7 +150,7 @@ class ChannelService:
             case _:
                 raise ChannelError("channel_type_required", "channel_type required")
         base_url = _require_text(body, "base_url", "base_url_required", "base_url required")
-        keys = _as_list(body.get("keys"))
+        keys = as_list(body.get("keys"))
         if body.get("keys") is not None and not isinstance(body.get("keys"), list):
             raise ChannelError("bad_keys", "keys must be an array")
         _validate_keys(keys)

@@ -87,15 +87,10 @@ def _compact_round(
     S1/S2 是发送视图（由 append_history 组装消息时执行），这一轮只跑 S3→S5。
     """
     for stage in required_stages(ratio, options.thresholds):
-        match stage:
-            case Stage.MICROCOMPACT:
-                summary = _maybe_summarize(model, history, options, control)
-            case Stage.CONTEXT_COLLAPSE:
-                summary = collapse(history)
-            case Stage.AUTO_COMPACT:
-                summary = _maybe_rewrite(model, history, control)
-            case _:
-                continue  # S1/S2 不在这里执行
+        handler = _STAGE_HANDLERS.get(stage)
+        if handler is None:
+            continue  # S1/S2 不在这里执行
+        summary = handler(model, history, options, control)
         if summary is not None:
             return summary
     return None
@@ -111,7 +106,12 @@ def _maybe_summarize(model: Model, history: Sequence[Record], options: Options, 
         return None
 
 
-def _maybe_rewrite(model: Model, history: Sequence[Record], control: Control) -> Summary | None:
+def _maybe_collapse(_model: Model, history: Sequence[Record], _options: Options, _control: Control) -> Summary | None:
+    """S4：文件读取折叠成清单（零模型）。"""
+    return collapse(history)
+
+
+def _maybe_rewrite(model: Model, history: Sequence[Record], _options: Options, control: Control) -> Summary | None:
     """S5：整体重写成交接摘要；模型失败返回 None，取消上抛。"""
     try:
         return rewrite(model, history, control)
@@ -119,3 +119,13 @@ def _maybe_rewrite(model: Model, history: Sequence[Record], control: Control) ->
         if exc.kind == "Cancelled":
             raise
         return None
+
+
+StageHandler = Callable[[Model, Sequence[Record], Options, Control], Summary | None]
+
+# 阶段表：S1/S2 是发送视图，不在这里执行；新增阶段只需加一项。
+_STAGE_HANDLERS: dict[Stage, StageHandler] = {
+    Stage.MICROCOMPACT: _maybe_summarize,
+    Stage.CONTEXT_COLLAPSE: _maybe_collapse,
+    Stage.AUTO_COMPACT: _maybe_rewrite,
+}

@@ -21,7 +21,7 @@ from g0_core.harness_types.record import (
 )
 from g0_core.harness_types.tool_contract import Call, Env
 from g1_harness_storage import Storage
-from g2_harness_runtime.agent import Agent
+from g2_harness_runtime.agent_loop import Agent
 from g2_harness_runtime.runtime import PreparedTurn, Runtime, RuntimeConfig
 from g2_harness_runtime.scheduler import Scheduler, SchedulerError
 from g2_harness_runtime.workspace import InvalidPath, list_directories

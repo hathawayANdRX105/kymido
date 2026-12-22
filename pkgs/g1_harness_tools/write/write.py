@@ -17,7 +17,8 @@ from g0_core.harness_types.tool_contract import (
 
 from ..read import file_version, line_range, stream as read_stream
 from ..read.line_range import RangeError
-from ..utils import OutsideCwd, make_result, resolve_in_cwd
+from ..paths import OutsideCwd, resolve_in_cwd
+from ..results import make_result
 from . import line_edit, stream as write_stream
 from .stream import Plan
 

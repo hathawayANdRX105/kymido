@@ -8,7 +8,6 @@ from pathlib import Path
 import pytest
 
 from g0_core.harness_types.tool_contract import Call, Env
-from g1_harness_tools import grep as grep_pkg
 from g1_harness_tools.grep.grep import (
     MAX_MATCHES_PER_FILE,
     rg_executable,

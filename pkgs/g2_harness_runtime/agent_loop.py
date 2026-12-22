@@ -1,10 +1,6 @@
-"""Agent：会话记录历史 + 驱动它的状态机循环。
+"""Agent loop：会话记录历史 + 驱动它的状态机循环。
 
-完成语义：
-- `complete_task` 是每个 turn 注入的唯一完成控制工具：最终报告放在同响应正文，
-  或写在更早的纯文本响应里由 `complete_task` 定稿；turn 收尾为 completed。
-- 连续协议纠正上限 3 次：漏调完成、混批、参数非法、纯文本未走终止协议、
-  缺最终报告，达到上限收尾为 final_missing。
+完成语义与纯规则在 `completion.py`，工具调度在 `tool_dispatch.py`。
 - 上游瞬断（不完整流/读失败/超时/截断）有界重试 3 次并广播 response_reset；
   失败/被拒响应从不落盘、从不派发工具。
 - 纠正通过下一请求的 system 提醒传达，不伪造用户消息或改写历史。
@@ -12,8 +8,6 @@
 
 from __future__ import annotations
 
-import json
-import threading
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -25,7 +19,6 @@ from g0_core.harness_types.model_contract import (
     Model,
     ModelCallError,
     Request,
-    RequestConfig,
     Response,
 )
 from g0_core.harness_types.record import (
@@ -39,7 +32,6 @@ from g0_core.harness_types.record import (
     Final,
     FinalMissing,
     Input,
-    MaxIters,
     Observer,
     Part,
     Reasoning,
@@ -47,53 +39,28 @@ from g0_core.harness_types.record import (
     SessionMeta,
     Snapshot,
     StopReason,
-    Summary,
     ToolCallPart,
-    ToolResultPart,
     TurnEnd,
 )
-from g0_core.harness_types.tool_contract import (
-    Call,
-    Env,
-    Kind,
-    Parameters,
-    Property,
-    Result,
-    Risk,
-    Tool,
-)
+from g0_core.harness_types.tool_contract import Env, Tool
 from g1_harness_context import compact_if_needed, estimate_tokens
 
-SYSTEM_PROMPT = (
-    "You are a helpful coding agent. The turn ends only when you call complete_task, exactly once. "
-    "Put the final report in the text of that same response and call no other tool there. "
-    "If you already wrote the final report in a previous message, call complete_task with no extra text."
+from .completion import (
+    COMPLETE_ACCEPTED,
+    COMPLETE_TASK_NAME,
+    MAX_PROTOCOL_CORRECTIONS,
+    MAX_TRANSIENT_RETRIES,
+    REMINDER_BATCH_REJECTED,
+    REMINDER_EMPTY_ARGUMENTS,
+    REMINDER_FINAL_MISSING,
+    SYSTEM_PROMPT,
+    ResponseVerdict,
+    first_completion_call,
+    has_visible_text,
+    is_complete_arguments,
+    prepare_tools,
 )
-
-COMPLETE_TASK_NAME = "complete_task"
-COMPLETE_TASK_DESCRIPTION = (
-    "Terminate the turn. Call this exactly once, when the task is\n"
-    "finished. Write the final report in the same response's text, or\n"
-    "call it with no extra text when the report was already written.\n"
-    "No further model request follows this call."
-)
-_COMPLETE_TASK_PARAMETERS = Parameters()
-
-MAX_PROTOCOL_CORRECTIONS = 3
-MAX_TRANSIENT_RETRIES = 3
-
-REMINDER_FINAL_MISSING = (
-    "[system] The final report is missing. Write the report and call complete_task in the same response, "
-    "or call complete_task now if you already wrote it."
-)
-REMINDER_BATCH_REJECTED = (
-    "[system] complete_task must be the only tool call in its response. "
-    "The mixed batch was rejected with no side effects. Call complete_task alone when the task is fully done."
-)
-REMINDER_EMPTY_ARGUMENTS = (
-    "complete_task arguments must be an empty JSON object or omitted. Call complete_task alone with no parameters."
-)
-COMPLETE_ACCEPTED = "complete_task accepted: the final report was received and the turn is complete."
+from .tool_dispatch import dispatch_tool_call, record_tool_result
 
 
 class AgentError(Exception):
@@ -104,7 +71,7 @@ class AgentError(Exception):
         self.kind = kind
 
 
-class _Event(Enum):
+class _Transition(Enum):
     """状态机转移事件。"""
 
     PREPARED = "prepared"
@@ -113,15 +80,6 @@ class _Event(Enum):
     TOOL_RESULT = "tool_result"
     CANCEL_REQUESTED = "cancel_requested"
     TURN_STOPPED = "turn_stopped"
-
-
-class _Outcome(Enum):
-    """一次模型响应的分类结果。"""
-
-    ACCEPTED = "accepted"
-    CORRECTED = "corrected"
-    REJECTED = "rejected"
-    HELD = "held"
 
 
 @dataclass(slots=True)
@@ -209,88 +167,6 @@ def _replace_record(record: Record, new_id: int, *, parent_id: int | None = None
         part=part if part is not None else record.part,
         created_at=record.created_at,
     )
-
-
-def has_visible_text(text: str) -> bool:
-    """报告至少要有可读字符；只有标点或空白（例如占位符 "..."）不算有效最终报告。"""
-    for ch in text:
-        if ch.isalnum() or ord(ch) >= 0x80:
-            return True
-    return False
-
-
-def prepare_tools(tools: Sequence[Tool]) -> tuple[Tool, ...]:
-    """应用工具保持原序；同名项由固定控制定义取代，恰好注入一次。"""
-
-    class _CompleteTask:
-        name = COMPLETE_TASK_NAME
-        description = COMPLETE_TASK_DESCRIPTION
-        risk = Risk.READ
-        parameters = _COMPLETE_TASK_PARAMETERS
-
-        def invoke(self, call: Call, env: Env) -> Result:
-            return Result(call.id, "", False)
-
-    filtered = [tool for tool in tools if tool.name != COMPLETE_TASK_NAME]
-    filtered.append(_CompleteTask())
-    return tuple(filtered)
-
-
-def first_completion_call(calls: Sequence[Call]) -> int | None:
-    """响应里第一个 complete_task 调用的下标；没有返回 None。"""
-    for index, call in enumerate(calls):
-        if call.name == COMPLETE_TASK_NAME:
-            return index
-    return None
-
-
-def is_complete_arguments(arguments: str) -> bool:
-    """完成调用的参数校验：空或省略视为合法，否则必须是空 JSON 对象。"""
-    if not arguments.strip():
-        return True
-    try:
-        parsed = json.loads(arguments)
-    except ValueError:
-        return False
-    match parsed:
-        case dict() as obj:
-            return not obj
-        case _:
-            return False
-
-
-def validate_arguments(tool: Tool, arguments: str) -> str | None:
-    """按工具 schema 校验必需字段的缺失与类型；合法返回 None，否则返回错误说明。"""
-    try:
-        parsed = json.loads(arguments)
-    except ValueError:
-        return "invalid arguments: not valid JSON"
-    match parsed:
-        case dict() as parsed_obj:
-            pass
-        case _:
-            return "invalid arguments: must be a JSON object"
-    properties = {prop.name: prop for prop in tool.parameters.properties}
-    for name in tool.parameters.required:
-        if name not in parsed:
-            return f'invalid arguments: missing "{name}"'
-        prop = properties.get(name)
-        if prop is None:
-            continue
-        match (prop.kind, parsed_obj[name]):
-            case (Kind.STRING, str()):
-                pass
-            case (Kind.STRING, _):
-                return f'invalid arguments: "{name}" must be string'
-            case (Kind.INTEGER, int()) if not isinstance(parsed_obj[name], bool):
-                pass
-            case (Kind.INTEGER, _):
-                return f'invalid arguments: "{name}" must be integer'
-            case (Kind.BOOLEAN, bool()):
-                pass
-            case (Kind.BOOLEAN, _):
-                return f'invalid arguments: "{name}" must be boolean'
-    return None
 
 
 class Agent:
@@ -408,7 +284,7 @@ class Agent:
         ctx = _TurnCtx(turn_id=turn_id, started_at=_now_ms(), start_len=len(self.records))
 
         while True:
-            happened: _Event
+            happened: _Transition
             if self.state is AgentState.PREPARING:
                 happened = self._preparing(ctx, model, input_text, control, tools)
             elif self.state is AgentState.MODELING:
@@ -416,7 +292,7 @@ class Agent:
             elif self.state is AgentState.TOOLING:
                 happened = self._tooling(ctx, tools, observer, env, control)
             elif self.state is AgentState.CANCELLING:
-                happened = _Event.TURN_STOPPED
+                happened = _Transition.TURN_STOPPED
             elif self.state is AgentState.PERSISTING:
                 terminal = ctx.terminal if ctx.terminal is not None else Failed("missing terminal reason")
                 if ctx.has_input:
@@ -434,26 +310,26 @@ class Agent:
 
             # 转移矩阵
             if self.state is AgentState.PREPARING:
-                if happened is _Event.PREPARED:
+                if happened is _Transition.PREPARED:
                     self.state = AgentState.MODELING
-                elif happened is _Event.CANCEL_REQUESTED:
+                elif happened is _Transition.CANCEL_REQUESTED:
                     self.state = AgentState.CANCELLING
                 else:
                     self.state = AgentState.PERSISTING
             elif self.state is AgentState.MODELING:
-                if happened is _Event.MODEL_RESPONSE:
+                if happened is _Transition.MODEL_RESPONSE:
                     has_calls = bool(ctx.response is not None and ctx.response.tool_calls)
                     self.state = AgentState.TOOLING if has_calls else AgentState.PERSISTING
-                elif happened is _Event.RETRY:
+                elif happened is _Transition.RETRY:
                     pass
-                elif happened is _Event.CANCEL_REQUESTED:
+                elif happened is _Transition.CANCEL_REQUESTED:
                     self.state = AgentState.CANCELLING
                 else:
                     self.state = AgentState.PERSISTING
             elif self.state is AgentState.TOOLING:
-                if happened is _Event.TOOL_RESULT:
+                if happened is _Transition.TOOL_RESULT:
                     self.state = AgentState.MODELING
-                elif happened is _Event.CANCEL_REQUESTED:
+                elif happened is _Transition.CANCEL_REQUESTED:
                     self.state = AgentState.CANCELLING
                 else:
                     self.state = AgentState.PERSISTING
@@ -468,11 +344,11 @@ class Agent:
         input_text: str,
         control: Control,
         tools: Sequence[Tool],
-    ) -> _Event:
+    ) -> _Transition:
         if control.cancelled() or self.turn_cancelled():
             self.rollback_to(ctx.start_len)
             ctx.terminal = Cancelled()
-            return _Event.CANCEL_REQUESTED
+            return _Transition.CANCEL_REQUESTED
 
         try:
             compact_if_needed(
@@ -488,7 +364,7 @@ class Agent:
             if exc.kind == "Cancelled":
                 self.rollback_to(ctx.start_len)
                 ctx.terminal = Cancelled()
-                return _Event.CANCEL_REQUESTED
+                return _Transition.CANCEL_REQUESTED
         except Exception:  # noqa: BLE001 - 压缩失败不阻塞对话
             pass
 
@@ -498,7 +374,7 @@ class Agent:
         ctx.has_input = True
 
         ctx.sent_tools = prepare_tools(tools)
-        return _Event.PREPARED
+        return _Transition.PREPARED
 
     def _modeling(
         self,
@@ -506,7 +382,7 @@ class Agent:
         model: Model,
         observer: Observer,
         control: Control,
-    ) -> _Event:
+    ) -> _Transition:
         try:
             return self._modeling_inner(ctx, model, observer, control)
         finally:
@@ -521,11 +397,11 @@ class Agent:
         model: Model,
         observer: Observer,
         control: Control,
-    ) -> _Event:
+    ) -> _Transition:
         if control.cancelled() or self.turn_cancelled():
             ctx.terminal = Cancelled()
             self._emit_reset(observer, ctx.attempt)
-            return _Event.CANCEL_REQUESTED
+            return _Transition.CANCEL_REQUESTED
 
         ctx.attempt += 1
         if observer.on_delta is not None:
@@ -546,31 +422,31 @@ class Agent:
             self._emit_reset(observer, ctx.attempt)
             if exc.kind == "Cancelled" or control.cancelled() or self.turn_cancelled():
                 ctx.terminal = Cancelled()
-                return _Event.CANCEL_REQUESTED
+                return _Transition.CANCEL_REQUESTED
             if exc.is_transient():
                 ctx.retries += 1
                 if ctx.retries < MAX_TRANSIENT_RETRIES:
-                    return _Event.RETRY
+                    return _Transition.RETRY
             ctx.terminal = Failed(exc.kind)
-            return _Event.TURN_STOPPED
+            return _Transition.TURN_STOPPED
 
         ctx.response = response
         if control.cancelled() or self.turn_cancelled():
             self._emit_reset(observer, ctx.attempt)
             ctx.terminal = Cancelled()
-            return _Event.CANCEL_REQUESTED
+            return _Transition.CANCEL_REQUESTED
         ctx.retries = 0
         proxy.flush_reasoning(response)
         outcome = self._classify(ctx, observer)
 
         match outcome:
-            case _Outcome.REJECTED:
+            case ResponseVerdict.REJECTED:
                 self._emit_reset(observer, ctx.attempt)
-            case _Outcome.HELD:
+            case ResponseVerdict.HELD:
                 pass  # 正文被扣住，等 complete_task 定稿
-            case _Outcome.ACCEPTED if ctx.terminal is not None:
+            case ResponseVerdict.ACCEPTED if ctx.terminal is not None:
                 proxy.flush_final(response)  # 终止响应只交付最终报告
-            case _Outcome.ACCEPTED:
+            case ResponseVerdict.ACCEPTED:
                 proxy.flush()
                 proxy.finish(response)
             case _:
@@ -579,11 +455,11 @@ class Agent:
 
         if ctx.terminal is not None:
             ctx.response = None
-            return _Event.TURN_STOPPED
-        if outcome is not _Outcome.ACCEPTED:
+            return _Transition.TURN_STOPPED
+        if outcome is not ResponseVerdict.ACCEPTED:
             ctx.response = None
-            return _Event.RETRY
-        return _Event.MODEL_RESPONSE
+            return _Transition.RETRY
+        return _Transition.MODEL_RESPONSE
 
     def _tooling(
         self,
@@ -592,49 +468,18 @@ class Agent:
         observer: Observer,
         env: Env,
         control: Control,
-    ) -> _Event:
+    ) -> _Transition:
         calls = ctx.response.tool_calls if ctx.response is not None else ()
         for call in calls:
             if control.cancelled() or self.turn_cancelled():
                 ctx.terminal = Cancelled()
-                return _Event.CANCEL_REQUESTED
-            self._dispatch(tools, ctx.turn_id, call, observer, env)
+                return _Transition.CANCEL_REQUESTED
+            dispatch_tool_call(tools, ctx.turn_id, call, observer, env, self.append)
         ctx.response = None
-        return _Event.TOOL_RESULT
-
-    def _dispatch(
-        self,
-        tools: Sequence[Tool],
-        turn_id: int,
-        call: Call,
-        observer: Observer,
-        env: Env,
-    ) -> None:
-        tool = next((tool for tool in tools if tool.name == call.name), None)
-        if tool is None:
-            self._record_tool_result(turn_id, observer, call.id, "tool not found", True)
-            return
-        if observer.on_tool is not None:
-            observer.on_tool(("call", call))
-        message = validate_arguments(tool, call.arguments)
-        if message is not None:
-            self._record_tool_result(turn_id, observer, call.id, message, True)
-            return
-        try:
-            result = tool.invoke(call, env)
-        except Exception as exc:  # noqa: BLE001 - 工具失败只回写结果，不中断 turn
-            self._record_tool_result(turn_id, observer, call.id, f"tool failed: {exc.__class__.__name__}", True)
-            return
-        self._record_tool_result(turn_id, observer, result.call_id, result.output, result.failed)
-
-    def _record_tool_result(self, turn_id: int, observer: Observer, call_id: str, output: str, failed: bool) -> None:
-        result = Result(call_id, output, failed)
-        if observer.on_tool is not None:
-            observer.on_tool(("result", result))
-        self.append(turn_id, ToolResultPart(result))
+        return _Transition.TOOL_RESULT
 
     # ---- 完成分类、纠正与重试 ----
-    def _classify(self, ctx: _TurnCtx, observer: Observer) -> _Outcome:
+    def _classify(self, ctx: _TurnCtx, observer: Observer) -> ResponseVerdict:
         assert ctx.response is not None
         response = ctx.response
         completion = first_completion_call(response.tool_calls)
@@ -648,30 +493,30 @@ class Agent:
                 ctx.candidate = None
                 self._commit(ctx, observer, final=True)
                 ctx.terminal = Completed()
-                return _Outcome.ACCEPTED
+                return ResponseVerdict.ACCEPTED
             if ctx.candidate is not None:
                 self._commit(ctx, observer, final=True)
                 self._promote_candidate(ctx, observer)
                 ctx.terminal = Completed()
-                return _Outcome.ACCEPTED
+                return ResponseVerdict.ACCEPTED
             return self._reject_batch(ctx, observer, REMINDER_FINAL_MISSING)
 
         if not response.tool_calls:
             if not has_visible_text(response.text):
                 self._commit(ctx, observer, final=False)
                 self._correct(ctx, REMINDER_FINAL_MISSING)
-                return _Outcome.CORRECTED
+                return ResponseVerdict.CORRECTED
             self._release_candidate(ctx, observer)
             self._commit(ctx, observer, final=False)
             self._hold_candidate(ctx)
             self._correct(ctx, REMINDER_FINAL_MISSING)
-            return _Outcome.HELD
+            return ResponseVerdict.HELD
 
         self._release_candidate(ctx, observer)
         self._commit(ctx, observer, final=False)
         ctx.corrections = 0
         ctx.reminder = None
-        return _Outcome.ACCEPTED
+        return ResponseVerdict.ACCEPTED
 
     def _hold_candidate(self, ctx: _TurnCtx) -> None:
         ctx.candidate = self.records[-1].id
@@ -730,16 +575,16 @@ class Agent:
         if ctx.corrections >= MAX_PROTOCOL_CORRECTIONS:
             ctx.terminal = FinalMissing()
 
-    def _reject_batch(self, ctx: _TurnCtx, observer: Observer, reminder: str) -> _Outcome:
+    def _reject_batch(self, ctx: _TurnCtx, observer: Observer, reminder: str) -> ResponseVerdict:
         assert ctx.response is not None
         for call in ctx.response.tool_calls:
             self.append(ctx.turn_id, ToolCallPart(call))
         for call in ctx.response.tool_calls:
             if observer.on_tool is not None:
                 observer.on_tool(("call", call))
-            self._record_tool_result(ctx.turn_id, observer, call.id, reminder, True)
+            record_tool_result(self.append, ctx.turn_id, observer, call.id, reminder, True)
         self._correct(ctx, reminder)
-        return _Outcome.REJECTED
+        return ResponseVerdict.REJECTED
 
     def _commit(self, ctx: _TurnCtx, observer: Observer, *, final: bool) -> None:
         assert ctx.response is not None
@@ -754,7 +599,7 @@ class Agent:
                     if call.name == COMPLETE_TASK_NAME:
                         if observer.on_tool is not None:
                             observer.on_tool(("call", call))
-                        self._record_tool_result(ctx.turn_id, observer, call.id, COMPLETE_ACCEPTED, False)
+                        record_tool_result(self.append, ctx.turn_id, observer, call.id, COMPLETE_ACCEPTED, False)
                 if has_visible_text(response.text):
                     self.append(ctx.turn_id, Final(response.text))
                 return

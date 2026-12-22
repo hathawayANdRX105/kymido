@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from .frames import sse_data
 from .ir import (
     DecodedStream,
     canonical_finish,
@@ -211,12 +212,9 @@ class ChatCodec:
 
     def decode_stream_line(self, line: bytes) -> DecodedStream:
         """解码一行 SSE：`[DONE]` 表示结束，`data:` JSON 解出增量事件。"""
-        text = line.decode("utf-8", "replace").strip()
-        if not text or text.startswith(":"):
+        data = sse_data(line)
+        if data is None:
             return DecodedStream()
-        if not text.startswith("data:"):
-            return DecodedStream()
-        data = text[len("data:") :].strip()
         if data == "[DONE]":
             return DecodedStream(done=True)
         try:

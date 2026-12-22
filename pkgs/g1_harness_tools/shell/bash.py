@@ -12,7 +12,8 @@ from g0_core.harness_types.tool_contract import (
     Risk,
 )
 
-from ..utils import arg_string, make_result
+from ..args import arg_string
+from ..results import make_result
 from .execute import Executable, HostOs, Interpreter, run_process
 
 DESCRIPTION = (

@@ -20,6 +20,8 @@ from g2_model import (
     normalize_days,
     record_usage_event,
 )
+from g1_model_request.protocol.ir import Protocol
+from g1_model_request.protocol.registry import protocol_for_channel_type
 from g2_model import upstream_probe as probe
 from g0_core.catalog_types import BASELINE_GROUP, INTERNAL_UNITS_PER_DOLLAR
 from g2_model.catalog import parse_channel_keys, parse_models, parse_settings
@@ -38,47 +40,47 @@ def db(tmp_path: Path) -> Database:
 # ---- upstream_probe ----
 
 
-def test_normalize_protocol_and_urls() -> None:
+def test_protocol_and_urls() -> None:
     """协议归一化与 URL 拼接：去尾斜杠、/v1 结尾不重复拼。"""
-    assert probe.normalize_protocol("") is probe.ProtocolKind.OPENAI
-    assert probe.normalize_protocol("openai") is probe.ProtocolKind.OPENAI
-    assert probe.normalize_protocol("openai-responses") is probe.ProtocolKind.OPENAI_RESPONSES
-    assert probe.normalize_protocol("claude") is probe.ProtocolKind.ANTHROPIC
-    assert probe.normalize_protocol("google") is probe.ProtocolKind.GEMINI
-    assert probe.normalize_protocol("whatever") is probe.ProtocolKind.PASSTHROUGH
+    assert protocol_for_channel_type("") is Protocol.CHAT
+    assert protocol_for_channel_type("openai") is Protocol.CHAT
+    assert protocol_for_channel_type("openai-responses") is Protocol.RESPONSES
+    assert protocol_for_channel_type("claude") is Protocol.MESSAGES
+    assert protocol_for_channel_type("google") is Protocol.GEMINI
+    assert protocol_for_channel_type("whatever") is Protocol.PASSTHROUGH
 
-    assert probe.build_models_url("https://api.openai.com/v1/", probe.ProtocolKind.OPENAI) == "https://api.openai.com/v1/models"
-    assert probe.build_models_url("https://g.example", probe.ProtocolKind.GEMINI) == "https://g.example/v1beta/models"
-    assert probe.build_probe_url("https://api.openai.com", probe.ProtocolKind.OPENAI_RESPONSES, "gpt-5") == "https://api.openai.com/v1/responses"
-    assert probe.build_probe_url("https://api.anthropic.com", probe.ProtocolKind.ANTHROPIC, "claude-sonnet") == "https://api.anthropic.com/v1/messages"
+    assert probe.build_models_url("https://api.openai.com/v1/", Protocol.CHAT) == "https://api.openai.com/v1/models"
+    assert probe.build_models_url("https://g.example", Protocol.GEMINI) == "https://g.example/v1beta/models"
+    assert probe.build_probe_url("https://api.openai.com", Protocol.RESPONSES, "gpt-5") == "https://api.openai.com/v1/responses"
+    assert probe.build_probe_url("https://api.anthropic.com", Protocol.MESSAGES, "claude-sonnet") == "https://api.anthropic.com/v1/messages"
     assert (
-        probe.build_probe_url("https://generativelanguage.googleapis.com", probe.ProtocolKind.GEMINI, "gemini-2.5-pro")
+        probe.build_probe_url("https://generativelanguage.googleapis.com", Protocol.GEMINI, "gemini-2.5-pro")
         == "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent"
     )
-    assert probe.build_probe_url("https://api.openai.com/v1", probe.ProtocolKind.OPENAI, "m") == "https://api.openai.com/v1/chat/completions"
+    assert probe.build_probe_url("https://api.openai.com/v1", Protocol.CHAT, "m") == "https://api.openai.com/v1/chat/completions"
 
 
 def test_parse_models_response_openai_and_gemini() -> None:
     """OpenAI 取 data[].id，Gemini 取 models[].name 并去掉 models/ 前缀。"""
-    openai = probe.parse_models_response(probe.ProtocolKind.OPENAI, b'{"data":[{"id":"gpt-4o"},{"id":"gpt-4o-mini"}]}')
+    openai = probe.parse_models_response(Protocol.CHAT, b'{"data":[{"id":"gpt-4o"},{"id":"gpt-4o-mini"}]}')
     assert openai == ["gpt-4o", "gpt-4o-mini"]
-    gemini = probe.parse_models_response(probe.ProtocolKind.GEMINI, b'{"models":[{"name":"models/gemini-2.5-pro"}]}')
+    gemini = probe.parse_models_response(Protocol.GEMINI, b'{"models":[{"name":"models/gemini-2.5-pro"}]}')
     assert gemini == ["gemini-2.5-pro"]
     with pytest.raises(ValueError):
-        probe.parse_models_response(probe.ProtocolKind.OPENAI, b"not json")
-    assert probe.parse_models_response(probe.ProtocolKind.OPENAI, b'{"data":"nope"}') == []
+        probe.parse_models_response(Protocol.CHAT, b"not json")
+    assert probe.parse_models_response(Protocol.CHAT, b'{"data":"nope"}') == []
 
 
 def test_headers_from_settings_and_auth_override() -> None:
     """settings.headers 只取字符串值；自定义认证头覆盖派生头。"""
     assert probe.headers_from_settings(None) == []
     assert probe.headers_from_settings({"headers": {"X-A": "1", "X-B": 2}}) == [("X-A", "1")]
-    default = probe.append_auth_and_custom_headers(probe.ProtocolKind.OPENAI, "sk-1", [], include_content_type=True)
+    default = probe.append_auth_and_custom_headers(Protocol.CHAT, "sk-1", [], include_content_type=True)
     assert default["authorization"] == "Bearer sk-1" and default["content-type"] == "application/json"
-    anthropic = probe.append_auth_and_custom_headers(probe.ProtocolKind.ANTHROPIC, "sk-2", [], include_content_type=True)
+    anthropic = probe.append_auth_and_custom_headers(Protocol.MESSAGES, "sk-2", [], include_content_type=True)
     assert anthropic["x-api-key"] == "sk-2" and anthropic["anthropic-version"] == "2023-06-01"
     override = probe.append_auth_and_custom_headers(
-        probe.ProtocolKind.OPENAI, "sk-1", [("Authorization", "Bearer custom")], include_content_type=False
+        Protocol.CHAT, "sk-1", [("Authorization", "Bearer custom")], include_content_type=False
     )
     assert override == {"Authorization": "Bearer custom"}
 

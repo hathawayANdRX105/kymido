@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
+from typing import Any
 
 from aiohttp.test_utils import TestClient, TestServer
 
 from apps.mobile.main import LocalAuth, build_app
 
 
-def _run(coro):
+def run_async(coro: Any) -> Any:
+    """在测试里同步执行一个协程。"""
     return asyncio.run(coro)
 
 
@@ -58,9 +60,9 @@ def test_build_app_wires_models_and_harness(tmp_path: Path) -> None:
                 r = await client.get("/api/does-not-exist", headers=h)
                 assert r.status == 404 and (await r.json())["code"] == "not_found"
 
-        _run(scenario())
+        run_async(scenario())
     finally:
-        _run(app.cleanup())
+        run_async(app.cleanup())
 
 
 def test_build_app_rejects_missing_jwt_secret_on_run(monkeypatch) -> None:

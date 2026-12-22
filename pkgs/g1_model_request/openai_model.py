@@ -1,4 +1,4 @@
-"""模型请求实现：把统一的 ModelRequest 编码成 OpenAI 兼容请求并解析回答。
+"""OpenAI 兼容模型：把统一的 ModelRequest 编码成 chat 请求并解析回答。
 
 调用方（Agent/runtime）只依赖 `g0_core.harness_types.model_contract.Model`；
 本模块负责请求编码、把请求交给模型后端、解析返回的 JSON 或 SSE 字节流。
@@ -7,42 +7,21 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any
 
 from g0_core.harness_types import model_contract as types
 from g0_core.harness_types.model_contract import (
-    Model,
     ModelCallError,
     Request,
     RequestConfig,
     Response,
-    Thinking,
 )
 
-from . import messages as messages_mod
+from . import history_messages as messages_mod
 from . import sse as sse_mod
-
-
-class BackendResponse(Protocol):
-    """模型后端回答的最小响应面：状态码、内容类型与字节体（可流式）。"""
-
-    status: int
-    content_type: str
-    body: bytes
-
-    def iter_bytes(self) -> Iterable[bytes]:
-        """响应体的分片迭代（流式回答时逐块产出）。"""
-        ...
-
-
-class ModelBackend(Protocol):
-    """模型后端：接收已编码的 OpenAI 兼容请求体，返回回答。"""
-
-    def complete(self, body: bytes) -> BackendResponse:
-        """执行一次模型调用；失败抛 ModelCallError 或由实现映射的异常。"""
-        ...
+from .backend import BackendResponse, ModelBackend
+from .response_parser import parse_response
 
 
 @dataclass(slots=True)
@@ -128,44 +107,10 @@ class OpenAiModel:
             raise _status_to_error(response.status)
         if "text/event-stream" in response.content_type:
             return _read_sse(response, value.sink)
-        parsed = messages_mod.parse_response(response.body)
+        parsed = parse_response(response.body)
         if value.sink is not None:
             if parsed.reasoning:
                 value.sink(("reasoning", parsed.reasoning))
             if parsed.text:
                 value.sink(("text", parsed.text))
         return parsed
-
-
-class _Session:
-    """每个 turn 独占的模型会话；cancel 后 model 仍可用，由调用方检查取消位。"""
-
-    def __init__(self, model: OpenAiModel) -> None:
-        self._model = model
-        self._cancelled = False
-
-    @property
-    def model(self) -> Model:
-        return self._model
-
-    def cancel(self) -> None:
-        """置取消位（进行中的请求由后端/调用方观察）。"""
-        self._cancelled = True
-
-    def close(self) -> None:
-        """结束会话并置取消位。"""
-        self._cancelled = True
-
-
-class _Factory:
-    def __init__(self, backend: ModelBackend) -> None:
-        self._backend = backend
-
-    def create(self, config: RequestConfig) -> types.ModelSession:
-        """按 turn 配置创建会话：模型名来自 RequestConfig。"""
-        return _Session(OpenAiModel(OpenAiConfig(model=config.model or "", backend=self._backend), config))
-
-
-def factory(backend: ModelBackend) -> types.ModelFactory:
-    """返回 ModelFactory：按 turn 的 RequestConfig 创建模型会话。"""
-    return _Factory(backend)

@@ -212,6 +212,26 @@ class HealthTable:
 # ---- 层策略 ----
 
 
+def _legacy_priority(unit: RouteUnitRecord, channel: ChannelRecord) -> int:
+    return channel.settings.priority
+
+
+def _tier_priority(unit: RouteUnitRecord, _channel: ChannelRecord) -> int:
+    return unit.priority
+
+
+def _context_priority(unit: RouteUnitRecord, _channel: ChannelRecord) -> int:
+    # 最小充分窗口优先（min_context 已滤掉不够的），把大窗口留给大请求。
+    return -unit.context_window if unit.context_window else -(2**63)
+
+
+_LAYER_PRIORITIES: dict[LayerStrategy, Callable[[RouteUnitRecord, ChannelRecord], int]] = {
+    LayerStrategy.LEGACY: _legacy_priority,
+    LayerStrategy.PRIORITY: _tier_priority,
+    LayerStrategy.CONTEXT: _context_priority,
+}
+
+
 @dataclass(frozen=True, slots=True)
 class RoutePolicy:
     """一个路由单元解析后的策略：层类型与同层选择器。"""
@@ -234,14 +254,7 @@ class RoutePolicy:
 
     def priority(self, unit: RouteUnitRecord, channel: ChannelRecord) -> int:
         """把三种层规则映射到同一排序空间：数值越大越先选择。"""
-        match self.strategy:
-            case LayerStrategy.LEGACY:
-                return channel.settings.priority
-            case LayerStrategy.PRIORITY:
-                return unit.priority
-            case LayerStrategy.CONTEXT:
-                # 最小充分窗口优先（min_context 已滤掉不够的），把大窗口留给大请求。
-                return -unit.context_window if unit.context_window else -(2**63)
+        return _LAYER_PRIORITIES[self.strategy](unit, channel)
 
 
 # ---- 选择结果 ----
@@ -340,6 +353,60 @@ def _weighted_pick(units: Sequence[RouteUnitRecord], rng: random.Random) -> Rout
     return units[-1]
 
 
+@dataclass(frozen=True, slots=True)
+class PickContext:
+    """一次同层选择所需的输入。"""
+
+    units: Sequence[RouteUnitRecord]
+    health: HealthTable
+    alias: str
+    round_robin: RoundRobinTable
+    rng: random.Random
+    now_ms: int
+
+
+def _pick_sequential(ctx: PickContext) -> RouteUnitRecord:
+    return ctx.units[0]
+
+
+def _pick_weighted_random(ctx: PickContext) -> RouteUnitRecord:
+    return _weighted_pick(ctx.units, ctx.rng)
+
+
+def _pick_round_robin(ctx: PickContext) -> RouteUnitRecord:
+    last = ctx.round_robin.get(ctx.alias)
+    start = 0
+    for index, unit in enumerate(ctx.units):
+        if unit.key == last:
+            start = index + 1
+            break
+    picked = ctx.units[start % len(ctx.units)]
+    ctx.round_robin.set(ctx.alias, picked.key)
+    return picked
+
+
+def _pick_p2c(ctx: PickContext) -> RouteUnitRecord:
+    entries = [ctx.health.entry(unit.key, ctx.now_ms) for unit in ctx.units]
+    best_latency = min((entry.latency_ewma_ms for entry in entries if entry.latency_ewma_ms > 0), default=0.0)
+    total_weight = float(sum(unit.weight for unit in ctx.units))
+    scored = [
+        Scored(unit, _prior(unit, total_weight, len(ctx.units)), _likelihood(unit, entry, best_latency, ctx.health.settings))
+        for unit, entry in zip(ctx.units, entries, strict=True)
+    ]
+    if len(scored) == 1:
+        return scored[0].unit
+    first, second = ctx.rng.sample(scored, 2)
+    return first.unit if first.score >= second.score else second.unit
+
+
+_SELECTORS: dict[SelectorKind, Callable[[PickContext], RouteUnitRecord]] = {
+    SelectorKind.P2C: _pick_p2c,
+    SelectorKind.WEIGHTED_RANDOM: _pick_weighted_random,
+    SelectorKind.ROUND_ROBIN: _pick_round_robin,
+    SelectorKind.SEQUENTIAL: _pick_sequential,
+}
+
+
 def pick_by_kind(
     kind: SelectorKind,
     units: Sequence[RouteUnitRecord],
@@ -356,34 +423,9 @@ def pick_by_kind(
     - round_robin：从上次的位置之后继续轮转；
     - sequential：每次从合格池头部开始（目录顺序）。
     """
-    match kind:
-        case SelectorKind.SEQUENTIAL:
-            return units[0]
-        case SelectorKind.WEIGHTED_RANDOM:
-            return _weighted_pick(units, rng)
-        case SelectorKind.ROUND_ROBIN:
-            last = round_robin.get(alias)
-            start = 0
-            for index, unit in enumerate(units):
-                if unit.key == last:
-                    start = index + 1
-                    break
-            picked = units[start % len(units)]
-            round_robin.set(alias, picked.key)
-            return picked
-        case SelectorKind.P2C:
-            now = int(time.monotonic() * 1000) if now_ms is None else now_ms
-            entries = [health.entry(unit.key, now) for unit in units]
-            best_latency = min((e.latency_ewma_ms for e in entries if e.latency_ewma_ms > 0), default=0.0)
-            total_weight = float(sum(unit.weight for unit in units))
-            scored = [
-                Scored(unit, _prior(unit, total_weight, len(units)), _likelihood(unit, entry, best_latency, health.settings))
-                for unit, entry in zip(units, entries, strict=True)
-            ]
-            if len(scored) == 1:
-                return scored[0].unit
-            first, second = rng.sample(scored, 2)
-            return first.unit if first.score >= second.score else second.unit
+    now = int(time.monotonic() * 1000) if now_ms is None else now_ms
+    ctx = PickContext(units=units, health=health, alias=alias, round_robin=round_robin, rng=rng, now_ms=now)
+    return _SELECTORS[kind](ctx)
 
 
 # ---- 选路入口 ----

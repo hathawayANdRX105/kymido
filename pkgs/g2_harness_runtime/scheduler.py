@@ -23,7 +23,7 @@ from g1_harness_storage import (
     WorkspaceInfo,
 )
 
-from .agent import Agent, AgentError, Turn
+from .agent_loop import Agent, AgentError, Turn
 
 
 class SchedulerError(Exception):

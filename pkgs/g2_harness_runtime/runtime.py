@@ -31,7 +31,7 @@ from g1_harness_storage import (
 )
 
 from . import workspace as workspace_mod
-from .agent import Agent, Turn
+from .agent_loop import Agent, Turn
 from .scheduler import Scheduler, SchedulerError
 
 DEFAULT_CONTEXT_WINDOW = 128_000

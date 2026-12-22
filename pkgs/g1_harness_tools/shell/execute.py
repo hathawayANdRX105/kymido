@@ -9,7 +9,7 @@ from enum import Enum
 
 from g0_core.harness_types.tool_contract import Call, Env, Result
 
-from ..utils import make_result
+from ..results import make_result
 
 MAX_OUTPUT_BYTES = 32 * 1024
 TIMEOUT_SECONDS = 30
