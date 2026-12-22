@@ -13,5 +13,5 @@ src = { include = [
   "g3_config",
   "g3_migration",
   "g3_router",
-  "apps",
+  "mobile",
 ] }

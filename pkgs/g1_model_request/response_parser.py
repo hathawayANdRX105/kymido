@@ -25,20 +25,18 @@ def _parse_tool_calls(raw: object) -> list[ToolCall]:
     """解析 message.tool_calls；null 视为无工具调用，畸形抛 Failed。"""
     if raw is None:
         return []
-    match raw:
-        case list():
-            calls: list[ToolCall] = []
-            for item in raw:
-                match item:
-                    case {"id": str() as call_id, "function": {"name": str() as name, "arguments": str() as arguments}}:
-                        calls.append(ToolCall(call_id, name, arguments))
-                    case {"id": str() as call_id, "function": {"name": str() as name}}:
-                        calls.append(ToolCall(call_id, name, "{}"))
-                    case _:
-                        raise ModelCallError("Failed")
-            return calls
-        case _:
-            raise ModelCallError("Failed")
+    if not isinstance(raw, list):
+        raise ModelCallError("Failed")
+    calls: list[ToolCall] = []
+    for item in raw:
+        match item:
+            case {"id": str() as call_id, "function": {"name": str() as name, "arguments": str() as arguments}}:
+                calls.append(ToolCall(call_id, name, arguments))
+            case {"id": str() as call_id, "function": {"name": str() as name}}:
+                calls.append(ToolCall(call_id, name, "{}"))
+            case _:
+                raise ModelCallError("Failed")
+    return calls
 
 
 def parse_response(body: str | bytes) -> Response:
@@ -48,11 +46,9 @@ def parse_response(body: str | bytes) -> Response:
         root = json.loads(text)
     except ValueError as exc:
         raise ModelCallError("Failed") from exc
-    match root:
-        case {"choices": [dict() as choice, *_]}:
-            pass
-        case _:
-            raise ModelCallError("Failed")
+    if not (isinstance(root, dict) and isinstance(root.get("choices"), list) and root["choices"] and isinstance(root["choices"][0], dict)):
+        raise ModelCallError("Failed")
+    choice = root["choices"][0]
 
     reason = choice.get("finish_reason")
     reason_text = reason if isinstance(reason, str) else None

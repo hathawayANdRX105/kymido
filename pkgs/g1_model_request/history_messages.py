@@ -68,12 +68,11 @@ def _take_calls(history: Sequence[Record], start: int) -> tuple[list[ToolCall], 
     calls: list[ToolCall] = []
     cursor = start
     while cursor < len(history):
-        match history[cursor].part:
-            case ToolCallPart(call):
-                calls.append(call)
-                cursor += 1
-            case _:
-                break
+        part = history[cursor].part
+        if not isinstance(part, ToolCallPart):
+            break
+        calls.append(part.call)
+        cursor += 1
     return calls, cursor
 
 

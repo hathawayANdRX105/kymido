@@ -1,4 +1,4 @@
-"""apps.mobile：单进程装配入口的端到端冒烟（路由、鉴权、静态与数据目录）。"""
+"""mobile：单进程装配入口的端到端冒烟（路由、鉴权、静态与数据目录）。"""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from typing import Any
 
 from aiohttp.test_utils import TestClient, TestServer
 
-from apps.mobile.main import LocalAuth, build_app
+from mobile.main import LocalAuth, build_app
 
 
 def run_async(coro: Any) -> Any:
@@ -32,6 +32,8 @@ def test_build_app_wires_models_and_harness(tmp_path: Path) -> None:
         async def scenario() -> None:
             async with TestClient(TestServer(app)) as client:
                 h = {"Authorization": "Bearer dev"}
+                r = await client.get("/healthz")
+                assert r.status == 200 and await r.json() == {"status": "ok"}
                 r = await client.get("/api/harness/status", headers=h)
                 assert r.status == 200 and (await r.json())["enabled"]
 
@@ -65,9 +67,43 @@ def test_build_app_wires_models_and_harness(tmp_path: Path) -> None:
         run_async(app.cleanup())
 
 
+def test_static_spa_fallback_keeps_api_404(tmp_path: Path) -> None:
+    """静态前端开启时：未知前端路径回退 index.html，/api 与 /v1 未知路径仍 404。"""
+    web_root = tmp_path / "web"
+    web_root.mkdir()
+    (web_root / "index.html").write_text("<html>spa</html>", encoding="utf-8")
+    data_dir = tmp_path / "data"
+    env = {
+        "KYMIDO_DATA_DIR": str(data_dir),
+        "KYMIDO_JWT_SECRET": "x",
+        "KYMIDO_HARNESS_CWD": str(data_dir),
+        "KYMIDO_WEB_ROOT": str(web_root),
+    }
+    app = build_app(env)
+    try:
+
+        async def scenario() -> None:
+            async with TestClient(TestServer(app)) as client:
+                h = {"Authorization": "Bearer dev"}
+                r = await client.get("/")
+                assert r.status == 200 and "spa" in await r.text()
+                r = await client.get("/some/spa/path")
+                assert r.status == 200 and "spa" in await r.text()
+                r = await client.get("/api/does-not-exist", headers=h)
+                assert r.status == 404 and (await r.json())["code"] == "not_found"
+                r = await client.get("/v1/does-not-exist", headers=h)
+                assert r.status == 404
+                r = await client.get("/api/harness/status", headers=h)
+                assert r.status == 200 and (await r.json())["enabled"]
+
+        run_async(scenario())
+    finally:
+        run_async(app.cleanup())
+
+
 def test_build_app_rejects_missing_jwt_secret_on_run(monkeypatch) -> None:
-    """未设置 KYMINDO_JWT_SECRET 时启动被拒（JwtSecretRequired）。"""
-    from apps.mobile import main as app_main
+    """未设置 KYMINO_JWT_SECRET 时启动被拒（JwtSecretRequired）。"""
+    from mobile import main as app_main
 
     monkeypatch.setenv("KYMIDO_JWT_SECRET", "")
     try:

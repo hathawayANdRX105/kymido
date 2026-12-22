@@ -58,9 +58,8 @@ def test_protocol_for_channel_type() -> None:
 
 
 def test_codec_for_unimplemented_protocol_raises() -> None:
-    """尚未实现 codec 的格式（responses / gemini）抛 UnsupportedProtocol。"""
-    with pytest.raises(UnsupportedProtocol):
-        codec_for(Protocol.RESPONSES)
+    """尚未实现 codec 的格式（gemini）抛 UnsupportedProtocol。"""
+    assert codec_for(Protocol.RESPONSES).protocol is Protocol.RESPONSES
     with pytest.raises(UnsupportedProtocol):
         codec_for(Protocol.GEMINI)
 
@@ -329,3 +328,127 @@ def test_two_hop_messages_response_to_chat() -> None:
     assert choice["message"]["content"] == "done"
     assert choice["message"]["tool_calls"][0]["function"]["arguments"] == '{"a":1}'
     assert choice["finish_reason"] == "tool_calls"
+
+
+# ---- responses ----
+
+
+def test_responses_decode_request_shapes() -> None:
+    """responses 请求：instructions 抽出、input 支持字符串/消息/function_call/function_call_output、工具定义扁平。"""
+    codec = codec_for(Protocol.RESPONSES)
+    body = json.dumps(
+        {
+            "model": "gpt-5",
+            "instructions": "be brief",
+            "stream": True,
+            "max_output_tokens": 128,
+            "temperature": 0.3,
+            "store": False,
+            "input": [
+                {"role": "user", "content": "hi"},
+                {"role": "assistant", "content": [{"type": "output_text", "text": "plan"}]},
+                {"type": "function_call", "call_id": "c1", "name": "read", "arguments": '{"path":"a"}'},
+                {"type": "function_call_output", "call_id": "c1", "output": "file body"},
+            ],
+            "tools": [{"type": "function", "name": "read", "description": "d", "parameters": {"type": "object"}}],
+        }
+    ).encode()
+    ir = codec.decode_request(body)
+    assert ir.model == "gpt-5" and ir.system == "be brief" and ir.stream
+    assert ir.max_tokens == 128 and ir.temperature == 0.3 and ir.extra == {"store": False}
+    assert [m.role for m in ir.messages] == [Role.USER, Role.ASSISTANT, Role.ASSISTANT, Role.TOOL]
+    assert ir.messages[2].tool_calls == (ToolCallIR("c1", "read", '{"path":"a"}'),)
+    assert ir.messages[3].tool_call_id == "c1" and ir.messages[3].content == "file body"
+    assert ir.tools == (ToolSpecIR("read", "d", {"type": "object"}),)
+
+    plain = codec.decode_request(json.dumps({"model": "m", "input": "hello"}).encode())
+    assert plain.messages == (MessageIR(Role.USER, "hello"),)
+
+
+def test_responses_encode_request_roundtrip() -> None:
+    """IR → responses 请求 → IR：instructions、扁平工具、function_call 与 function_call_output 保持。"""
+    codec = codec_for(Protocol.RESPONSES)
+    ir = RequestIR(
+        model="m",
+        system="sys",
+        messages=(
+            MessageIR(Role.USER, "hi"),
+            MessageIR(Role.ASSISTANT, "plan", tool_calls=(ToolCallIR("c1", "read", '{"p":1}'),)),
+            MessageIR(Role.TOOL, "out", tool_call_id="c1"),
+        ),
+        tools=(ToolSpecIR("read", "d", {"type": "object"}),),
+        max_tokens=64,
+        temperature=0.2,
+        stream=True,
+    )
+    wire = json.loads(codec.encode_request(ir))
+    assert wire["instructions"] == "sys" and wire["max_output_tokens"] == 64 and wire["stream"]
+    assert wire["tools"] == [{"type": "function", "name": "read", "description": "d", "parameters": {"type": "object"}}]
+    assert [item["type"] for item in wire["input"]] == ["message", "message", "function_call", "function_call_output"]
+    assert wire["input"][1]["content"] == [{"type": "output_text", "text": "plan"}]
+    assert wire["input"][2] == {"type": "function_call", "call_id": "c1", "name": "read", "arguments": '{"p":1}'}
+    assert wire["input"][3] == {"type": "function_call_output", "call_id": "c1", "output": "out"}
+    back = codec.decode_request(codec.encode_request(ir))
+    assert back.system == "sys"
+    assert [m.role for m in back.messages] == [Role.USER, Role.ASSISTANT, Role.ASSISTANT, Role.TOOL]
+
+
+def test_responses_response_roundtrip() -> None:
+    """responses 响应解码出正文/思维链/工具调用/用量/终态，再编码可还原。"""
+    codec = codec_for(Protocol.RESPONSES)
+    body = json.dumps(
+        {
+            "id": "resp_1",
+            "status": "completed",
+            "output": [
+                {"type": "reasoning", "summary": [{"type": "summary_text", "text": "think"}]},
+                {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "hi"}]},
+                {"type": "function_call", "call_id": "c1", "name": "read", "arguments": "{}"},
+            ],
+            "usage": {"input_tokens": 5, "output_tokens": 3, "total_tokens": 8, "input_tokens_details": {"cached_tokens": 2}},
+        }
+    ).encode()
+    ir = codec.decode_response(body)
+    assert ir.text == "hi" and ir.reasoning == "think"
+    assert ir.tool_calls == (ToolCallIR("c1", "read", "{}"),)
+    assert ir.usage == UsageIR(5, 3, 2, 8)
+    assert ir.finish_reason == "tool_calls"
+    again = codec.decode_response(codec.encode_response(ir))
+    assert again.text == "hi" and again.reasoning == "think" and again.tool_calls == ir.tool_calls
+    assert codec.decode_response(codec.encode_response(ResponseIR(text="done", finish_reason="length"))).finish_reason == "length"
+
+
+def test_responses_stream_decode_and_encode() -> None:
+    """responses 流：文本/工具分片/完成事件解码，编码器补出生命周期事件与终态快照。"""
+    codec = codec_for(Protocol.RESPONSES)
+    text = codec.decode_stream_line(
+        b'data: {"type":"response.output_text.delta","delta":"hel","output_index":0}'
+    )
+    assert text.event is not None and text.event.kind is StreamKind.TEXT and text.event.text == "hel"
+    added = codec.decode_stream_line(
+        b'data: {"type":"response.output_item.added","output_index":1,"item":{"type":"function_call","id":"fc_1","call_id":"c1","name":"read"}}'
+    )
+    assert added.event is not None and added.event.kind is StreamKind.TOOL_CALL
+    assert added.event.tool_call == ToolCallIR("c1", "read", "")
+    delta = codec.decode_stream_line(
+        b'data: {"type":"response.function_call_arguments.delta","output_index":1,"delta":"{\\"a\\"}"}'
+    )
+    assert delta.event is not None and delta.event.tool_call == ToolCallIR("", "", '{"a"}')
+    completed = codec.decode_stream_line(
+        b'data: {"type":"response.completed","response":{"output":[{"type":"function_call"}],"usage":{"input_tokens":4,"output_tokens":2}}}'
+    )
+    assert completed.done and completed.event is not None and completed.event.kind is StreamKind.FINISH
+    assert completed.event.finish_reason == "tool_calls"
+    assert completed.event.usage == UsageIR(4, 2, 0, 6)
+
+    encoder = codec.new_stream_encoder()
+    frames = encoder.encode(StreamEventIR(StreamKind.TEXT, text="hi"))
+    assert b'"type":"response.created"' in frames and b'"type":"response.output_text.delta"' in frames
+    frames = encoder.encode(StreamEventIR(StreamKind.TOOL_CALL, index=1, tool_call=ToolCallIR("c1", "read", "")))
+    assert b'"type":"response.output_item.added"' in frames and b'"name":"read"' in frames
+    frames = encoder.encode(StreamEventIR(StreamKind.TOOL_CALL, index=1, tool_call=ToolCallIR("", "", "{}")))
+    assert b'"type":"response.function_call_arguments.delta"' in frames
+    frames = encoder.encode(StreamEventIR(StreamKind.FINISH, finish_reason="tool_calls", usage=UsageIR(4, 2, 0, 6)))
+    assert b'"type":"response.completed"' in frames and b'"call_id":"c1"' in frames
+    assert b'"usage"' in frames
+    assert encoder.finish() == b""

@@ -58,12 +58,9 @@ class MonitorError(CodedError):
 
 def _first_upstream_model(models: Any) -> str | None:
     """渠道 models 里第一个可用的上游模型名（兼容裸字符串与 {alias, upstream} 对象）。"""
-    match models:
-        case list() as items:
-            pass
-        case _:
-            return None
-    return next((name for name in map(_model_name, items) if name), None)
+    if not isinstance(models, list):
+        return None
+    return next((name for name in map(_model_name, models) if name), None)
 
 
 def _model_name(item: object) -> str | None:
@@ -174,6 +171,7 @@ class MonitorService:
                     "latency_ms": int(row["latency_ms"]),
                     "error_kind": "" if ok else status,
                     "message": message,
+                    "mode": "chat",
                     "created_at": row["created_at"],
                     "status_code": None,
                     "first_token_ms": None,

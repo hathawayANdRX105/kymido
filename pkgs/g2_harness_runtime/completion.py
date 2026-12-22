@@ -104,8 +104,4 @@ def is_complete_arguments(arguments: str) -> bool:
         parsed = json.loads(arguments)
     except ValueError:
         return False
-    match parsed:
-        case dict() as obj:
-            return not obj
-        case _:
-            return False
+    return isinstance(parsed, dict) and not parsed

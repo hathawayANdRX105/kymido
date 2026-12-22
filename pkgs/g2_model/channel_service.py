@@ -89,11 +89,9 @@ def _channel_view(row: Any) -> ChannelView:
 
 
 def _validate_models(models: object) -> None:
-    match models:
-        case None | list():
-            return
-        case _:
-            raise ChannelError("bad_models", "models must be an array")
+    if models is None or isinstance(models, list):
+        return
+    raise ChannelError("bad_models", "models must be an array")
 
 
 def _validate_keys(keys: list[Any]) -> None:
@@ -104,20 +102,16 @@ def _validate_keys(keys: list[Any]) -> None:
 
 def _require_update_text(value: object, code: str, message: str) -> None:
     """更新路径上的必填文本校验：空或类型不符抛 ChannelError。"""
-    match value:
-        case str() as text if text:
-            return
-        case _:
-            raise ChannelError(code, message)
+    if isinstance(value, str) and value:
+        return
+    raise ChannelError(code, message)
 
 
 def _require_text(body: dict[str, Any], field: str, code: str, message: str) -> str:
     value = body.get(field)
-    match value:
-        case str() as text if text:
-            return text
-        case _:
-            raise ChannelError(code, message)
+    if isinstance(value, str) and value:
+        return value
+    raise ChannelError(code, message)
 
 
 class ChannelService:
@@ -144,11 +138,8 @@ class ChannelService:
         """创建渠道：校验 name/base_url/keys/models 后落库并返回视图。"""
         name = _require_text(body, "name", "name_required", "name required")
         channel_type = body.get("channel_type") or "openai"
-        match channel_type:
-            case str() as text if text:
-                pass
-            case _:
-                raise ChannelError("channel_type_required", "channel_type required")
+        if not (isinstance(channel_type, str) and channel_type):
+            raise ChannelError("channel_type_required", "channel_type required")
         base_url = _require_text(body, "base_url", "base_url_required", "base_url required")
         keys = as_list(body.get("keys"))
         if body.get("keys") is not None and not isinstance(body.get("keys"), list):
@@ -245,8 +236,6 @@ class ChannelService:
                 return []
             case _:
                 value = patch.value()
-                match value:
-                    case list() as items:
-                        return items
-                    case _:
-                        raise ChannelError("bad_keys", "keys must be an array")
+                if not isinstance(value, list):
+                    raise ChannelError("bad_keys", "keys must be an array")
+                return value

@@ -127,46 +127,22 @@ def _validate_llm_icon(icon: object) -> None:
 
 def _validate(alias: object, upstream: object, status: object, speed: object, input_price: object, output_price: object, multiplier: object, max_tokens: object, context_window: object) -> None:
     """校验模型数值/字符串字段；不合法抛 ModelError（message 为固定文本）。"""
-    match alias:
-        case str() as text if 1 <= len(text) <= 128:
-            pass
-        case _:
-            raise ModelError("bad_alias", "invalid alias")
-    match upstream:
-        case str() as text if text:
-            pass
-        case _:
-            raise ModelError("upstream_required", "upstream required")
-    match status:
-        case 0 | 1 if not isinstance(status, bool):
-            pass
-        case _:
-            raise ModelError("bad_status", "status must be 0 or 1")
-    match speed:
-        case int() | float() if _is_finite(speed) and speed >= 0:
-            pass
-        case _:
-            raise ModelError("bad_speed", "speed must be >= 0")
-    match input_price:
-        case int() | float() if _is_finite(input_price) and input_price >= 0:
-            pass
-        case _:
-            raise ModelError("bad_input_price", "price must be >= 0")
-    match output_price:
-        case int() | float() if _is_finite(output_price) and output_price >= 0:
-            pass
-        case _:
-            raise ModelError("bad_output_price", "price must be >= 0")
-    match multiplier:
-        case int() | float() if _is_finite(multiplier) and multiplier > 0:
-            pass
-        case _:
-            raise ModelError("bad_multiplier", "multiplier must be > 0")
-    match max_tokens:
-        case int() if not isinstance(max_tokens, bool) and max_tokens >= 0:
-            pass
-        case _:
-            raise ModelError("bad_max_tokens", "max_tokens must be >= 0")
+    if not (isinstance(alias, str) and 1 <= len(alias) <= 128):
+        raise ModelError("bad_alias", "invalid alias")
+    if not (isinstance(upstream, str) and upstream):
+        raise ModelError("upstream_required", "upstream required")
+    if isinstance(status, bool) or not isinstance(status, (int, float)) or status not in (0, 1):
+        raise ModelError("bad_status", "status must be 0 or 1")
+    if not (isinstance(speed, (int, float)) and not isinstance(speed, bool) and _is_finite(speed) and speed >= 0):
+        raise ModelError("bad_speed", "speed must be >= 0")
+    if not (isinstance(input_price, (int, float)) and not isinstance(input_price, bool) and _is_finite(input_price) and input_price >= 0):
+        raise ModelError("bad_input_price", "price must be >= 0")
+    if not (isinstance(output_price, (int, float)) and not isinstance(output_price, bool) and _is_finite(output_price) and output_price >= 0):
+        raise ModelError("bad_output_price", "price must be >= 0")
+    if not (isinstance(multiplier, (int, float)) and not isinstance(multiplier, bool) and _is_finite(multiplier) and multiplier > 0):
+        raise ModelError("bad_multiplier", "multiplier must be > 0")
+    if not (isinstance(max_tokens, int) and not isinstance(max_tokens, bool) and max_tokens >= 0):
+        raise ModelError("bad_max_tokens", "max_tokens must be >= 0")
     match context_window:
         case None:
             pass
@@ -310,11 +286,9 @@ class ModelService:
         fields = self._merged_fields(body, current)
         _validate(alias, fields["upstream"], fields["status"], fields["speed"], fields["input_per_1k"], fields["output_per_1k"], fields["multiplier"], fields["max_tokens"], fields["context_window"])
         _validate_llm_icon(fields["llm_icon"])
-        match fields["usage_count"]:
-            case int() if not isinstance(fields["usage_count"], bool) and fields["usage_count"] >= 0:
-                pass
-            case _:
-                raise ModelError("bad_usage_count", "max_tokens must be >= 0")
+        usage_count = fields["usage_count"]
+        if not (isinstance(usage_count, int) and not isinstance(usage_count, bool) and usage_count >= 0):
+            raise ModelError("bad_usage_count", "max_tokens must be >= 0")
         _validate_shape(fields["capabilities"], fields["rating"])
         api_key_change = "api_key" in body
         api_key, masked = self._resolve_api_key(key, current.masked_key, body) if api_key_change else self._current_api_key(key, current.masked_key)

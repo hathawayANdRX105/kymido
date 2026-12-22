@@ -96,17 +96,18 @@ def _decode_tools(raw: object) -> tuple[ToolSpecIR, ...]:
         case list() as items:
             specs: list[ToolSpecIR] = []
             for item in items:
-                match item:
-                    case {"type": "function", "function": {"name": str() as name, **function}}:
-                        specs.append(
-                            ToolSpecIR(
-                                name=name,
-                                description=function.get("description", "") if isinstance(function.get("description"), str) else "",
-                                parameters=function.get("parameters", {}) if isinstance(function.get("parameters"), dict) else {},
-                            )
-                        )
-                    case _:
-                        continue
+                if not isinstance(item, dict) or item.get("type") != "function":
+                    continue
+                function = item.get("function")
+                if not isinstance(function, dict) or not isinstance(function.get("name"), str):
+                    continue
+                specs.append(
+                    ToolSpecIR(
+                        name=function["name"],
+                        description=function.get("description", "") if isinstance(function.get("description"), str) else "",
+                        parameters=function.get("parameters", {}) if isinstance(function.get("parameters"), dict) else {},
+                    )
+                )
             return tuple(specs)
         case _:
             raise ChatError("invalid tools")
@@ -173,11 +174,9 @@ class ChatCodec:
         """解码非流式 chat 响应。"""
         root = _loads(body)
         choices = root.get("choices")
-        match choices:
-            case [dict() as choice, *_]:
-                pass
-            case _:
-                raise ChatError("missing choices")
+        if not (isinstance(choices, list) and choices and isinstance(choices[0], dict)):
+            raise ChatError("missing choices")
+        choice = choices[0]
         message = choice.get("message")
         if not isinstance(message, dict):
             raise ChatError("missing message")
@@ -227,11 +226,9 @@ class ChatCodec:
         if usage is not None:
             return DecodedStream(StreamEventIR(StreamKind.USAGE, usage=usage))
         choices = root.get("choices")
-        match choices:
-            case [dict() as choice, *_]:
-                pass
-            case _:
-                return DecodedStream()
+        if not (isinstance(choices, list) and choices and isinstance(choices[0], dict)):
+            return DecodedStream()
+        choice = choices[0]
         reason = choice.get("finish_reason")
         if isinstance(reason, str):
             return DecodedStream(StreamEventIR(StreamKind.FINISH, finish_reason=canonical_finish(reason)))
@@ -334,18 +331,15 @@ def _encode_message(message: MessageIR) -> dict[str, Any]:
 
 
 def _decode_usage(raw: object) -> UsageIR | None:
-    match raw:
-        case dict() as usage:
-            return UsageIR(
-                prompt_tokens=_int(usage.get("prompt_tokens")),
-                completion_tokens=_int(usage.get("completion_tokens")),
-                cached_tokens=_int(usage.get("prompt_tokens_details", {}).get("cached_tokens"))
-                if isinstance(usage.get("prompt_tokens_details"), dict)
-                else 0,
-                total_tokens=_int(usage.get("total_tokens")),
-            )
-        case _:
-            return None
+    if not isinstance(raw, dict):
+        return None
+    details = raw.get("prompt_tokens_details")
+    return UsageIR(
+        prompt_tokens=_int(raw.get("prompt_tokens")),
+        completion_tokens=_int(raw.get("completion_tokens")),
+        cached_tokens=_int(details.get("cached_tokens")) if isinstance(details, dict) else 0,
+        total_tokens=_int(raw.get("total_tokens")),
+    )
 
 
 def _encode_usage(usage: UsageIR) -> dict[str, int]:

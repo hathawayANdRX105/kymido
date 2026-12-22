@@ -1,6 +1,6 @@
 """g1_harness_context —— 上下文压缩五阶段。仅 re-export 入口。"""
 
-from .root import (
+from .compaction import (
     Options,
     Stage,
     Thresholds,

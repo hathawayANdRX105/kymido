@@ -98,11 +98,9 @@ def _stop_status(reason: StopReason) -> str:
 
 
 def _stop_error(reason: StopReason) -> str | None:
-    match reason:
-        case Failed(message):
-            return message
-        case _:
-            return None
+    if isinstance(reason, Failed):
+        return reason.message
+    return None
 
 
 def _loads(payload: str) -> dict[str, object]:
@@ -110,38 +108,30 @@ def _loads(payload: str) -> dict[str, object]:
         value = json.loads(payload)
     except (ValueError, TypeError) as exc:
         raise InvalidHistory("invalid payload json") from exc
-    match value:
-        case dict():
-            return value
-        case _:
-            raise InvalidHistory("payload must be an object")
+    if isinstance(value, dict):
+        return value
+    raise InvalidHistory("payload must be an object")
 
 
 def _text_field(payload: str, field: str = "text") -> str:
     value = _loads(payload).get(field)
-    match value:
-        case str():
-            return value
-        case _:
-            raise InvalidHistory(f"missing text field: {field}")
+    if isinstance(value, str):
+        return value
+    raise InvalidHistory(f"missing text field: {field}")
 
 
 def _int_field(data: dict[str, object], field: str) -> int:
     value = data.get(field)
-    match value:
-        case int() if not isinstance(value, bool):
-            return value
-        case _:
-            raise InvalidHistory(f"invalid int field: {field}")
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    raise InvalidHistory(f"invalid int field: {field}")
 
 
 def _str_field(data: dict[str, object], field: str) -> str:
     value = data.get(field)
-    match value:
-        case str():
-            return value
-        case _:
-            raise InvalidHistory(f"invalid str field: {field}")
+    if isinstance(value, str):
+        return value
+    raise InvalidHistory(f"invalid str field: {field}")
 
 
 def _decode_turn_end(data: dict[str, object]) -> StopReason:
@@ -182,11 +172,9 @@ def decode_part(kind: str, payload: str, tool_call_id: str | None) -> Part:
             if tool_call_id is None:
                 raise InvalidHistory("missing tool_call_id")
             failed = data.get("failed", False)
-            match failed:
-                case bool():
-                    return ToolResultPart(ToolResult(tool_call_id, _str_field(data, "output"), failed))
-                case _:
-                    raise InvalidHistory("invalid tool_result payload")
+            if isinstance(failed, bool):
+                return ToolResultPart(ToolResult(tool_call_id, _str_field(data, "output"), failed))
+            raise InvalidHistory("invalid tool_result payload")
         case PartKind.SUMMARY:
             data = _loads(payload)
             return Summary(_int_field(data, "until"), _str_field(data, "text"))

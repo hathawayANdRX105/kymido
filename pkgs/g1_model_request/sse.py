@@ -31,11 +31,9 @@ def _load_chunk(data: str) -> dict[str, object]:
         root = json.loads(data)
     except ValueError as exc:
         raise ModelCallError("Failed") from exc
-    match root:
-        case dict() as obj:
-            return obj
-        case _:
-            raise ModelCallError("Failed")
+    if isinstance(root, dict):
+        return root
+    raise ModelCallError("Failed")
 
 
 class Accumulator:
@@ -86,11 +84,8 @@ class Accumulator:
         self.received = True
 
         reason = choice_obj.get("finish_reason")
-        match reason:
-            case str() as text:
-                self._finish_reason = text
-            case _:
-                pass
+        if isinstance(reason, str):
+            self._finish_reason = reason
 
         match choice_obj.get("delta"):
             case None:
@@ -100,22 +95,17 @@ class Accumulator:
             case _:
                 raise ModelCallError("Failed")
 
-        match delta_obj.get("content"):
-            case str() as content if content:
-                self._text.append(content)
-                self._emit("text", content)
-            case _:
-                pass
+        content = delta_obj.get("content")
+        if isinstance(content, str) and content:
+            self._text.append(content)
+            self._emit("text", content)
 
         thought = delta_obj.get("reasoning_content")
         if not (isinstance(thought, str) and thought):
             thought = delta_obj.get("reasoning")
-        match thought:
-            case str() as reasoning if reasoning:
-                self._reasoning.append(reasoning)
-                self._emit("reasoning", reasoning)
-            case _:
-                pass
+        if isinstance(thought, str) and thought:
+            self._reasoning.append(thought)
+            self._emit("reasoning", thought)
 
         match delta_obj.get("tool_calls"):
             case None:
@@ -127,39 +117,28 @@ class Accumulator:
                 raise ModelCallError("Failed")
 
     def _consume_tool_call(self, item: object) -> None:
-        match item:
-            case dict() as item_obj:
-                pass
-            case _:
-                raise ModelCallError("Failed")
+        if not isinstance(item, dict):
+            raise ModelCallError("Failed")
+        item_obj = item
         index_value = item_obj.get("index", 0)
-        match index_value:
-            case int() if not isinstance(index_value, bool) and index_value >= 0:
-                index = index_value
-            case _:
-                raise ModelCallError("Failed")
+        if isinstance(index_value, int) and not isinstance(index_value, bool) and index_value >= 0:
+            index = index_value
+        else:
+            raise ModelCallError("Failed")
         while len(self._calls) <= index:
             self._calls.append(_CallBuilder())
         builder = self._calls[index]
-        match item_obj.get("id"):
-            case str() as call_id:
-                builder.id.append(call_id)
-            case _:
-                pass
-        match item_obj.get("function"):
-            case dict() as function:
-                match function.get("name"):
-                    case str() as name:
-                        builder.name.append(name)
-                    case _:
-                        pass
-                match function.get("arguments"):
-                    case str() as arguments:
-                        builder.arguments.append(arguments)
-                    case _:
-                        pass
-            case _:
-                pass
+        call_id = item_obj.get("id")
+        if isinstance(call_id, str):
+            builder.id.append(call_id)
+        function = item_obj.get("function")
+        if isinstance(function, dict):
+            name = function.get("name")
+            if isinstance(name, str):
+                builder.name.append(name)
+            arguments = function.get("arguments")
+            if isinstance(arguments, str):
+                builder.arguments.append(arguments)
 
     def finish(self) -> Response:
         """流收尾校验并产出完整 Response；不完整或截断抛对应 typed 错误。"""

@@ -39,14 +39,13 @@ def view_tool_result(history: Sequence[Record], plan: ViewPlan, index: int) -> s
     """
     if index >= checkpoint.current_turn_start(history):
         return None
-    match history[index].part:
-        case ToolResultPart(result):
-            if plan.snip:
-                stub = s2.stub(history, index)
-                if stub is not None:
-                    return stub
-            if plan.budget_reduce:
-                return s1.trimmed(result.output)
-            return None
-        case _:
-            return None
+    part = history[index].part
+    if not isinstance(part, ToolResultPart):
+        return None
+    if plan.snip:
+        stub = s2.stub(history, index)
+        if stub is not None:
+            return stub
+    if plan.budget_reduce:
+        return s1.trimmed(part.result.output)
+    return None

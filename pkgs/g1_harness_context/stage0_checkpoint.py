@@ -47,11 +47,8 @@ def _append_entry(out: list[str], prefix: str, text: str, cap: int) -> None:
 def last_summary(history: Sequence[Record]) -> Summary | None:
     """最后一条检查点；没有返回 None。"""
     for record in reversed(history):
-        match record.part:
-            case Summary() as summary:
-                return summary
-            case _:
-                continue
+        if isinstance(record.part, Summary):
+            return record.part
     return None
 
 
@@ -73,11 +70,8 @@ def visible_start(history: Sequence[Record]) -> int:
 def current_turn_start(history: Sequence[Record]) -> int:
     """当前 turn 的起点：最后一条 `Input` 记录的下标；没有 input 时是 len。"""
     for index in range(len(history) - 1, -1, -1):
-        match history[index].part:
-            case Input():
-                return index
-            case _:
-                continue
+        if isinstance(history[index].part, Input):
+            return index
     return len(history)
 
 
@@ -94,13 +88,10 @@ def cut_for_turns(history: Sequence[Record], keep_turns: int) -> int | None:
     i = min(turn_start + 1, len(history))
     while i > from_index:
         i -= 1
-        match history[i].part:
-            case Input():
-                seen += 1
-                if seen == keep_turns:
-                    return None if i == from_index else i
-            case _:
-                continue
+        if isinstance(history[i].part, Input):
+            seen += 1
+            if seen == keep_turns:
+                return None if i == from_index else i
     return None
 
 
@@ -148,8 +139,6 @@ def read_path(arguments: str) -> str | None:
         args = json.loads(arguments)
     except (ValueError, TypeError):
         return None
-    match args:
-        case {"path": str() as path}:
-            return path
-        case _:
-            return None
+    if isinstance(args, dict) and isinstance(args.get("path"), str):
+        return args["path"]
+    return None

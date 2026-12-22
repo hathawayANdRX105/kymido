@@ -570,11 +570,10 @@ def _parse_options(call: Call) -> "_Options":
     """校验并解析 grep 参数；非法参数抛 _Usage（消息回给模型）。"""
     args = _parse_call(call)
     pattern = arg_string(args, "pattern")
-    match pattern:
-        case None:
-            raise _Usage("invalid arguments")
-        case "":
-            raise _Usage("pattern must not be empty")
+    if pattern is None:
+        raise _Usage("invalid arguments")
+    if pattern == "":
+        raise _Usage("pattern must not be empty")
     path = arg_string(args, "path")
     glob = arg_string(args, "glob")
     if path is None or glob is None:

@@ -15,11 +15,9 @@ def validate_arguments(tool: Tool, arguments: str) -> str | None:
         parsed = json.loads(arguments)
     except ValueError:
         return "invalid arguments: not valid JSON"
-    match parsed:
-        case dict() as parsed_obj:
-            pass
-        case _:
-            return "invalid arguments: must be a JSON object"
+    if not isinstance(parsed, dict):
+        return "invalid arguments: must be a JSON object"
+    parsed_obj = parsed
     properties = {prop.name: prop for prop in tool.parameters.properties}
     for name in tool.parameters.required:
         if name not in parsed:

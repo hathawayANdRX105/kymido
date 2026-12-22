@@ -18,11 +18,7 @@ SUMMARIZE_SYSTEM = "You are a conversation summarization engine."
 
 def is_summary(record: Record) -> bool:
     """该记录是否是压缩检查点（Summary）。"""
-    match record.part:
-        case Summary():
-            return True
-        case _:
-            return False
+    return isinstance(record.part, Summary)
 
 _INSTRUCTION = (
     "Summarize the conversation segment above for another model that will continue the task. "
@@ -70,11 +66,9 @@ def summarize(
             )
         )
     except ModelCallError as exc:
-        match exc.kind:
-            case "Failed":
-                return None
-            case _:
-                raise
+        if exc.kind == "Failed":
+            return None
+        raise
 
     text = response.text.strip(" \t\r\n")
     if not text:

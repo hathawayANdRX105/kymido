@@ -44,11 +44,9 @@ def rewrite(model: Model, history: Sequence[Record], control: Control) -> Summar
             )
         )
     except ModelCallError as exc:
-        match exc.kind:
-            case "Failed":
-                return None
-            case _:
-                raise
+        if exc.kind == "Failed":
+            return None
+        raise
 
     text = response.text.strip(" \t\r\n")
     if not text:

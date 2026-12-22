@@ -185,15 +185,15 @@ def _units_for_route(
     route: object,
 ) -> list[RouteUnitRecord]:
     """一条 routing route 展开成每个 channel key 一个单元；渠道或上游模型不存在时为空。"""
-    match as_dict(route):
-        case {"channel_key": str() as channel_key, "upstream_model": str() as upstream_model, **rest}:
-            pass
-        case _:
-            return []
+    route_obj = as_dict(route)
+    channel_key = route_obj.get("channel_key")
+    upstream_model = route_obj.get("upstream_model")
+    if not (isinstance(channel_key, str) and isinstance(upstream_model, str)):
+        return []
     channel = channel_index.get(channel_key)
     if channel is None or upstream_model not in sources.get(channel_key, set()):
         return []
-    weight = _as_int(rest.get("weight"), 1)
+    weight = _as_int(route_obj.get("weight"), 1)
     return [
         RouteUnitRecord(
             key=f"{plan['key']}/{channel_key}/{key.index}/{upstream_model}",

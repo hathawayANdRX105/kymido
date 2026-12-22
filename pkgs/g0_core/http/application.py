@@ -33,6 +33,9 @@ def create_app(
         if index.is_file():
 
             async def spa_index(request: web.Request) -> web.StreamResponse:
+                path = request.path
+                if path == "/api" or path.startswith("/api/") or path.startswith("/v1"):
+                    raise web.HTTPNotFound()
                 return web.FileResponse(index)
 
             for suffix in ("/", "/{tail:.*}"):

@@ -108,7 +108,7 @@ def workspaces(host: Host) -> list[dict[str, str]]:
 
 def _history_message(record: Any, turn_started_at: int | None) -> dict[str, Any] | None:
     """把一条 Record 投影成历史消息；summary 检查点不进 UI（返回 None）。"""
-    base = {"seq": record.id, "turnId": record.turn_id}
+    base = {"seq": record.id, "turnId": record.turn_id, "text": ""}
     match record.part:
         case Input(text):
             return {**base, "kind": "input", "text": text}

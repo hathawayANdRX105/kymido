@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from g0_core.config import Command, Config, Source, Spec
-from g0_core.core import Code, Error
+from g0_core.core import Code, CodedError, Error
 from g0_core.db import Database, DbError, now_ms
 from g0_core.json_values import (
     json_text,
@@ -49,6 +49,16 @@ def test_domain_error_carries_status() -> None:
     err = Error(Code.NOT_FOUND, "missing")
     assert err.status == 404
     assert err.message == "missing"
+
+
+def test_coded_error_status_from_code() -> None:
+    """CodedError 的 status 缺省按 code 推导，也可显式传入。"""
+    assert CodedError("not_found", "x").status == 404
+    assert CodedError("alias_taken", "x").status == 409
+    assert CodedError("name_taken", "x").status == 409
+    assert CodedError("upstream_error", "x").status == 502
+    assert CodedError("bad_alias", "x").status == 400
+    assert CodedError("bad_request", "x", 422).status == 422
 
 
 def test_config_load_defaults_and_env_override() -> None:

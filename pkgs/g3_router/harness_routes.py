@@ -104,14 +104,12 @@ async def handle_session(request: web.Request) -> web.StreamResponse:
     """POST /api/harness/session：新建会话并返回会话号与 cwd。"""
     runtime = _runtime(request)
     body = await _json(request, allow_empty=True)
-    match body:
-        case dict() as fields:
-            cwd = fields.get("cwd")
-            title = fields.get("title")
-            if not isinstance(cwd, str | None) or not isinstance(title, str | None):
-                raise BadRequest()
-        case _:
-            raise BadRequest()
+    if not isinstance(body, dict):
+        raise BadRequest()
+    cwd = body.get("cwd")
+    title = body.get("title")
+    if not isinstance(cwd, str | None) or not isinstance(title, str | None):
+        raise BadRequest()
     session_id = runtime.host.create_session(cwd, title)
     return web.json_response({"session_id": str(session_id), "cwd": cwd or runtime.host.cwd})
 
@@ -129,20 +127,16 @@ def _opt_str(value: object, default: str | None = None) -> str | None:
 
 def _context_window(value: object) -> int:
     """JSON 数值当上下文窗口读：非数值（含 bool）返回 0。"""
-    match value:
-        case int() | float() if not isinstance(value, bool):
-            return int(value)
-        case _:
-            return 0
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return int(value)
+    return 0
 
 
 def _session_id_from(body: object) -> int:
     """从请求体取 `session_id`（字符串数字）；缺失或非法抛 BadRequest。"""
-    match body:
-        case {"session_id": str() as text}:
-            return parse_session_id(text)
-        case _:
-            raise BadRequest()
+    if isinstance(body, dict) and isinstance(body.get("session_id"), str):
+        return parse_session_id(body["session_id"])
+    raise BadRequest()
 
 
 async def handle_session_action(request: web.Request, action: SessionAction) -> web.StreamResponse:
@@ -152,11 +146,10 @@ async def handle_session_action(request: web.Request, action: SessionAction) -> 
     session_id = _session_id_from(body)
     match action:
         case SessionAction.RENAME:
-            match body:
-                case {"title": str() as title}:
-                    runtime.host.rename_session(session_id, title)
-                case _:
-                    raise BadRequest()
+            if isinstance(body, dict) and isinstance(body.get("title"), str):
+                runtime.host.rename_session(session_id, body["title"])
+            else:
+                raise BadRequest()
         case SessionAction.ARCHIVE:
             runtime.host.set_archived(session_id, True)
         case SessionAction.UNARCHIVE:
@@ -256,11 +249,12 @@ async def handle_directories(request: web.Request) -> web.StreamResponse:
 async def handle_prompt(request: web.Request) -> web.StreamResponse:
     """POST /api/harness/prompt：发起一个 turn，NDJSON 流式返回事件。"""
     runtime = _runtime(request)
-    match await _json(request):
-        case {"session_id": str() as session_id, "text": str() as text, **rest}:
-            pass
-        case _:
-            raise BadRequest()
+    body = await _json(request)
+    if not (isinstance(body, dict) and isinstance(body.get("session_id"), str) and isinstance(body.get("text"), str)):
+        raise BadRequest()
+    session_id = body["session_id"]
+    text = body["text"]
+    rest = {key: value for key, value in body.items() if key not in ("session_id", "text")}
     stream = PromptStream.create(
         runtime,
         session_id,
@@ -277,12 +271,10 @@ async def handle_prompt(request: web.Request) -> web.StreamResponse:
 async def handle_cancel(request: web.Request) -> web.StreamResponse:
     """POST /api/harness/cancel：取消指定会话正在运行的 turn。"""
     runtime = _runtime(request)
-    match await _json(request):
-        case {"session_id": str() as session_id}:
-            pass
-        case _:
-            raise BadRequest()
-    runtime.cancel(session_id)
+    body = await _json(request)
+    if not (isinstance(body, dict) and isinstance(body.get("session_id"), str)):
+        raise BadRequest()
+    runtime.cancel(body["session_id"])
     return web.Response(status=204)
 
 

@@ -60,11 +60,9 @@ def stop_wire(reason: StopReason) -> str:
 
 def stop_error(reason: StopReason) -> str | None:
     """failed 之外的终态没有附带文案。"""
-    match reason:
-        case Failed(message):
-            return message
-        case _:
-            return None
+    if isinstance(reason, Failed):
+        return reason.message
+    return None
 
 
 def text_event(kind: str, text: str, attempt_id: int) -> dict[str, Any]:

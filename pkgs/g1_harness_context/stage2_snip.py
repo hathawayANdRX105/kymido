@@ -21,11 +21,8 @@ MIN_CHARS = 2_000
 def _find_call(history: Sequence[Record], call_id: str) -> ToolCall | None:
     """在给定历史里按 call_id 找最近的 tool_call 记录。"""
     for record in reversed(history):
-        match record.part:
-            case ToolCallPart(call) if call.id == call_id:
-                return call
-            case _:
-                continue
+        if isinstance(record.part, ToolCallPart) and record.part.call.id == call_id:
+            return record.part.call
     return None
 
 
@@ -40,18 +37,17 @@ def stub(history: Sequence[Record], result_index: int) -> str | None:
     """
     if result_index >= len(history):
         return None
-    match history[result_index].part:
-        case ToolResultPart(result) if not result.failed:
-            output_bytes = result.output.encode("utf-8")
-            if len(output_bytes) <= MIN_CHARS:
-                return None
-            call = _find_call(history[:result_index], result.call_id)
-            if call is None or call.name != "read":
-                return None
-            path = checkpoint.read_path(call.arguments)
-            if path is None:
-                return None
-            digest = hashlib.blake2b(output_bytes, digest_size=8).hexdigest()
-            return f"[snipped read: path={path}, bytes={len(output_bytes)}, hash={digest}]"
-        case _:
-            return None
+    part = history[result_index].part
+    if not isinstance(part, ToolResultPart) or part.result.failed:
+        return None
+    output_bytes = part.result.output.encode("utf-8")
+    if len(output_bytes) <= MIN_CHARS:
+        return None
+    call = _find_call(history[:result_index], part.result.call_id)
+    if call is None or call.name != "read":
+        return None
+    path = checkpoint.read_path(call.arguments)
+    if path is None:
+        return None
+    digest = hashlib.blake2b(output_bytes, digest_size=8).hexdigest()
+    return f"[snipped read: path={path}, bytes={len(output_bytes)}, hash={digest}]"

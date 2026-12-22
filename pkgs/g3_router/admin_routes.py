@@ -38,11 +38,9 @@ async def _body(request: web.Request, *, allow_empty: bool = False) -> dict[str,
         value = json.loads(raw)
     except ValueError as exc:
         raise _InvalidBody() from exc
-    match value:
-        case dict() as obj:
-            return obj
-        case _:
-            raise _InvalidBody()
+    if not isinstance(value, dict):
+        raise _InvalidBody()
+    return value
 
 
 class _InvalidBody(Exception):
@@ -261,11 +259,10 @@ async def handle_list_presets(request: web.Request) -> web.StreamResponse:
 async def handle_create_preset(request: web.Request) -> web.StreamResponse:
     """POST /api/presets：创建预设（201）。"""
     body = await _body(request)
-    match body:
-        case {"kind": str() as kind, "name": str() as name}:
-            pass
-        case _:
-            raise _InvalidBody()
+    kind = body.get("kind")
+    name = body.get("name")
+    if not (isinstance(kind, str) and isinstance(name, str)):
+        raise _InvalidBody()
     preset_body = body.get("body", "")
     format_ = body.get("format", "text")
     if not isinstance(preset_body, str) or not isinstance(format_, str):

@@ -52,16 +52,13 @@ def string_array(text: str) -> list[str]:
 
 def merge_objects(base: Any, patch: Any) -> dict[str, Any]:
     """递归合并两个 JSON 对象：patch 覆盖 base 的同名键，嵌套对象逐层合并。"""
-    match (base, patch):
-        case (dict() as base_obj, dict() as patch_obj):
-            pass
-        case _:
-            raise ValueError("invalid settings json")
-    merged: dict[str, Any] = dict(base_obj)
-    for key, value in patch_obj.items():
-        match (merged.get(key), value):
-            case (dict() as old_obj, dict() as new_obj):
-                merged[key] = merge_objects(old_obj, new_obj)
-            case _:
-                merged[key] = value
+    if not (isinstance(base, dict) and isinstance(patch, dict)):
+        raise ValueError("invalid settings json")
+    merged: dict[str, Any] = dict(base)
+    for key, value in patch.items():
+        old = merged.get(key)
+        if isinstance(old, dict) and isinstance(value, dict):
+            merged[key] = merge_objects(old, value)
+        else:
+            merged[key] = value
     return merged

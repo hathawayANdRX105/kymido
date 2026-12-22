@@ -145,11 +145,9 @@ class Storage:
                 )
 
             last_stop: str | None = None
-            match records[-1].part:
-                case TurnEnd(reason):
-                    last_stop = stop_status(reason)
-                case _:
-                    pass
+            last_part = records[-1].part
+            if isinstance(last_part, TurnEnd):
+                last_stop = stop_status(last_part.reason)
             stamp = now_ms()
             self.db.execute(
                 "UPDATE sessions SET head_seq = ?, next_seq = ?, updated_at = ?, last_active_at = ?, "

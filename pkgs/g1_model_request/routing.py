@@ -183,22 +183,21 @@ class HealthTable:
             health = self._entries.setdefault(unit_key, UnitHealth(updated_at_ms=now))
             self._decay(health, now)
             health.requests += 1
-            match report.outcome:
-                case AttemptOutcome.SUCCESS:
-                    health.ewma_score = self.settings.alpha * 1.0 + (1 - self.settings.alpha) * health.ewma_score
-                    if report.latency_ms > 0:
-                        alpha = self.settings.latency_alpha
-                        health.latency_ewma_ms = alpha * report.latency_ms + (1 - alpha) * health.latency_ewma_ms
-                    health.cooldown_until_ms = 0
-                    health.cooldown_streak = 0
-                case AttemptOutcome.THROTTLED | AttemptOutcome.FATAL:
-                    throttled = report.outcome is AttemptOutcome.THROTTLED
-                    health.ewma_score = max(self.settings.min_score, (1 - self.settings.alpha) * health.ewma_score)
-                    health.cooldown_streak += 1
-                    duration = self._cooldown_duration_ms(health.cooldown_streak, throttled)
-                    if report.retry_after_ms is not None:
-                        duration = min(max(duration, report.retry_after_ms), self.settings.cooldown_max_ms)
-                    health.cooldown_until_ms = now + duration
+            if report.outcome is AttemptOutcome.SUCCESS:
+                health.ewma_score = self.settings.alpha * 1.0 + (1 - self.settings.alpha) * health.ewma_score
+                if report.latency_ms > 0:
+                    alpha = self.settings.latency_alpha
+                    health.latency_ewma_ms = alpha * report.latency_ms + (1 - alpha) * health.latency_ewma_ms
+                health.cooldown_until_ms = 0
+                health.cooldown_streak = 0
+            else:
+                throttled = report.outcome is AttemptOutcome.THROTTLED
+                health.ewma_score = max(self.settings.min_score, (1 - self.settings.alpha) * health.ewma_score)
+                health.cooldown_streak += 1
+                duration = self._cooldown_duration_ms(health.cooldown_streak, throttled)
+                if report.retry_after_ms is not None:
+                    duration = min(max(duration, report.retry_after_ms), self.settings.cooldown_max_ms)
+                health.cooldown_until_ms = now + duration
             health.updated_at_ms = now
 
     def anneal(self, unit_key: str) -> None:

@@ -525,11 +525,12 @@ class Agent:
         for record in self.records:
             if record.id != candidate:
                 continue
-            match record.part:
-                case Assistant(text) | Final(text):
-                    return text
-                case _:
-                    return None
+            part = record.part
+            if isinstance(part, Assistant):
+                return part.text
+            if isinstance(part, Final):
+                return part.text
+            return None
         return None
 
     def _release_candidate(self, ctx: _TurnCtx, observer: Observer) -> None:
@@ -549,11 +550,10 @@ class Agent:
         at = next((i for i, r in enumerate(self.records) if r.id == candidate), None)
         if at is None:
             raise AgentError("InvalidCandidate")
-        match self.records[at].part:
-            case Assistant(text):
-                pass
-            case _:
-                raise AgentError("InvalidCandidate")
+        part = self.records[at].part
+        if not isinstance(part, Assistant):
+            raise AgentError("InvalidCandidate")
+        text = part.text
         moved = self.records.pop(at)
         # 候选之后的记录整体前移一格，再把定稿报告放到末尾；最后重排序号为 1..n。
         tail = self.records[at:]

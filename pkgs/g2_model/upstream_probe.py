@@ -27,12 +27,10 @@ def _with_v1(base: str, suffix: str) -> str:
 def build_models_url(base_url: str, proto: Protocol) -> str:
     """模型列表 URL：Gemini 走 /v1beta/models，其余走 /v1/models。"""
     base = _trim_base(base_url)
-    match proto:
-        case Protocol.GEMINI:
-            prefix = base if base.endswith(("/v1beta", "/v1")) else f"{base}/v1beta"
-            return f"{prefix}/models"
-        case _:
-            return _with_v1(base, "models")
+    if proto is Protocol.GEMINI:
+        prefix = base if base.endswith(("/v1beta", "/v1")) else f"{base}/v1beta"
+        return f"{prefix}/models"
+    return _with_v1(base, "models")
 
 
 def build_probe_url(base_url: str, proto: Protocol, model: str) -> str:
@@ -51,11 +49,7 @@ def build_probe_url(base_url: str, proto: Protocol, model: str) -> str:
 
 
 def _as_dict(value: object) -> dict[str, Any]:
-    match value:
-        case dict() as obj:
-            return obj
-        case _:
-            return {}
+    return value if isinstance(value, dict) else {}
 
 
 def headers_from_settings(settings: Any) -> list[tuple[str, str]]:
@@ -133,11 +127,9 @@ def parse_models_response(proto: Protocol, body: bytes) -> list[str]:
         parsed = json.loads(body.decode("utf-8", "replace"))
     except ValueError as exc:
         raise ValueError("invalid upstream models response") from exc
-    match parsed:
-        case dict() as obj:
-            pass
-        case _:
-            raise ValueError("invalid upstream models response")
+    if not isinstance(parsed, dict):
+        raise ValueError("invalid upstream models response")
+    obj = parsed
     if proto is Protocol.GEMINI:
         names = [str(item["name"]).removeprefix("models/") for item in _as_dict_items(obj.get("models")) if isinstance(item.get("name"), str)]
         return [name for name in names if name]
@@ -146,11 +138,9 @@ def parse_models_response(proto: Protocol, body: bytes) -> list[str]:
 
 
 def _as_dict_items(value: object) -> list[dict[str, Any]]:
-    match value:
-        case list() as items:
-            return [item for item in items if isinstance(item, dict)]
-        case _:
-            return []
+    if isinstance(value, list):
+        return [item for item in value if isinstance(item, dict)]
+    return []
 
 
 def _model_id(item: Any) -> str:
@@ -224,8 +214,6 @@ def probe_channel(
     except Exception as exc:  # noqa: BLE001 - 网络错误统一为失败结果
         return ProbeResult(False, 0, max(0, int(time.monotonic() * 1000) - start_ms), exc.__class__.__name__, model)
     latency = max(0, int(time.monotonic() * 1000) - start_ms)
-    match status:
-        case s if 200 <= s < 300:
-            return ProbeResult(True, s, latency, "", model)
-        case _:
-            return ProbeResult(False, status, latency, f"HTTP {status}: {_sanitize_snippet(body)}", model)
+    if 200 <= status < 300:
+        return ProbeResult(True, status, latency, "", model)
+    return ProbeResult(False, status, latency, f"HTTP {status}: {_sanitize_snippet(body)}", model)
