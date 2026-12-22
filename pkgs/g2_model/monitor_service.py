@@ -222,6 +222,25 @@ class MonitorService:
         self.record(channel_key, status_text, result.latency_ms, result.model, result.error_msg)
         return MonitorProbeResult(result.ok, status_text, result.status_code, result.latency_ms, result.model, result.error_msg)
 
+    def probe_credentials(
+        self,
+        channel_type: str,
+        base_url: str,
+        api_key: str,
+        model: str | None = None,
+        settings: Any = None,
+        *,
+        timeout: float = 15.0,
+    ) -> MonitorProbeResult:
+        """用表单当前凭据探活一次（不写渠道历史，用于尚未保存的渠道）。"""
+        if not base_url:
+            raise MonitorError("bad_request", "base_url required")
+        if not model:
+            raise MonitorError("bad_request", "model is required")
+        custom_headers = headers_from_settings(settings)
+        result = probe_channel(channel_type, base_url, api_key, model, custom_headers, timeout=timeout)
+        return MonitorProbeResult(result.ok, "ok" if result.ok else "error", result.status_code, result.latency_ms, result.model, result.error_msg)
+
     def fetch_models_with(self, channel_type: str, base_url: str, api_key: str, settings: Any, *, timeout: float = 15.0) -> list[str]:
         """用给定凭据拉取上游模型列表；非 2xx 抛 MonitorError(upstream_error)。"""
         result = fetch_models(channel_type, base_url, api_key, headers_from_settings(settings), timeout=timeout)

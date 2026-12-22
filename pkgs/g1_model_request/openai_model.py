@@ -32,13 +32,24 @@ class OpenAiConfig:
     backend: ModelBackend | None = None
 
 
+def _system_message(value: Request) -> dict[str, Any] | None:
+    """系统提示与运行时提醒合并成一条 system 消息。
+
+    部分上游的 chat template（如 Qwen）要求 system 消息只能在消息列表开头，
+    发两条 system 会报 "System message must be at the beginning."。
+    """
+    parts = [text for text in (value.system, value.reminder) if text]
+    if not parts:
+        return None
+    return messages_mod.message("system", "\n\n".join(parts))
+
+
 def _encode_body(value: Request, model_name: str) -> bytes:
     """把一次模型请求编码为 OpenAI /chat/completions 的 JSON 请求体。"""
     messages: list[dict[str, Any]] = []
-    if value.system:
-        messages.append(messages_mod.message("system", value.system))
-    if value.reminder:
-        messages.append(messages_mod.message("system", value.reminder))
+    system = _system_message(value)
+    if system is not None:
+        messages.append(system)
     messages_mod.append_history(messages, value.history, value.context_options)
 
     body: dict[str, Any] = {"model": model_name, "messages": messages, "stream": True}

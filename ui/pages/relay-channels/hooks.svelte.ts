@@ -10,6 +10,7 @@ import {
 	listChannels,
 	listHeaderPresets,
 	probeChannelMonitor,
+	probeChannelMonitorDraft,
 	updateChannel,
 	type ChannelCreateRequest,
 	type ChannelDto,
@@ -18,6 +19,7 @@ import {
 	type ChannelUpdateRequest,
 	type ModelAliasDto,
 	type HeaderPresetDto,
+	type MonitorProbeDraftRequest,
 	type MonitorProbeResultDto,
 } from '$api'
 import { buildChannelRows, type ChannelRow } from './view_model.js'
@@ -109,6 +111,10 @@ export class ChannelsStore {
 			// Ignore monitor refresh failure after probe
 		}
 		return res
+	}
+
+	async probeDraft(body: MonitorProbeDraftRequest): Promise<MonitorProbeResultDto> {
+		return probeChannelMonitorDraft(body)
 	}
 
 	findRow(key: string): ChannelRow | undefined {

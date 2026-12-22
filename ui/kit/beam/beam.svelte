@@ -93,6 +93,7 @@
 	})
 </script>
 
+<!-- 只有键盘聚焦（:focus-visible）才点亮光束；鼠标/触摸点击聚焦不亮，避免取消选中后仍残留 hover 样式。 -->
 <div
 	bind:this={wrapper}
 	{...restProps}
@@ -101,7 +102,8 @@
 	class={cn('min-w-0', className)}
 	onmouseenter={() => (hovered = true)}
 	onmouseleave={() => (hovered = false)}
-	onfocusin={() => (focused = true)}
+	onfocusin={(event) =>
+		(focused = event.target instanceof Element && event.target.matches(':focus-visible'))}
 	onfocusout={() => (focused = false)}
 >
 	{@render children?.()}

@@ -3,9 +3,10 @@
 仅 re-export。
 """
 
-from . import backend, factory, history_messages, openai_model, protocol, response_parser, routing, sse
+from . import backend, factory, forward, history_messages, openai_model, protocol, response_parser, routing, sse, upstream
 from .backend import BackendResponse, ModelBackend
 from .factory import factory
+from .forward import AllCandidatesUnavailable, Forwarder, ForwarderBackend, ForwardResult, InvalidRequest, ModelNotFound, UsageRecord
 from .history_messages import append_history, build_tools
 from .openai_model import OpenAiConfig, OpenAiModel
 from .protocol import ir as protocol_ir

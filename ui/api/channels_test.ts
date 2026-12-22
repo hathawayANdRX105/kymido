@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+	channelModelAlias,
+	channelModelConfig,
+	channelModelUpstream,
 	createChannel,
 	listChannels,
 	updateChannel,
@@ -138,5 +141,33 @@ describe('channel wire contract', () => {
 		fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({ unexpected: [] }))
 		vi.stubGlobal('fetch', fetchMock)
 		await expect(listChannels()).rejects.toMatchObject({ kind: 'decode' })
+	})
+})
+
+describe('渠道模型参数', () => {
+	it('读取模型条目上保存的上下文/输出/推理强度/输入类型', () => {
+		const entry = {
+			alias: 'm',
+			upstream: 'u',
+			context_window: 1000000,
+			output_max: 64000,
+			efforts: ['max'],
+			capabilities: ['text', 'vision'],
+		}
+		expect(channelModelAlias(entry)).toBe('m')
+		expect(channelModelUpstream(entry)).toBe('u')
+		expect(channelModelConfig(entry)).toEqual({
+			context_window: 1000000,
+			output_max: 64000,
+			efforts: ['max'],
+			capabilities: ['text', 'vision'],
+		})
+	})
+
+	it('裸字符串与非法字段返回空配置', () => {
+		expect(channelModelConfig('m')).toEqual({})
+		expect(
+			channelModelConfig({ alias: 'm', context_window: -1, output_max: 'bad', efforts: [1, 'max'], capabilities: 'text' }),
+		).toEqual({ efforts: ['max'] })
 	})
 })

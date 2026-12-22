@@ -7,6 +7,7 @@ import {
 	harnessCreateSession,
 	harnessDeleteSession,
 	harnessDirs,
+	harnessForkSession,
 	harnessMarkRead,
 	harnessPinSession,
 	harnessRenameSession,
@@ -17,6 +18,8 @@ import {
 	type HarnessSessionStatus,
 	type HarnessSessionSummary,
 } from '$api'
+import { harnessChatStore } from './hooks.svelte.js'
+import { transcriptTransition } from './transcript_transition.svelte.js'
 
 class HarnessSessionState {
 	// ── 响应式状态 ───────────────────────────────────────
@@ -183,6 +186,41 @@ class HarnessSessionState {
 
 	async unpin(sessionId: string): Promise<void> {
 		await this.run(() => harnessUnpinSession(sessionId))
+	}
+
+	/** 在 head 处分叉会话，并切换到新会话。 */
+	async fork(sessionId: string): Promise<void> {
+		this.error = null
+		if (transcriptTransition.hidden) return
+		const source = this.sessions.find((session) => session.session_id === sessionId)
+		const fade = transcriptTransition.hide({ loading: true })
+		try {
+			const forked = await harnessForkSession(sessionId)
+			// 先插入本地乐观行并立即切换，列表刷新在后台补齐真实快照。
+			if (source && !this.sessions.some((session) => session.session_id === forked)) {
+				const optimistic: HarnessSessionSummary = {
+					...source,
+					session_id: forked,
+					title: source.title != null ? `${source.title} (fork)` : null,
+					archived: false,
+					pinned: false,
+					status: 'idle',
+					last_stop: null,
+					last_active_at: Date.now(),
+				}
+				this.sessions = [optimistic, ...this.sessions]
+			}
+			this.creating = false
+			this.selectedId = forked
+			void this.refresh()
+			// 等淡出结束并加载完新会话历史后再淡入，重渲染全程不可见。
+			await fade
+			await harnessChatStore.load(forked)
+		} catch (error) {
+			this.error = error instanceof Error ? error.message : String(error)
+		} finally {
+			await transcriptTransition.reveal()
+		}
 	}
 
 	async remove(sessionId: string): Promise<void> {

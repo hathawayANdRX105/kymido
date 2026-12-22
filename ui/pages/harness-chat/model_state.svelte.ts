@@ -1,9 +1,12 @@
 // 模型菜单与配置面板共享的状态：目录来自公开模型表（/api/models），选择只留在本地。
 import { channelModelAlias, listAliases, listChannels, type ChannelDto, type ModelAliasDto } from '$api'
 import type { HarnessChannelView, HarnessModelView, HarnessSelection, ThinkingLevel } from '$api'
-import { effectiveThinking } from './view_model.js'
+import { DEFAULT_THINKING, effectiveThinking, modelConfigFields } from './view_model.js'
 
 const selectionStorageKey = 'kymido.harness.model-selection'
+// 存储版本：v1 的 thinking 是旧默认值 off（当时没有可用的思考程度控件）；
+// 升级到 v2 后保留渠道/模型选择，thinking 重置为新默认 max。
+const selectionStorageVersion = 2
 
 const knownThinkingLevels: ThinkingLevel[] = [
 	'off',
@@ -22,27 +25,33 @@ function isThinkingLevel(value: unknown): value is ThinkingLevel {
 function readStoredSelection(): HarnessSelection {
 	try {
 		const raw = localStorage.getItem(selectionStorageKey)
-		if (!raw) return { channel_key: '', model: '', thinking: 'off' }
-		const parsed = JSON.parse(raw) as Partial<HarnessSelection>
+		if (!raw) return { channel_key: '', model: '', thinking: DEFAULT_THINKING }
+		const parsed = JSON.parse(raw) as Partial<HarnessSelection> & { version?: unknown }
 		return {
 			channel_key: typeof parsed.channel_key === 'string' ? parsed.channel_key : '',
 			model: typeof parsed.model === 'string' ? parsed.model : '',
-			thinking: isThinkingLevel(parsed.thinking) ? parsed.thinking : 'off',
+			thinking:
+				parsed.version === selectionStorageVersion && isThinkingLevel(parsed.thinking)
+					? parsed.thinking
+					: DEFAULT_THINKING,
 		}
 	} catch {
-		return { channel_key: '', model: '', thinking: 'off' }
+		return { channel_key: '', model: '', thinking: DEFAULT_THINKING }
 	}
 }
 
 function storeSelection(selection: HarnessSelection): void {
 	try {
-		localStorage.setItem(selectionStorageKey, JSON.stringify(selection))
+		localStorage.setItem(
+			selectionStorageKey,
+			JSON.stringify({ ...selection, version: selectionStorageVersion }),
+		)
 	} catch {
 		// 无 localStorage（测试/隐私模式）时选择只留在内存。
 	}
 }
 
-/** 模型支持的思考档位；别名没有单独列出时为空，UI 收敛为 off。 */
+/** 模型支持的思考档位；别名没有单独列出时为空，UI 允许全部可选档位（默认 max）。 */
 function effortsOf(alias: ModelAliasDto): ThinkingLevel[] {
 	const capabilities = alias.capabilities
 	if (!Array.isArray(capabilities)) return []
@@ -153,11 +162,8 @@ export class HarnessModelState {
 					model: {
 						model: name,
 						alias: name,
-						context_window: 0,
-						output_max: 0,
-						efforts: [],
+						...modelConfigFields(entry),
 						supports_text: true,
-						supports_vision: false,
 						configured: false,
 						base_url: channel.base_url,
 						source_key: channel.key,
@@ -199,7 +205,7 @@ export class HarnessModelState {
 							model: first.models[0].model,
 							thinking: effectiveThinking(first.models[0].efforts, this.selected.thinking),
 						}
-					: { channel_key: '', model: '', thinking: 'off' }
+					: { channel_key: '', model: '', thinking: DEFAULT_THINKING }
 			}
 			storeSelection(this.selected)
 			this.loaded = true

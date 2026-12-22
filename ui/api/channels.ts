@@ -9,8 +9,25 @@ export interface ItemsDto<T> {
 	total?: number
 }
 
-/** 渠道模型条目要么是裸别名串，要么是带运行时校验字段的映射对象。 */
-export type ChannelModel = string | { alias?: unknown; upstream?: unknown }
+/** 渠道模型条目要么是裸别名串，要么是带运行时校验字段的映射对象；映射对象可携带模型参数配置。 */
+export type ChannelModel =
+	| string
+	| {
+			alias?: unknown
+			upstream?: unknown
+			context_window?: unknown
+			output_max?: unknown
+			efforts?: unknown
+			capabilities?: unknown
+	  }
+
+/** 渠道模型条目里保存的模型参数（字段缺省时不返回）。 */
+export interface ChannelModelConfig {
+	context_window?: number
+	output_max?: number
+	efforts?: string[]
+	capabilities?: string[]
+}
 
 /** 两种渠道模型形状中的归一模型名。 */
 export function channelModelAlias(entry: ChannelModel): string {
@@ -24,6 +41,25 @@ export function channelModelUpstream(entry: ChannelModel): string {
 	if (typeof entry === 'string' || !entry || typeof entry !== 'object' || Array.isArray(entry))
 		return ''
 	return typeof entry.upstream === 'string' ? entry.upstream : ''
+}
+
+/** 读取渠道模型条目上保存的模型参数（上下文 / 输出 / 推理强度 / 输入类型）。 */
+export function channelModelConfig(entry: ChannelModel): ChannelModelConfig {
+	if (typeof entry === 'string' || !entry || typeof entry !== 'object' || Array.isArray(entry)) return {}
+	const config: ChannelModelConfig = {}
+	if (typeof entry.context_window === 'number' && Number.isFinite(entry.context_window) && entry.context_window >= 0) {
+		config.context_window = entry.context_window
+	}
+	if (typeof entry.output_max === 'number' && Number.isFinite(entry.output_max) && entry.output_max >= 0) {
+		config.output_max = entry.output_max
+	}
+	if (Array.isArray(entry.efforts)) {
+		config.efforts = entry.efforts.filter((item): item is string => typeof item === 'string')
+	}
+	if (Array.isArray(entry.capabilities)) {
+		config.capabilities = entry.capabilities.filter((item): item is string => typeof item === 'string')
+	}
+	return config
 }
 
 /** GET /api/channel——单个上游渠道。列表路由上 `keys` 被掩码或为 null。 */

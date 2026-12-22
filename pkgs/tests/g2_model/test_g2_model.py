@@ -135,9 +135,6 @@ def test_model_full_roundtrip_and_masking(models: ModelService) -> None:
             "max_tokens": 128000,
             "is_vision": True,
             "is_tool": True,
-            "input_per_1k": 1.25,
-            "output_per_1k": 2.5,
-            "multiplier": 2,
             "context_window": 200000,
         }
     )
@@ -162,7 +159,6 @@ def test_model_full_roundtrip_and_masking(models: ModelService) -> None:
         created.key,
         {
             "alias": "gpt-renamed",
-            "multiplier": 4,
             "api_key": None,
             "llm_icon": None,
             "context_window": None,
@@ -174,7 +170,7 @@ def test_model_full_roundtrip_and_masking(models: ModelService) -> None:
 
 
 def test_model_validation_errors(models: ModelService) -> None:
-    """别名、上游、状态、价格、乘数、max_tokens、context_window、capabilities 等逐项校验。"""
+    """别名、上游、状态、速度、max_tokens、context_window、capabilities 等逐项校验。"""
     with pytest.raises(ModelError) as exc:
         models.create({"name": "invalid-icon", "upstream": "gpt-real", "llm_icon": "Bad Icon"})
     assert exc.value.code == "bad_llm_icon"
@@ -183,8 +179,6 @@ def test_model_validation_errors(models: ModelService) -> None:
         ({"name": "a", "upstream": ""}, "upstream_required"),
         ({"name": "a", "upstream": "u", "status": 2}, "bad_status"),
         ({"name": "a", "upstream": "u", "speed": -1}, "bad_speed"),
-        ({"name": "a", "upstream": "u", "input_per_1k": -1}, "bad_input_price"),
-        ({"name": "a", "upstream": "u", "multiplier": 0}, "bad_multiplier"),
         ({"name": "a", "upstream": "u", "max_tokens": -1}, "bad_max_tokens"),
         ({"name": "a", "upstream": "u", "context_window": -1}, "bad_context_window"),
         ({"name": "a", "upstream": "u", "capabilities": {}}, "bad_capabilities"),

@@ -1,4 +1,4 @@
-"""目录词汇：渠道记录、路由单元与价格行。
+"""目录词汇：渠道记录与路由单元。
 
 纯数据结构，不碰数据库与 HTTP；管理面（g2_model.catalog）负责从库里投影，
 数据面（g1_model_request.routing）只读它们做选路。
@@ -10,7 +10,6 @@ from dataclasses import dataclass, field
 
 BASELINE_GROUP = "default"
 FALLBACK_MAX_CONCURRENCY = 32
-INTERNAL_UNITS_PER_DOLLAR = 500_000.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,17 +65,6 @@ class RouteUnitRecord:
 
 
 @dataclass(frozen=True, slots=True)
-class PriceWire:
-    """一行计价：已经是内部单位/M。"""
-
-    model: str
-    group: str
-    input_per_m: float
-    output_per_m: float
-    cache_per_m: float
-
-
-@dataclass(frozen=True, slots=True)
 class ParsedModel:
     """`channel.models` 的一条：公开别名与对应上游模型名。"""
 
@@ -86,8 +74,7 @@ class ParsedModel:
 
 @dataclass(slots=True)
 class Catalog:
-    """一次目录投影：渠道、路由单元与价格。"""
+    """一次目录投影：渠道与路由单元。"""
 
     channels: tuple[ChannelRecord, ...] = ()
     units: tuple[RouteUnitRecord, ...] = ()
-    prices: tuple[PriceWire, ...] = ()

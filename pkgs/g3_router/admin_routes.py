@@ -222,6 +222,28 @@ async def handle_monitor_probe(request: web.Request) -> web.StreamResponse:
     return web.json_response(asdict(result))
 
 
+async def handle_monitor_probe_draft(request: web.Request) -> web.StreamResponse:
+    """POST /api/monitor/probe：用表单当前值探活一次（不写渠道历史）。"""
+    body = await _body(request)
+    channel_type = body.get("channel_type") or "openai"
+    base_url = body.get("base_url") or ""
+    api_key = body.get("api_key") or ""
+    model = body.get("model")
+    settings = body.get("settings")
+    if not isinstance(channel_type, str) or not isinstance(base_url, str) or not isinstance(api_key, str):
+        return json_error("bad_request", "invalid probe body", 400)
+    if not base_url:
+        return json_error("bad_request", "base_url required", 400)
+    result = _monitor(request).probe_credentials(
+        channel_type,
+        base_url,
+        api_key,
+        model if isinstance(model, str) else None,
+        settings,
+    )
+    return web.json_response(asdict(result))
+
+
 # ── 用量日志 ──────────────────────────────────────────────
 
 
@@ -306,6 +328,7 @@ ROUTES: tuple[RouteSpec, ...] = (
     RouteSpec("DELETE", "/api/models/{key}", _wrap(handle_delete_model), Access.ADMIN),
     RouteSpec("GET", "/api/monitor", _wrap(handle_monitor_overview), Access.ADMIN),
     RouteSpec("GET", "/api/monitor/{key}", _wrap(handle_monitor_history), Access.ADMIN),
+    RouteSpec("POST", "/api/monitor/probe", _wrap(handle_monitor_probe_draft), Access.ADMIN),
     RouteSpec("POST", "/api/monitor/{key}", _wrap(handle_monitor_probe), Access.ADMIN),
     RouteSpec("GET", "/api/log/trend", _wrap(handle_log_trend), Access.ADMIN),
     RouteSpec("GET", "/api/log/top", _wrap(handle_log_top), Access.ADMIN),

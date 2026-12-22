@@ -11,82 +11,14 @@ from typing import Any
 
 from g1_model_request.protocol.ir import Protocol
 from g1_model_request.protocol.registry import protocol_for_channel_type
+from g1_model_request.upstream import (
+    append_auth_and_custom_headers,
+    build_models_url,
+    build_probe_url,
+    headers_from_settings,
+)
 
 DEFAULT_TIMEOUT_SECONDS = 15.0
-
-
-def _trim_base(base_url: str) -> str:
-    return base_url.strip().rstrip("/")
-
-
-def _with_v1(base: str, suffix: str) -> str:
-    """在 base 上拼 /v1/<suffix>；base 已以 /v1 结尾时不重复拼。"""
-    return f"{base}/{suffix}" if base.endswith("/v1") else f"{base}/v1/{suffix}"
-
-
-def build_models_url(base_url: str, proto: Protocol) -> str:
-    """模型列表 URL：Gemini 走 /v1beta/models，其余走 /v1/models。"""
-    base = _trim_base(base_url)
-    if proto is Protocol.GEMINI:
-        prefix = base if base.endswith(("/v1beta", "/v1")) else f"{base}/v1beta"
-        return f"{prefix}/models"
-    return _with_v1(base, "models")
-
-
-def build_probe_url(base_url: str, proto: Protocol, model: str) -> str:
-    """探活请求 URL：按协议族选 /chat/completions、/messages、:generateContent 或 /responses。"""
-    base = _trim_base(base_url)
-    match proto:
-        case Protocol.MESSAGES:
-            return _with_v1(base, "messages")
-        case Protocol.GEMINI:
-            prefix = base if base.endswith(("/v1beta", "/v1")) else f"{base}/v1beta"
-            return f"{prefix}/models/{model}:generateContent"
-        case Protocol.RESPONSES:
-            return _with_v1(base, "responses")
-        case _:
-            return _with_v1(base, "chat/completions")
-
-
-def _as_dict(value: object) -> dict[str, Any]:
-    return value if isinstance(value, dict) else {}
-
-
-def headers_from_settings(settings: Any) -> list[tuple[str, str]]:
-    """settings.headers 里的字符串键值对作为自定义请求头。"""
-    headers = _as_dict(_as_dict(settings).get("headers"))
-    return [(str(name), value) for name, value in headers.items() if isinstance(value, str)]
-
-
-def _custom_headers_override_auth(custom: list[tuple[str, str]], proto: Protocol) -> bool:
-    auth_name = "x-goog-api-key" if proto is Protocol.GEMINI else "x-api-key" if proto is Protocol.MESSAGES else "authorization"
-    return any(name.lower() == auth_name for name, _ in custom)
-
-
-def append_auth_and_custom_headers(
-    proto: Protocol,
-    api_key: str,
-    custom: list[tuple[str, str]],
-    *,
-    include_content_type: bool,
-) -> dict[str, str]:
-    """组装请求头：默认认证头按协议派生，自定义头里已有认证头时以自定义为准。"""
-    headers: dict[str, str] = {}
-    if include_content_type:
-        headers["content-type"] = "application/json"
-    if api_key and not _custom_headers_override_auth(custom, proto):
-        match proto:
-            case Protocol.MESSAGES:
-                headers["x-api-key"] = api_key
-                headers["anthropic-version"] = "2023-06-01"
-            case Protocol.GEMINI:
-                headers["x-goog-api-key"] = api_key
-            case _:
-                headers["authorization"] = f"Bearer {api_key}"
-    for name, value in custom:
-        if name:
-            headers[name] = value
-    return headers
 
 
 @dataclass(frozen=True, slots=True)

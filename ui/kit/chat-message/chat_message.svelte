@@ -9,18 +9,24 @@
 		message,
 		children,
 		collapseWork = false,
+		onedit,
+		onversion,
 	}: {
 		message: ChatMessage
 		children?: Snippet<[string]>
 		/** 回合结束时用户不在看会话：强制折叠工作过程。 */
 		collapseWork?: boolean
+		/** 用户消息的编辑入口；不传则不显示编辑动作。 */
+		onedit?: (message: ChatMessage, text: string) => void
+		/** 分支版本切换；不传则不显示翻页。 */
+		onversion?: (message: ChatMessage, direction: 'prev' | 'next') => void
 	} = $props()
 
 	const kind = $derived(chatMessageKind(message.role))
 </script>
 
 {#if kind === ChatMessageKind.User}
-	<UserMessage {message} />
+	<UserMessage {message} {onedit} {onversion} />
 {:else}
 	<AssistantMessage {message} {children} {collapseWork} />
 {/if}

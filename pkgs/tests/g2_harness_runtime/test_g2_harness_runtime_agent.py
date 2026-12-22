@@ -196,6 +196,18 @@ def test_run_model_failure_appends_turn_end() -> None:
     assert agent.records[-1].part == TurnEnd(Failed("Failed"))
 
 
+def test_run_model_failure_keeps_error_detail() -> None:
+    """ModelCallError 的细节与 kind 不同时，Failed 的消息保留细节。"""
+    agent = Agent(1)
+    reason = run_turn(
+        agent,
+        ScriptModel([ModelCallError("Failed", "upstream HTTP 400: reasoning_effort unsupported")]),
+    )
+    assert isinstance(reason, Failed)
+    assert reason.message == "Failed: upstream HTTP 400: reasoning_effort unsupported"
+    assert agent.records[-1].part == TurnEnd(Failed("Failed: upstream HTTP 400: reasoning_effort unsupported"))
+
+
 def test_state_machine_tool_roundtrip_completes() -> None:
     """普通工具调用往返后，complete_task 与正文同响应收尾 completed，记录顺序与序号链完整。"""
     tool = CounterTool()

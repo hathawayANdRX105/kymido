@@ -72,3 +72,19 @@ export function probeChannelMonitor(
     model ? { model } : {},
   );
 }
+
+/** POST /api/monitor/probe 的请求体：尚未保存的渠道用表单当前值探活。 */
+export interface MonitorProbeDraftRequest {
+  channel_type?: string;
+  base_url: string;
+  api_key?: string;
+  model?: string;
+  settings?: unknown;
+}
+
+/** POST /api/monitor/probe —— 用表单当前值探活一次（不写渠道历史）。 */
+export function probeChannelMonitorDraft(
+  body: MonitorProbeDraftRequest,
+): Promise<MonitorProbeResultDto> {
+  return api.post<MonitorProbeResultDto>('/api/monitor/probe', body);
+}

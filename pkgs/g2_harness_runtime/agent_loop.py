@@ -167,6 +167,14 @@ def _now_ms() -> int:
     return int(time.time() * 1000)
 
 
+def _model_failure_text(exc: ModelCallError) -> str:
+    """模型调用失败的文字：细节与 kind 不同时保留细节，便于界面显示上游错误。"""
+    detail = str(exc)
+    if detail and detail != exc.kind:
+        return f"{exc.kind}: {detail}"
+    return exc.kind
+
+
 def _next_seq(current: int, seen: int) -> int:
     return max(current, seen + 1)
 
@@ -496,7 +504,7 @@ class Agent:
                 ctx.retries += 1
                 if ctx.retries < MAX_TRANSIENT_RETRIES:
                     return _Transition.RETRY
-            ctx.terminal = Failed(exc.kind)
+            ctx.terminal = Failed(_model_failure_text(exc))
             return _Transition.TURN_STOPPED
 
         ctx.response = response

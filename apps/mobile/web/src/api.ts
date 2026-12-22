@@ -37,6 +37,7 @@ export type {
 
 export {
 	channelModelAlias,
+	channelModelConfig,
 	channelModelUpstream,
 	listChannels,
 	createChannel,
@@ -47,6 +48,7 @@ export {
 
 export type {
 	ChannelModel,
+	ChannelModelConfig,
 	ChannelDto,
 	ChannelCreateRequest,
 	ChannelUpdateRequest,
@@ -70,13 +72,19 @@ export type {
 	HeaderPresetDto,
 } from '$ui/api/presets.js'
 
-export { listMonitorAvailability, getChannelMonitor, probeChannelMonitor } from '$ui/api/monitor.js'
+export {
+	listMonitorAvailability,
+	getChannelMonitor,
+	probeChannelMonitor,
+	probeChannelMonitorDraft,
+} from '$ui/api/monitor.js'
 
 export type {
 	MonitorAvailabilityDto,
 	MonitorHistoryDto,
 	ChannelMonitorDto,
 	MonitorProbeResultDto,
+	MonitorProbeDraftRequest,
 } from '$ui/api/monitor.js'
 
 export {
@@ -104,6 +112,9 @@ export {
 	harnessDeleteSession,
 	harnessHistory,
 	harnessMarkRead,
+	harnessCheckoutSession,
+	harnessRewindSession,
+	harnessForkSession,
 	harnessCancelSession,
 	harnessDirs,
 	HarnessTransport,
@@ -121,6 +132,7 @@ export type {
 	HarnessDirEntry,
 	HarnessDirListing,
 	HarnessHistoryMessage,
+	HarnessVersion,
 	ThinkingLevel,
 	HarnessModelView,
 	HarnessChannelView,

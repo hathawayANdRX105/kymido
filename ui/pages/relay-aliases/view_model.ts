@@ -1,5 +1,5 @@
 // 别名页面视图模型：把 `/api/models` 与 `/api/channel`
-// 汇合成一行卡片数据（价格、上下文、状态与渠道/上游关系）。
+// 汇合成一行卡片数据（上下文、状态与渠道/上游关系）。
 //
 // 用量与探针指标不进卡片。
 
@@ -25,9 +25,6 @@ export interface AliasRow {
 	owner: string
 	llmIcon: LlmIconName | null
 	enabled: boolean
-	inputPer1k: number
-	outputPer1k: number
-	multiplier: number
 	contextWindow: number | null
 	channels: AliasChannel[]
 	routing?: AliasRouting | null
@@ -73,9 +70,6 @@ export function buildAliasRows(aliases: ModelAliasDto[], channels: ChannelDto[])
 				owner: alias.owner,
 				llmIcon: parseLlmIconName(alias.llm_icon),
 				enabled: alias.status === 1,
-				inputPer1k: alias.input_per_1k,
-				outputPer1k: alias.output_per_1k,
-				multiplier: alias.multiplier,
 				contextWindow: alias.context_window,
 				channels: relatedChannels,
 				routing: alias.routing,

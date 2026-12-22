@@ -168,6 +168,8 @@ class ChatCodec:
             body["tool_choice"] = ir.tool_choice
         if ir.stream:
             body["stream"] = True
+            # 流式 chat 默认让上游在末尾带 usage（客户端显式提供 stream_options 时不覆盖）。
+            body.setdefault("stream_options", {"include_usage": True})
         return json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
     def decode_response(self, body: bytes) -> ResponseIR:
@@ -203,7 +205,13 @@ class ChatCodec:
             ]
         body: dict[str, Any] = {
             "object": "chat.completion",
-            "choices": [{"index": 0, "finish_reason": ir.finish_reason or ("tool_calls" if ir.tool_calls else "stop"), "message": message}],
+            "choices": [
+                {
+                    "index": 0,
+                    "finish_reason": _wire_finish(ir.finish_reason, has_tools=bool(ir.tool_calls)),
+                    "message": message,
+                }
+            ],
         }
         if ir.usage is not None:
             body["usage"] = _encode_usage(ir.usage)
@@ -318,8 +326,8 @@ class ChatStreamEncoder:
                     }
                 )
             case StreamKind.FINISH:
-                self._finished_reason = event.finish_reason
-                return _frame({"choices": [{"index": 0, "delta": {}, "finish_reason": event.finish_reason or "stop"}]})
+                self._finished_reason = _wire_finish(event.finish_reason, has_tools=bool(self._calls))
+                return _frame({"choices": [{"index": 0, "delta": {}, "finish_reason": self._finished_reason}]})
             case StreamKind.USAGE:
                 return _frame({"choices": [], "usage": _encode_usage(event.usage or UsageIR())})
 
@@ -330,6 +338,13 @@ class ChatStreamEncoder:
 
 def _frame(payload: dict[str, Any]) -> bytes:
     return ("data: " + json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n\n").encode("utf-8")
+
+
+def _wire_finish(reason: str | None, *, has_tools: bool) -> str:
+    """chat 的 finish_reason 与 tool_calls 存在性保持一致：stop/缺失且有工具调用时用 tool_calls。"""
+    if has_tools and reason in (None, "stop"):
+        return "tool_calls"
+    return reason or "stop"
 
 
 def _encode_message(message: MessageIR) -> dict[str, Any]:

@@ -19,7 +19,7 @@ DEFAULT_WINDOW_DAYS = 30
 
 @dataclass(frozen=True, slots=True)
 class UsageEvent:
-    """一次模型调用的用量事件：管理面把它写入 usage_logs（内部计费单位，500_000 = $1）。"""
+    """一次模型调用的用量事件：管理面把它写入 usage_logs（请求日志，只记 token 与耗时）。"""
 
     user_key: str
     token_key: str
@@ -29,7 +29,6 @@ class UsageEvent:
     completion_tokens: int = 0
     cached_tokens: int = 0
     cache_creation_tokens: int = 0
-    cost: int = 0
     duration_ms: int = 0
     first_token_ms: int = 0
     is_stream: bool = False
@@ -41,13 +40,13 @@ class UsageError(CodedError):
 
 
 def record_usage_event(db: Database, event: UsageEvent) -> None:
-    """把一次模型调用的用量事件写入 usage_logs（内部计费单位）。"""
+    """把一次模型调用的用量事件写入 usage_logs（请求日志）。"""
     total = event.prompt_tokens + event.completion_tokens
     db.execute(
         "INSERT INTO usage_logs "
         "(user_key, token_key, channel_key, model, prompt, completion, cached_tokens, "
-        "cache_creation_tokens, total_tokens, cost, duration_ms, first_token_ms, is_stream, status_code, created_at) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ','now'))",
+        "cache_creation_tokens, total_tokens, duration_ms, first_token_ms, is_stream, status_code, created_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ','now'))",
         (
             event.user_key,
             event.token_key,
@@ -58,7 +57,6 @@ def record_usage_event(db: Database, event: UsageEvent) -> None:
             event.cached_tokens,
             event.cache_creation_tokens,
             total,
-            float(event.cost),
             event.duration_ms,
             event.first_token_ms,
             1 if event.is_stream else 0,
@@ -83,10 +81,6 @@ def _as_int(value: Any) -> int:
     return 0 if value is None else int(value)
 
 
-def _as_float(value: Any) -> float:
-    return 0.0 if value is None else float(value)
-
-
 class UsageService:
     """用量查询服务：trend / top / channel-stats 聚合。"""
     def __init__(self, db: Database) -> None:
@@ -103,7 +97,7 @@ class UsageService:
         where = _window_clause(start, end, params)
         rows = self.db.query(
             f"SELECT {bucket_sql} AS bucket, model AS model_name, "
-            "SUM(total_tokens) AS tokens, SUM(cost) AS quota, COUNT(*) AS calls, "
+            "SUM(total_tokens) AS tokens, COUNT(*) AS calls, "
             "SUM(duration_ms) AS latency_ms, SUM(first_token_ms) AS first_token_ms, "
             "SUM(CASE WHEN first_token_ms > 0 THEN 1 ELSE 0 END) AS ft_calls, "
             "SUM(prompt) AS prompt_tokens, SUM(completion) AS completion_tokens, "
@@ -116,7 +110,6 @@ class UsageService:
                 "bucket": row["bucket"],
                 "model_name": row["model_name"],
                 "tokens": _as_int(row["tokens"]),
-                "quota": _as_float(row["quota"]),
                 "calls": _as_int(row["calls"]),
                 "latency_ms": _as_int(row["latency_ms"]),
                 "first_token_ms": _as_int(row["first_token_ms"]),
@@ -139,7 +132,7 @@ class UsageService:
         where = _window_clause(start, end, params)
         params.append(limit)
         rows = self.db.query(
-            f"SELECT {column} AS name, SUM(total_tokens) AS tokens, SUM(cost) AS quota, COUNT(*) AS calls "
+            f"SELECT {column} AS name, SUM(total_tokens) AS tokens, COUNT(*) AS calls "
             f"FROM usage_logs WHERE {where} GROUP BY name ORDER BY tokens DESC LIMIT ?",
             params,
         )
@@ -147,7 +140,6 @@ class UsageService:
             {
                 "name": row["name"],
                 "tokens": _as_int(row["tokens"]),
-                "quota": _as_float(row["quota"]),
                 "calls": _as_int(row["calls"]),
                 "previous_tokens": 0,
             }
@@ -158,7 +150,7 @@ class UsageService:
         """按渠道聚合的用量统计。"""
         rows = self.db.query(
             "SELECT channel_key, SUM(total_tokens) AS tokens, SUM(prompt) AS prompt_tokens, "
-            "SUM(cached_tokens) AS cached_tokens, SUM(cost) AS quota, COUNT(*) AS calls, "
+            "SUM(cached_tokens) AS cached_tokens, COUNT(*) AS calls, "
             "SUM(duration_ms) AS latency_ms, SUM(first_token_ms) AS first_token_ms, "
             "SUM(CASE WHEN first_token_ms > 0 THEN 1 ELSE 0 END) AS first_token_calls "
             "FROM usage_logs GROUP BY channel_key ORDER BY tokens DESC"
@@ -169,7 +161,6 @@ class UsageService:
                 "tokens": _as_int(row["tokens"]),
                 "prompt_tokens": _as_int(row["prompt_tokens"]),
                 "cached_tokens": _as_int(row["cached_tokens"]),
-                "quota": _as_float(row["quota"]),
                 "calls": _as_int(row["calls"]),
                 "latency_ms": _as_int(row["latency_ms"]),
                 "first_token_ms": _as_int(row["first_token_ms"]),

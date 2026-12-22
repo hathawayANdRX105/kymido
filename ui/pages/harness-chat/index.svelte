@@ -7,7 +7,8 @@
 	// 会话列表与选择在 sidebar.svelte / session_state.svelte.ts；
 	import { onDestroy, onMount } from 'svelte'
 	import { formatKey, t } from '$i18n/index.svelte.js'
-	import { harnessCancelSession } from '$api'
+	import { harnessCancelSession, harnessCheckoutSession, harnessRewindSession } from '$api'
+	import type { ChatMessageState } from '$kit/chat-message/index.js'
 	import { Button } from '$kit/button/index.js'
 	import { Icon } from '$ui/icon/index.js'
 	import { useMainPaneScroll } from '$shell/main_pane_scroll.svelte.js'
@@ -15,6 +16,7 @@
 	import { harnessChatStore } from './hooks.svelte.js'
 	import { harnessSessionState } from './session_state.svelte.js'
 	import { harnessModelState } from './model_state.svelte.js'
+	import { transcriptTransition } from './transcript_transition.svelte.js'
 	import { dirLabel, estimateUsage } from './view_model.js'
 	import ChatComposerPanel from './chat_composer_panel.svelte'
 	import ChatTranscript from './chat_transcript.svelte'
@@ -174,12 +176,58 @@
 				}
 				if (harnessSessionState.selectedId === session.session_id && !harnessSessionState.creating) {
 					void harnessSessionState.acknowledge(session.session_id)
+					void chat.syncMetadata(session.session_id)
 				}
 				void harnessSessionState.refresh()
 			})
 		} catch (error) {
 			if (targetId) harnessSessionState.markRunning(targetId, false)
 			chat.error = error instanceof Error ? error.message : String(error)
+		}
+	}
+	async function editMessage(message: ChatMessageState, text: string): Promise<void> {
+		const session = harnessSessionState.selected
+		if (!session || selectedRunning || message.seq == null) return
+		followRequest += 1
+		try {
+			// 退到被编辑消息的父节点，本地丢弃该消息及其后续消息，再发送新文本形成兄弟分支。
+			await harnessRewindSession(session.session_id, message.parentSeq ?? 0)
+			if (harnessSessionState.selectedId !== session.session_id) return
+			if (!chat.truncateFrom(session.session_id, message.id)) {
+				// 本地列表没有对应消息时静默对齐一次后端已回退的历史。
+				await chat.refresh(session.session_id)
+			}
+			loadedSessionId = session.session_id
+			await send(text)
+		} catch (error) {
+			chat.error = error instanceof Error ? error.message : String(error)
+		}
+	}
+
+	async function switchVersion(
+		message: ChatMessageState,
+		direction: 'prev' | 'next',
+	): Promise<void> {
+		const session = harnessSessionState.selected
+		const target = direction === 'prev' ? message.version?.prevSeq : message.version?.nextSeq
+		if (!session || target == null || selectedRunning || transcriptTransition.hidden) return
+		followRequest += 1
+		// 已缓存的分支不需要转圈，也跳过淡出等待，更快出现。
+		const cached = chat.branchSnapshot(session.session_id, target) !== null
+		const fade = transcriptTransition.hide({ wait: !cached, loading: !cached })
+		try {
+			// 淡出与 checkout 并行；等淡出完成后再替换消息，重渲染全程不可见。
+			const checkout = harnessCheckoutSession(session.session_id, target)
+			await Promise.all([fade, checkout])
+			await chat.showBranch(session.session_id, target)
+			if (harnessSessionState.selectedId === session.session_id) {
+				loadedSessionId = session.session_id
+			}
+			void harnessSessionState.refresh()
+		} catch (error) {
+			chat.error = error instanceof Error ? error.message : String(error)
+		} finally {
+			await transcriptTransition.reveal()
 		}
 	}
 </script>
@@ -190,7 +238,11 @@
 		loading={chat.loading}
 		followKey={`${harnessSessionState.creating ? 'draft' : harnessSessionState.selectedId}:${followRequest}`}
 		composerHeight={composerHeight}
+		hidden={transcriptTransition.hidden}
+		transitionLoading={transcriptTransition.loading}
 		onselect={send}
+		onedit={editMessage}
+		onversion={switchVersion}
 	/>
 	<!-- 最新内容与输入框之间留两行：内容接近输入框时自然停在它的上方。 -->
 	<div aria-hidden="true" class="h-10 shrink-0"></div>

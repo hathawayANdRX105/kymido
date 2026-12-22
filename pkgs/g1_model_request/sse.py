@@ -74,6 +74,13 @@ class Accumulator:
         usage = parse_usage(root)
         if usage is not None:
             self._usage = usage
+        if "choices" not in root:
+            # 上游在 200 的 SSE 流里发错误帧（例如 {"error": {"message": ...}}）：
+            # 把上游错误文案带出来，而不是在流结束时变成 IncompleteStream。
+            error = root.get("error")
+            if isinstance(error, dict):
+                message = error.get("message")
+                raise ModelCallError("Failed", message if isinstance(message, str) and message else "upstream error")
         match root.get("choices"):
             case None:
                 return  # 只有 usage 的收尾块，没有 choices

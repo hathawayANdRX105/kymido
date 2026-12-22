@@ -32,6 +32,9 @@ export default defineConfig({
 		dedupe: ['svelte'],
 	},
 	server: {
+		// 允许任意 Host 访问（默认只认 localhost / IP，其他主机名会被 Vite 以 403 拦截）；
+		// 监听地址仍由 --host 控制（mobile.sh 默认 127.0.0.1）。
+		allowedHosts: true,
 		// ui/ 在应用目录之外（../../.. 是仓库根），显式允许，避免 Vite 8 的 fs 限制把共享源码拒之门外。
 		fs: {
 			allow: [path.resolve(import.meta.dirname, '../../..')],

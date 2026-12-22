@@ -15,6 +15,7 @@ from g0_core.harness_types.model_contract import (
 )
 from g0_core.harness_types.record import (
     Assistant,
+    Failed,
     Final,
     Input,
     Reasoning,
@@ -22,6 +23,7 @@ from g0_core.harness_types.record import (
     Summary,
     ToolCallPart,
     ToolResultPart,
+    TurnEnd,
 )
 from g0_core.harness_types.tool_contract import Call as ToolCall
 from g0_core.harness_types.tool_contract import Kind, Parameters, Property, Result, Risk
@@ -144,6 +146,25 @@ def test_sse_malformed_lines_raise_failed() -> None:
     with pytest.raises(ModelCallError) as exc:
         read_sse([""])
     assert exc.value.kind == "IncompleteStream"
+
+
+def test_sse_error_frame_surfaces_upstream_message() -> None:
+    """200 流里的 error 帧（无 choices）抛 Failed 并保留上游文案；普通收尾帧不受影响。"""
+    with pytest.raises(ModelCallError) as exc:
+        read_sse(['data: {"error": {"message": "unsupported reasoning_effort max for this model"}}'])
+    assert exc.value.kind == "Failed"
+    assert "unsupported reasoning_effort" in str(exc.value)
+    with pytest.raises(ModelCallError) as exc:
+        read_sse(['data: {"error": "boom"}'])
+    assert exc.value.kind == "IncompleteStream"
+    usage = read_sse(
+        [
+            'data: {"choices": [], "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}}',
+            'data: {"choices": [{"delta": {}, "finish_reason": "stop"}]}',
+            "data: [DONE]",
+        ]
+    )
+    assert usage.usage is not None and usage.usage.total_tokens == 2
 
 
 def test_sse_tool_calls_null_means_none() -> None:
@@ -302,6 +323,19 @@ def test_append_history_skips_reasoning_and_respects_summary() -> None:
     assert all("hidden" not in str(m) for m in out)
 
 
+def test_append_history_skips_turn_end_error() -> None:
+    """turn_end（含失败错误文本）不进入模型上下文。"""
+    records = [
+        Record(1, None, 1, Input("hi")),
+        Record(2, 1, 1, TurnEnd(Failed("Failed: upstream HTTP 400: secret error"))),
+        Record(3, 2, 2, Input("next")),
+    ]
+    out: list[dict[str, object]] = []
+    append_history(out, records)
+    assert out == [{"role": "user", "content": "hi"}, {"role": "user", "content": "next"}]
+    assert all("secret error" not in str(m) for m in out)
+
+
 def test_build_tools_schema() -> None:
     """工具定义编码为 OpenAI function schema；空列表返回 None。"""
     class T:
@@ -410,9 +444,18 @@ def test_openai_model_sends_encoded_request_and_parses_sse() -> None:
     payload = json.loads(backend.calls[0])
     assert payload["model"] == "m1" and payload["stream"] is True
     assert payload["reasoning_effort"] == "high" and payload["max_tokens"] == 100
-    assert payload["messages"][0] == {"role": "system", "content": "be helpful"}
-    assert payload["messages"][1] == {"role": "system", "content": "remember"}
-    assert payload["messages"][2] == {"role": "user", "content": "hi"}
+    assert payload["messages"][0] == {"role": "system", "content": "be helpful\n\nremember"}
+    assert payload["messages"][1] == {"role": "user", "content": "hi"}
+    assert [message["role"] for message in payload["messages"]].count("system") == 1
+
+
+def test_openai_model_merges_reminder_into_single_system_message() -> None:
+    """运行时提醒与系统提示合并成一条 system 消息（reminder 单独时也只是一条）。"""
+    backend = FakeBackend(FakeResponse(200, b'{"choices":[{"finish_reason":"stop","message":{"content":"ok"}}]}', content_type="application/json"))
+    model = OpenAiModel(OpenAiConfig(model="m", backend=backend))
+    model.request(Request(history=[], system="", reminder="only reminder"))
+    payload = json.loads(backend.calls[0])
+    assert payload["messages"] == [{"role": "system", "content": "only reminder"}]
 
 
 def test_openai_model_parses_plain_json_response() -> None:

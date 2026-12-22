@@ -44,6 +44,9 @@ def test_protocol_for_path() -> None:
     assert protocol_for_path("/v1beta/models/gemini-2.5-pro:generateContent") is Protocol.GEMINI
     assert protocol_for_path("/v1/models") is Protocol.PASSTHROUGH
     assert protocol_for_path("/v1/chat/completions/extra") is Protocol.CHAT
+    # token 计数子路径不是补全接口：原样转发，不能被前缀匹配成对话请求。
+    assert protocol_for_path("/v1/messages/count_tokens") is Protocol.PASSTHROUGH
+    assert protocol_for_path("/v1/responses/input_tokens") is Protocol.PASSTHROUGH
 
 
 def test_protocol_for_channel_type() -> None:
@@ -57,11 +60,12 @@ def test_protocol_for_channel_type() -> None:
     assert protocol_for_channel_type("weird") is Protocol.PASSTHROUGH
 
 
-def test_codec_for_unimplemented_protocol_raises() -> None:
-    """尚未实现 codec 的格式（gemini）抛 UnsupportedProtocol。"""
-    assert codec_for(Protocol.RESPONSES).protocol is Protocol.RESPONSES
+def test_codec_for_every_protocol_and_unknown() -> None:
+    """每种已知协议都有 codec；未知协议名仍抛 UnsupportedProtocol。"""
+    for protocol in Protocol:
+        assert codec_for(protocol).protocol is protocol
     with pytest.raises(UnsupportedProtocol):
-        codec_for(Protocol.GEMINI)
+        codec_for("future")  # type: ignore[arg-type]
 
 
 # ---- chat ----
@@ -275,6 +279,218 @@ def test_messages_stream_decode_and_encode() -> None:
     finish = encoder.encode(StreamEventIR(StreamKind.FINISH, finish_reason="tool_calls"))
     assert b"content_block_stop" in finish
     assert b"message_stop" in encoder.finish()
+
+
+# ---- gemini ----
+
+
+def test_gemini_decode_request_shapes() -> None:
+    """gemini 请求：systemInstruction 抽出、contents 角色映射、functionCall/functionResponse、tools 展平。"""
+    codec = codec_for(Protocol.GEMINI)
+    body = json.dumps(
+        {
+            "systemInstruction": {"parts": [{"text": "be brief"}]},
+            "contents": [
+                {"role": "user", "parts": [{"text": "hi"}]},
+                {"role": "model", "parts": [{"text": "plan"}, {"functionCall": {"name": "read", "args": {"path": "a"}}}]},
+                {"role": "user", "parts": [{"functionResponse": {"name": "read", "response": {"content": "file body"}}}]},
+            ],
+            "tools": [{"functionDeclarations": [{"name": "read", "description": "d", "parameters": {"type": "object"}}]}],
+            "generationConfig": {"temperature": 0.5, "maxOutputTokens": 128, "topP": 0.9},
+        }
+    ).encode()
+    ir = codec.decode_request(body)
+    assert ir.model == "" and ir.system == "be brief"
+    assert [m.role for m in ir.messages] == [Role.USER, Role.ASSISTANT, Role.TOOL]
+    assert ir.messages[1].tool_calls == (ToolCallIR("gemini_call_read", "read", '{"path":"a"}'),)
+    assert ir.messages[2].tool_call_id == "gemini_call_read" and ir.messages[2].content == "file body"
+    assert ir.tools == (ToolSpecIR("read", "d", {"type": "object"}),)
+    assert ir.temperature == 0.5 and ir.max_tokens == 128
+    assert ir.extra == {"generationConfig": {"topP": 0.9}}
+    with pytest.raises(ValueError):
+        codec.decode_request(b"not json")
+    with pytest.raises(ValueError):
+        codec.decode_request(b'{"contents": 1}')
+
+
+def test_gemini_encode_request_roundtrip() -> None:
+    """IR → gemini 请求 → IR：systemInstruction、functionCall、functionResponse 与 tools 保持，体内不带 model。"""
+    codec = codec_for(Protocol.GEMINI)
+    ir = RequestIR(
+        model="ignored",
+        system="sys",
+        messages=(
+            MessageIR(Role.USER, "hi"),
+            MessageIR(Role.ASSISTANT, "plan", tool_calls=(ToolCallIR("c1", "read", '{"p":1}'),)),
+            MessageIR(Role.TOOL, "out", tool_call_id="c1"),
+        ),
+        tools=(ToolSpecIR("read", "d", {"type": "object"}),),
+        max_tokens=64,
+        temperature=0.2,
+    )
+    wire = json.loads(codec.encode_request(ir))
+    assert "model" not in wire
+    assert wire["systemInstruction"] == {"parts": [{"text": "sys"}]}
+    assert wire["tools"][0]["functionDeclarations"][0]["name"] == "read"
+    assert wire["generationConfig"] == {"maxOutputTokens": 64, "temperature": 0.2}
+    assert wire["contents"][1]["parts"][1] == {"functionCall": {"name": "read", "args": {"p": 1}}}
+    back = codec.decode_request(codec.encode_request(ir))
+    assert back.system == "sys"
+    assert [m.role for m in back.messages] == [Role.USER, Role.ASSISTANT, Role.TOOL]
+    assert back.messages[1].tool_calls[0].name == "read"
+    assert back.messages[2].content == "out"
+    assert back.tools == ir.tools and back.max_tokens == 64 and back.temperature == 0.2
+
+
+def test_gemini_response_roundtrip() -> None:
+    """gemini 响应解码出正文/思维链/工具调用/用量/终态（大写枚举归一化），再编码可还原。"""
+    codec = codec_for(Protocol.GEMINI)
+    body = json.dumps(
+        {
+            "candidates": [
+                {
+                    "content": {
+                        "role": "model",
+                        "parts": [
+                            {"text": "think", "thought": True},
+                            {"text": "hi"},
+                            {"functionCall": {"name": "read", "args": {"a": 1}}},
+                        ],
+                    },
+                    "finishReason": "MAX_TOKENS",
+                }
+            ],
+            "usageMetadata": {
+                "promptTokenCount": 5,
+                "candidatesTokenCount": 3,
+                "thoughtsTokenCount": 2,
+                "totalTokenCount": 10,
+                "cachedContentTokenCount": 1,
+            },
+        }
+    ).encode()
+    ir = codec.decode_response(body)
+    assert ir.text == "hi" and ir.reasoning == "think"
+    assert ir.tool_calls == (ToolCallIR("gemini_call_read", "read", '{"a":1}'),)
+    assert ir.finish_reason == "length"
+    assert ir.usage == UsageIR(5, 5, 1, 10)
+    again = codec.decode_response(codec.encode_response(ir))
+    assert again.text == "hi" and again.reasoning == "think" and again.tool_calls == ir.tool_calls
+    assert again.finish_reason == "length" and again.usage == ir.usage
+    assert json.loads(codec.encode_response(ResponseIR(text="done")))["candidates"][0]["finishReason"] == "STOP"
+    with pytest.raises(ValueError):
+        codec.decode_response(b"{}")
+
+
+def test_gemini_stream_decode_and_encode() -> None:
+    """gemini 流：文本/思维链/functionCall/finishReason 解码，编码器累积参数并补发收尾帧。"""
+    codec = codec_for(Protocol.GEMINI)
+    text = codec.decode_stream_line(b'data: {"candidates":[{"content":{"parts":[{"text":"hel"}]}}]}')
+    assert text.event is not None and text.event.kind is StreamKind.TEXT and text.event.text == "hel"
+    thought = codec.decode_stream_line(b'data: {"candidates":[{"content":{"parts":[{"text":"why","thought":true}]}}]}')
+    assert thought.event is not None and thought.event.kind is StreamKind.REASONING
+    call = codec.decode_stream_line(
+        b'data: {"candidates":[{"content":{"parts":[{"functionCall":{"name":"read","args":{"p":1}}}]}}]}'
+    )
+    assert call.event is not None and call.event.kind is StreamKind.TOOL_CALL
+    assert call.event.tool_call == ToolCallIR("gemini_call_read", "read", '{"p":1}')
+    finish = codec.decode_stream_line(b'data: {"candidates":[{"content":{"parts":[]},"finishReason":"STOP"}]}')
+    assert finish.event is not None and finish.event.kind is StreamKind.FINISH and finish.event.finish_reason == "stop"
+    assert codec.decode_stream_line(b"data: [DONE]").done
+    assert codec.decode_stream_line(b": keep-alive").event is None
+
+    encoder = codec.new_stream_encoder()
+    first = loads(encoder.encode(StreamEventIR(StreamKind.TEXT, text="hi")))
+    assert first["candidates"][0]["content"]["parts"][0] == {"text": "hi"}
+    assert encoder.encode(StreamEventIR(StreamKind.TOOL_CALL, index=0, tool_call=ToolCallIR("c1", "read", '{"p"'))) == b""
+    frame = loads(encoder.encode(StreamEventIR(StreamKind.TOOL_CALL, index=0, tool_call=ToolCallIR("", "", ":1}"))))
+    assert frame["candidates"][0]["content"]["parts"][0] == {"functionCall": {"name": "read", "args": {"p": 1}}}
+    finish_frame = loads(encoder.encode(StreamEventIR(StreamKind.FINISH, finish_reason="tool_calls")))
+    assert finish_frame["candidates"][0]["finishReason"] == "STOP"
+    assert encoder.finish() == b""
+    assert b"STOP" in codec.new_stream_encoder().finish()
+
+
+def test_gemini_stream_chunk_yields_multiple_events() -> None:
+    """同一个 Gemini chunk 里的文本 + finishReason + usageMetadata 按顺序产出全部事件。"""
+    codec = codec_for(Protocol.GEMINI)
+    line = (
+        b'data: {"candidates":[{"content":{"parts":[{"text":"done"}]},"finishReason":"STOP"}],'
+        b'"usageMetadata":{"promptTokenCount":1,"candidatesTokenCount":1}}'
+    )
+    decoded = codec.decode_stream_line(line)
+    events = decoded.events()
+    assert [event.kind for event in events] == [StreamKind.TEXT, StreamKind.FINISH, StreamKind.USAGE]
+    assert events[0].text == "done" and events[1].finish_reason == "stop"
+    assert events[2].usage == UsageIR(1, 1, 0, 2)
+    assert decoded.event is events[0] and decoded.following == tuple(events[1:])
+
+    call_line = b'data: {"candidates":[{"content":{"parts":[{"functionCall":{"name":"read","args":{}}}]},"finishReason":"STOP"}]}'
+    call_events = codec.decode_stream_line(call_line).events()
+    assert [event.kind for event in call_events] == [StreamKind.TOOL_CALL, StreamKind.FINISH]
+    assert call_events[1].finish_reason == "tool_calls"
+
+
+def test_gemini_encode_drops_foreign_fields_and_maps_sampling() -> None:
+    """跨协议转码时，其他协议的字段不原样带进 Gemini 请求：采样参数映射到 generationConfig，未知顶层字段丢弃。"""
+    codec = codec_for(Protocol.GEMINI)
+    ir = RequestIR(
+        model="m",
+        messages=(MessageIR(Role.USER, "hi"),),
+        extra={
+            "top_p": 0.9,
+            "seed": 7,
+            "stream_options": {"include_usage": True},
+            "reasoning_effort": "max",
+            "safetySettings": [{"category": "x"}],
+        },
+    )
+    wire = json.loads(codec.encode_request(ir))
+    assert wire["generationConfig"] == {"topP": 0.9, "seed": 7}
+    assert "stream_options" not in wire and "reasoning_effort" not in wire
+    assert wire["safetySettings"] == [{"category": "x"}]
+
+
+def test_two_hop_chat_request_to_gemini_and_back() -> None:
+    """chat 请求 → IR → gemini 请求；gemini 响应 → IR → chat 响应。"""
+    chat = codec_for(Protocol.CHAT)
+    gemini = codec_for(Protocol.GEMINI)
+    body = json.dumps(
+        {
+            "model": "gpt-x",
+            "max_tokens": 32,
+            "messages": [
+                {"role": "system", "content": "sys"},
+                {"role": "user", "content": "hi"},
+                {"role": "assistant", "content": "", "tool_calls": [{"id": "c1", "function": {"name": "read", "arguments": "{}"}}]},
+                {"role": "tool", "tool_call_id": "c1", "content": "out"},
+            ],
+            "tools": [{"type": "function", "function": {"name": "read", "parameters": {"type": "object"}}}],
+        }
+    ).encode()
+    converted = json.loads(gemini.encode_request(chat.decode_request(body)))
+    assert converted["systemInstruction"] == {"parts": [{"text": "sys"}]}
+    assert converted["contents"][0] == {"role": "user", "parts": [{"text": "hi"}]}
+    assert converted["contents"][1]["role"] == "model"
+    assert converted["contents"][1]["parts"][0]["functionCall"]["name"] == "read"
+    assert converted["contents"][2]["role"] == "user"
+    assert converted["contents"][2]["parts"][0]["functionResponse"]["name"] == "read"
+    assert converted["generationConfig"]["maxOutputTokens"] == 32
+
+    response = json.dumps({"candidates": [{"content": {"parts": [{"text": "done"}]}, "finishReason": "STOP"}]}).encode()
+    chat_response = json.loads(chat.encode_response(gemini.decode_response(response)))
+    assert chat_response["choices"][0]["message"]["content"] == "done"
+    assert chat_response["choices"][0]["finish_reason"] == "stop"
+
+    call_response = json.dumps(
+        {"candidates": [{"content": {"parts": [{"functionCall": {"name": "read", "args": {"a": 1}}}]}, "finishReason": "STOP"}]}
+    ).encode()
+    call_ir = gemini.decode_response(call_response)
+    assert call_ir.finish_reason == "tool_calls"
+    converted_call = json.loads(chat.encode_response(call_ir))
+    assert converted_call["choices"][0]["finish_reason"] == "tool_calls"
+    assert converted_call["choices"][0]["message"]["tool_calls"][0]["function"]["name"] == "read"
+    assert converted_call["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"] == '{"a":1}'
 
 
 # ---- passthrough ----

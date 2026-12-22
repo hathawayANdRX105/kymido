@@ -168,8 +168,8 @@ def test_http_log_endpoints(tmp_path: Path) -> None:
     app, db = _app(tmp_path)
     try:
         db.execute(
-            "INSERT INTO usage_logs (user_key, token_key, channel_key, model, prompt, completion, total_tokens, cost, duration_ms, first_token_ms, is_stream, status_code, created_at) "
-            "VALUES ('u1','tok','ch-a','gpt-a',10,5,15,250000,400,100,1,200,'2026-12-02T10:00:00Z')"
+            "INSERT INTO usage_logs (user_key, token_key, channel_key, model, prompt, completion, total_tokens, duration_ms, first_token_ms, is_stream, status_code, created_at) "
+            "VALUES ('u1','tok','ch-a','gpt-a',10,5,15,400,100,1,200,'2026-12-02T10:00:00Z')"
         )
 
         async def scenario() -> None:
@@ -224,6 +224,16 @@ def test_http_monitor_endpoints(tmp_path: Path) -> None:
                     assert r.status == 200
                     body = await r.json()
                     assert body["ok"] and body["status"] == "ok" and body["latency_ms"] == 33
+                    r = await client.post(
+                        "/api/monitor/probe",
+                        json={"channel_type": "openai", "base_url": "https://api.example.com", "api_key": "sk", "model": "m1"},
+                        headers=h,
+                    )
+                    assert r.status == 200
+                    draft = await r.json()
+                    assert draft["ok"] and draft["latency_ms"] == 33 and draft["model"] == "m1"
+                    r = await client.post("/api/monitor/probe", json={"base_url": "", "model": "m1"}, headers=h)
+                    assert r.status == 400 and (await r.json())["code"] == "bad_request"
                 finally:
                     monitor_mod.probe_channel = original  # type: ignore[assignment]
 

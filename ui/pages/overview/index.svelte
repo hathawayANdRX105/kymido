@@ -4,9 +4,8 @@
 </script>
 
 <script lang="ts">
-	// 概览页（#overview）：控制台的落地面板 —— 平台总量以
-	// 指标卡片呈现，外加每日消费趋势。数据来自管理员作用域的
-	// 仪表盘汇总与每日用量趋势；这里只读，不做写操作。
+	// 概览页（#overview）：控制台的落地面板 —— 请求量、令牌总量与活跃用户以
+	// 指标卡片呈现。数据来自管理员作用域的用量趋势与排行；这里只读，不做写操作。
 	import { onMount } from 'svelte'
 	import { RefreshButton } from '$kit/action-icon/index.js'
 	import { Icon } from '$ui/icon/index.js'
@@ -17,7 +16,6 @@
 	import { usePageActions } from '$shell/page_actions.svelte.js'
 	import { OverviewStore } from './hooks.svelte.js'
 	import OverviewMetrics from './overview_metrics.svelte'
-	import UsageChart from './usage_chart.svelte'
 
 	const store = new OverviewStore()
 
@@ -59,8 +57,7 @@
 	  └─ body branch
 	     ├─ skeleton grid            仅首次渲染（加载中，尚无数据）
 	     └─ div (default)
-	        ├─ OverviewMetrics       四卡片网格（overview-metrics.svelte）
-	        └─ UsageChart            趋势卡片 + 区间切换（usage-chart.svelte）
+	        └─ OverviewMetrics       三卡片网格（overview-metrics.svelte）
 -->
 <SkeletonScope loading={store.loading}>
 	<div class="space-y-4">
@@ -92,14 +89,6 @@
 
 		<ScrollSection id="overview-metrics" title={t('relay.overview.section.metrics')}>
 			<OverviewMetrics view={store.view} />
-		</ScrollSection>
-		<ScrollSection id="overview-trend" title={t('relay.overview.chart.title')}>
-			<UsageChart
-				chart={store.chart}
-				range={store.range}
-				showTitle={false}
-				onRangeChange={(next) => store.setRange(next)}
-			/>
 		</ScrollSection>
 </div>
 </SkeletonScope>
