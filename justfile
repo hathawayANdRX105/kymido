@@ -10,7 +10,7 @@ default:
 
 # 安装/同步 Python 依赖到 pkgs/.deps。
 py-deps:
-    python3 -m pip install --only-binary=:all: --target pkgs/.deps aiohttp pytest
+    python3 -m pip install --only-binary=:all: --target pkgs/.deps aiohttp pytest ty
 
 # 类型检查（Astral ty，二进制在 pkgs/.deps/bin/ty）。
 py-check:
