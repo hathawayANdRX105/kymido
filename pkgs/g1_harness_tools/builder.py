@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from g0_core.harness_types.tool_contract import Tool
 
@@ -31,6 +31,7 @@ class Diagnostic:
 
     @classmethod
     def grep_unavailable(cls) -> Diagnostic:
+        """grep 无法在该主机上使用时产生的降级诊断。"""
         return cls("grep_unavailable", "grep was omitted because this build does not include its native search library")
 
 

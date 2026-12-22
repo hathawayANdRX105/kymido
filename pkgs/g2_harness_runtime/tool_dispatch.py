@@ -9,6 +9,27 @@ from g0_core.harness_types.record import Observer, Part, ToolResultPart
 from g0_core.harness_types.tool_contract import Call, Env, Kind, Result, Tool
 
 
+def _matches_kind(kind: Kind, items: Kind | None, enum_values: tuple[str, ...], value: object) -> bool:
+    """JSON 值是否满足字段 schema：union 只按类型判断，array 逐项校验元素类型，enum 只约束 string。"""
+    match kind:
+        case Kind.STRING:
+            return isinstance(value, str) and (not enum_values or value in enum_values)
+        case Kind.INTEGER:
+            return isinstance(value, int) and not isinstance(value, bool)
+        case Kind.NUMBER:
+            return isinstance(value, (int, float)) and not isinstance(value, bool)
+        case Kind.BOOLEAN:
+            return isinstance(value, bool)
+        case Kind.OBJECT:
+            return isinstance(value, dict)
+        case Kind.ARRAY:
+            if not isinstance(value, list):
+                return False
+            if items is None:
+                return True
+            return all(_matches_kind(items, None, (), item) for item in value)
+
+
 def validate_arguments(tool: Tool, arguments: str) -> str | None:
     """按工具 schema 校验必需字段的缺失与类型；合法返回 None，否则返回错误说明。"""
     try:
@@ -25,19 +46,8 @@ def validate_arguments(tool: Tool, arguments: str) -> str | None:
         prop = properties.get(name)
         if prop is None:
             continue
-        match (prop.kind, parsed_obj[name]):
-            case (Kind.STRING, str()):
-                pass
-            case (Kind.STRING, _):
-                return f'invalid arguments: "{name}" must be string'
-            case (Kind.INTEGER, int()) if not isinstance(parsed_obj[name], bool):
-                pass
-            case (Kind.INTEGER, _):
-                return f'invalid arguments: "{name}" must be integer'
-            case (Kind.BOOLEAN, bool()):
-                pass
-            case (Kind.BOOLEAN, _):
-                return f'invalid arguments: "{name}" must be boolean'
+        if not _matches_kind(prop.kind, prop.items, prop.enum_values, parsed_obj[name]):
+            return f'invalid arguments: "{name}" must be {prop.kind.json_name()}'
     return None
 
 
@@ -76,6 +86,7 @@ def record_tool_result(
     output: str,
     failed: bool,
 ) -> None:
+    """把一次工具结果通知观察者并追加到会话记录。"""
     result = Result(call_id, output, failed)
     if observer.on_tool is not None:
         observer.on_tool(("result", result))

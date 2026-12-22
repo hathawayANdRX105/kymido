@@ -52,6 +52,7 @@ class PwshTool:
         self.shell = shell
 
     def invoke(self, call: Call, env: Env) -> Result:
+        """解析 command 参数并通过 PowerShell 在会话 cwd 里执行。"""
         try:
             args = json.loads(call.arguments)
         except (ValueError, TypeError):

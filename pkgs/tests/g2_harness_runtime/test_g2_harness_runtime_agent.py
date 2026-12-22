@@ -37,11 +37,17 @@ from g0_core.harness_types.tool_contract import (
     Risk,
 )
 from g1_harness_storage import Storage
-from g2_harness_runtime.agent_loop import Agent, AgentError
+from g1_harness_storage.checkpoint.store import Query, Store as CheckpointStore
+from g1_harness_storage.checkpoint.types import Config as CheckpointConfig
+from g1_prompt import Prompt, PromptRenderError
+from g1_state import View as StateView
+from g2_harness_runtime import checkpointing
+from g2_harness_runtime.agent_loop import Agent, AgentError, _replace_record
 from g2_harness_runtime.completion import (
     COMPLETE_TASK_NAME,
     MAX_TRANSIENT_RETRIES,
     REMINDER_FINAL_MISSING,
+    SYSTEM_PROMPT,
 )
 
 
@@ -481,6 +487,87 @@ def test_protocol_candidate_released_as_text_on_terminal_failure() -> None:
 
 
 # ---- 压缩与持久化 ----
+
+
+def test_dynamic_prompt_reads_state() -> None:
+    """Agent 在每次模型请求前按当前状态渲染 prompt。"""
+    script = ScriptModel([Response("report", tool_calls=(_complete(),))])
+    agent = Agent(1)
+    agent.prompt = Prompt(render_fn=lambda view: f"sys:{view.last_input()}:{len(view.records)}")
+    reason = run_turn(agent, script, text="hi")
+    assert isinstance(reason, Completed)
+    assert script.requests[0].system == "sys:hi:1"
+
+
+def test_prompt_render_failure_stops_without_request() -> None:
+    """prompt 渲染失败时不发起模型请求，以 Failed(\"RenderFailed\") 收尾。"""
+
+    def failing(_: StateView) -> str:
+        raise PromptRenderError("boom")
+
+    script = ScriptModel([Response("unused")])
+    agent = Agent(1)
+    agent.prompt = Prompt(render_fn=failing)
+    reason = run_turn(agent, script, text="hi")
+    assert reason == Failed("RenderFailed")
+    assert script.requests == []
+    assert [type(r.part).__name__ for r in agent.records] == ["Input", "TurnEnd"]
+    assert agent.records[-1].part == TurnEnd(Failed("RenderFailed"))
+
+
+def test_append_assigns_uuid7_and_replace_preserves_it() -> None:
+    """每条新记录都带唯一的 UUIDv7；替换记录时保留 uuid。"""
+    agent = Agent(1)
+    agent.append(1, Input("a"))
+    agent.append(1, Assistant("b"))
+    uuids = [r.uuid for r in agent.records]
+    assert all(u is not None and len(u) == 36 and u[14] == "7" for u in uuids)
+    assert len(set(uuids)) == 2
+    replaced = _replace_record(agent.records[1], 9)
+    assert replaced.uuid == agent.records[1].uuid
+
+
+def test_run_turn_saves_checkpoint_frame(tmp_path: Path) -> None:
+    """run_turn 落盘后保存一帧 checkpoint：view 记录边界、next id 与提示文本。"""
+    storage = Storage.open(str(tmp_path / "sessions.db"))
+    try:
+        storage.save_cwd(1, "/tmp/checkpoint")
+        agent = Agent(1)
+        agent.storage = storage
+        script = ScriptModel([Response("report", tool_calls=(_complete(),))])
+        turn = agent.run_turn(script, [], "hi", Observer(), Control(), _env())
+        assert isinstance(turn.reason, Completed)
+        entry = checkpointing.latest(CheckpointStore(storage), 1)
+        assert entry is not None
+        view = checkpointing.view_of(entry)
+        assert view is not None
+        assert view.record_id == 5 and view.record_count == 5
+        assert view.next_id == 6 and view.next_turn_id == 2
+        assert checkpointing.prompt_of(entry) == SYSTEM_PROMPT
+    finally:
+        storage.close()
+
+
+def test_compaction_saves_compacted_checkpoint(tmp_path: Path) -> None:
+    """压缩发生后在 turn 起点保存一帧 compacted 视图，turn 结束再保存一帧。"""
+    storage = Storage.open(str(tmp_path / "sessions.db"))
+    try:
+        storage.save_cwd(1, "/tmp/compact")
+        agent = Agent(1)
+        agent.storage = storage
+        agent.context_options = agent.context_options.__class__(window_tokens=1200)
+        for turn in (1, 2, 3):
+            agent.append(turn, Input("x" * 1000))
+            agent.append(turn, Assistant("x" * 1000))
+            agent.append(turn, TurnEnd(Completed()))
+        script = ScriptModel([Response("compacted summary"), Response("done", tool_calls=(_complete(),))])
+        reason = run_turn(agent, script, text="继续")
+        assert isinstance(reason, Completed)
+        entries = CheckpointStore(storage).list(Query(config=CheckpointConfig(thread_id="session/1")))
+        views = [checkpointing.view_of(entry) for entry in entries]
+        assert any(view is not None and view.compacted and view.record_id == 9 for view in views)
+    finally:
+        storage.close()
 
 
 def test_compact_runs_before_request_when_over_threshold() -> None:

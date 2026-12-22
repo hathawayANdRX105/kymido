@@ -16,6 +16,7 @@ class ToolName(Enum):
     PWSH = "pwsh"
 
     def text(self) -> str:
+        """工具名的稳定文本。"""
         return self.value
 
 
@@ -35,6 +36,7 @@ class UsagePreset(Enum):
 
     @classmethod
     def parse(cls, value: str) -> UsagePreset | None:
+        """从配置文本解析预设名；未知值返回 None。"""
         for item in cls:
             if item.value == value:
                 return item

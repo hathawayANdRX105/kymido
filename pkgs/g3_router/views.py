@@ -106,12 +106,26 @@ def workspaces(host: Host) -> list[dict[str, str]]:
     return [workspace_row(record) for record in host.list_workspaces()]
 
 
-def _history_message(record: Any, turn_started_at: int | None) -> dict[str, Any] | None:
+def _version_view(host: Host, session_id: int, record: Any) -> dict[str, Any] | None:
+    """用户消息在分支点上的版本：同父同 kind 的兄弟列表。"""
+    version = host.version_of(session_id, record.id, "input", record.parent_id)
+    if version is None:
+        return None
+    return {"index": version.index, "count": version.count, "prevSeq": version.prev, "nextSeq": version.next}
+
+
+def _history_message(host: Host, session_id: int, record: Any, turn_started_at: int | None) -> dict[str, Any] | None:
     """把一条 Record 投影成历史消息；summary 检查点不进 UI（返回 None）。"""
     base = {"seq": record.id, "turnId": record.turn_id, "text": ""}
     match record.part:
         case Input(text):
-            return {**base, "kind": "input", "text": text}
+            return {
+                **base,
+                "parentSeq": record.parent_id,
+                "kind": "input",
+                "text": text,
+                "version": _version_view(host, session_id, record),
+            }
         case Assistant(text):
             return {**base, "kind": "assistant", "text": text}
         case Final(text):
@@ -162,7 +176,7 @@ def history(host: Host, session_id: int) -> list[dict[str, Any]]:
         if current_turn is None or record.turn_id != current_turn:
             current_turn = record.turn_id
             turn_started_at = record.created_at if record.created_at > 0 else None
-        message = _history_message(record, turn_started_at)
+        message = _history_message(host, session_id, record, turn_started_at)
         if message is not None:
             messages.append(message)
     return messages

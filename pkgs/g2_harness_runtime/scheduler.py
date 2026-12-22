@@ -6,28 +6,40 @@ turn 内容；所有公开方法在锁内执行，turn 执行期间不持锁。
 
 from __future__ import annotations
 
+import logging
 import threading
-from collections.abc import Callable, Sequence
-from typing import Any
+from collections.abc import Sequence
+
 
 from g0_core.harness_types.context_options import Options
-from g0_core.harness_types.model_contract import Model, RequestConfig
-from g0_core.harness_types.record import Cancelled, Control, Observer, Record, Snapshot, StopReason
+from g0_core.harness_types.model_contract import Model
+from g0_core.harness_types.record import AgentState, Control, Observer, Record, Snapshot, StopReason
 from g0_core.harness_types.tool_contract import Env, Tool
 from g1_harness_storage import (
     SessionFilter,
     SessionNotFound,
-    SessionNotArchived,
     SessionSummary,
     Storage,
     WorkspaceInfo,
 )
+from g1_harness_storage.checkpoint.serde import InvalidEncoding
+from g1_harness_storage.checkpoint.store import InvalidArgument, Query, Store as CheckpointStore
+from g1_harness_storage.checkpoint.types import (
+    Config as CheckpointConfig,
+    Entry as CheckpointEntry,
+    Origin as CheckpointOrigin,
+)
+from g1_prompt import Prompt
 
+from . import checkpointing
 from .agent_loop import Agent, AgentError, Turn
+from .checkpointing import Frame as CheckpointFrame
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class SchedulerError(Exception):
-    """Scheduler 级错误：AgentExists / AgentNotFound / IdSpaceExhausted / Busy / NotRegistered / ModelUnavailable。"""
+    """Scheduler 级错误：AgentExists / AgentNotFound / Busy / NotRegistered / ModelUnavailable / CheckpointNotFound / CheckpointInvalid。"""
 
     def __init__(self, kind: str) -> None:
         super().__init__(kind)
@@ -43,12 +55,15 @@ class Scheduler:
         tools: Sequence[Tool] = (),
         context_options: Options | None = None,
         max_concurrent_turns: int = 1,
+        prompt: Prompt | None = None,
     ) -> None:
         self.storage = storage
         self.model = model
         self.tools: tuple[Tool, ...] = tuple(tools)
         self.context_options: Options = context_options if context_options is not None else Options()
         self.max_concurrent_turns = max_concurrent_turns
+        # 系统提示来源，注册 Agent 时注入；默认静态文本。
+        self.prompt: Prompt = prompt if prompt is not None else Prompt()
         self._lock = threading.RLock()
         self._agents: dict[int, Agent] = {}
         self._running: set[int] = set()
@@ -117,19 +132,30 @@ class Scheduler:
                 agent.acknowledge()
 
     def set_archived(self, agent_id: int, archived: bool) -> None:
-        """归档/恢复会话；运行中或 Agent 处于工作态时拒绝。"""
+        """归档/恢复会话；运行中或 Agent 处于工作态时拒绝。
+
+        归档会清空热历史，因此归档前、解档后各落一帧 checkpoint 作为恢复点；
+        幂等转移不落帧。
+        """
         with self._lock:
             if agent_id in self._running:
                 raise SchedulerError("Busy")
             agent = self._agents.get(agent_id)
-            if agent is not None:
-                from g0_core.harness_types.record import AgentState
-
-                if archived and agent.state not in (AgentState.IDLE, AgentState.ARCHIVED):
-                    raise SchedulerError("Busy")
-                if not archived and agent.state not in (AgentState.IDLE, AgentState.ARCHIVED):
-                    raise SchedulerError("Busy")
-            self.storage.set_archived(agent_id, archived)
+            if agent is not None and agent.state not in (AgentState.IDLE, AgentState.ARCHIVED):
+                raise SchedulerError("Busy")
+            # 幂等转移不落帧：已归档时热历史为空，冷帧会写成 record_id=0。
+            currently = self.storage.session_archived(agent_id)
+            if archived and not currently:
+                self._save_checkpoint(agent_id, True)
+            try:
+                self.storage.set_archived(agent_id, archived)
+            except Exception:
+                # 归档失败时热历史还在：补一帧声明实际状态，避免恢复点说谎。
+                if archived and not currently:
+                    self._save_checkpoint(agent_id, False)
+                raise
+            if not archived and currently:
+                self._save_checkpoint(agent_id, False)
             if agent is not None:
                 agent.set_archived(archived)
 
@@ -142,11 +168,15 @@ class Scheduler:
         return self.storage.session_archived(agent_id)
 
     def delete_session(self, agent_id: int) -> None:
-        """删除已归档会话并清掉内存 Agent；运行中拒绝。"""
+        """删除已归档会话并清掉内存 Agent；运行中拒绝。checkpoint 线程随会话一起删除。"""
         with self._lock:
             if agent_id in self._running:
                 raise SchedulerError("Busy")
             self.storage.delete_session(agent_id)
+            try:
+                CheckpointStore(self.storage).delete_thread(checkpointing.thread_id(agent_id))
+            except Exception as exc:  # noqa: BLE001 - 孤儿帧不影响会话
+                _LOGGER.warning("checkpoint delete failed: %s", exc)
             self._agents.pop(agent_id, None)
 
     def list_workspaces(self) -> list[WorkspaceInfo]:
@@ -168,6 +198,8 @@ class Scheduler:
             raise SchedulerError("AgentExists")
         agent.storage = self.storage
         self._agents[agent.id] = agent
+        # 系统提示由调度层统一注入：create/restore/register 三条路径一致。
+        agent.prompt = self.prompt
 
     def _restore_locked(self, agent_id: int) -> None:
         if agent_id in self._agents:
@@ -183,8 +215,6 @@ class Scheduler:
         except Exception:  # noqa: BLE001 - 会话行尚未建立时按未归档处理
             agent.meta.archived = False
         if agent.meta.archived:
-            from g0_core.harness_types.record import AgentState
-
             agent.state = AgentState.ARCHIVED
         self._register_locked(agent)
 
@@ -200,6 +230,132 @@ class Scheduler:
                 return
             self.storage.session_archived(agent_id)  # 不存在会抛 SessionNotFound
             self._restore_locked(agent_id)
+
+    # ---- 分支与 checkpoint ----
+    def checkout(self, agent_id: int, seq: int) -> None:
+        """会话内切换分支：head 移到 `seq` 所在分支的叶子并重建 Agent。旧分支条目保留。"""
+        with self._lock:
+            if agent_id in self._running:
+                raise SchedulerError("Busy")
+            self.storage.checkout(agent_id, seq, "branch")
+            self._agents.pop(agent_id, None)
+            self._restore_locked(agent_id)
+
+    def rewind(self, agent_id: int, seq: int) -> None:
+        """回到当前路径上的 `seq`（0 表示空会话）并重建 Agent；旧条目保留。"""
+        with self._lock:
+            if agent_id in self._running:
+                raise SchedulerError("Busy")
+            self.storage.rewind(agent_id, seq, "rewind")
+            self._agents.pop(agent_id, None)
+            self._restore_locked(agent_id)
+
+    def fork_session(self, agent_id: int, cutoff_seq: int | None, title: str | None) -> int:
+        """会话分叉：把 `agent_id` 在 `cutoff_seq` 处的路径复制成新会话并返回新 id。"""
+        with self._lock:
+            if agent_id in self._running:
+                raise SchedulerError("Busy")
+            target_id = self._allocate_id_locked()
+            self.storage.fork_session(agent_id, target_id, cutoff_seq, title)
+            self._restore_locked(target_id)
+            agent = self._agents.get(target_id)
+            if agent is not None:
+                try:
+                    checkpointing.save_agent(
+                        CheckpointStore(self.storage),
+                        agent,
+                        CheckpointFrame(origin=CheckpointOrigin.UPDATE),
+                    )
+                except Exception as exc:  # noqa: BLE001 - checkpoint 失败不影响分叉
+                    _LOGGER.warning("checkpoint fork failed: %s", exc)
+            return target_id
+
+    def restore_from_checkpoint(self, agent_id: int, checkpoint_id: str) -> None:
+        """把会话恢复到指定 checkpoint 帧：先解档（归档清空了热历史），再把 head 退到该帧的记录边界并重建 Agent。"""
+        with self._lock:
+            if agent_id in self._running:
+                raise SchedulerError("Busy")
+            store = CheckpointStore(self.storage)
+            thread = checkpointing.thread_id(agent_id)
+            try:
+                entry = store.get_tuple(CheckpointConfig(thread_id=thread, checkpoint_id=checkpoint_id))
+            except (InvalidArgument, InvalidEncoding) as exc:
+                raise SchedulerError("CheckpointInvalid") from exc
+            if entry is None:
+                raise SchedulerError("CheckpointNotFound")
+            try:
+                view = checkpointing.view_of(entry)
+            except (checkpointing.UnsupportedEncoding, checkpointing.InvalidView) as exc:
+                raise SchedulerError("CheckpointInvalid") from exc
+            if view is None:
+                raise SchedulerError("CheckpointInvalid")
+
+            # 归档会话的历史在冷文件里，先解档再回退；回退失败时把归档标记放回去。
+            was_archived = self.storage.session_archived(agent_id)
+            if was_archived:
+                self.storage.set_archived(agent_id, False)
+            try:
+                if view.record_id == 0:
+                    # 空会话帧只能恢复到没有历史的会话。
+                    if self.storage.has_history(agent_id):
+                        raise SchedulerError("CheckpointInvalid")
+                else:
+                    history = self.storage.load_history(agent_id)
+                    head = history[-1].id if history else 0
+                    if view.record_id > head:
+                        raise SchedulerError("CheckpointInvalid")
+                    if view.record_id < head:
+                        self.storage.rewind(agent_id, view.record_id, "checkpoint")
+            except SchedulerError:
+                self._rearchive(agent_id, was_archived)
+                raise
+            except Exception as exc:  # noqa: BLE001 - 恢复失败时重新归档
+                self._rearchive(agent_id, was_archived)
+                raise SchedulerError("CheckpointInvalid") from exc
+
+            self._agents.pop(agent_id, None)
+            self._restore_locked(agent_id)
+            # 解档并重建成功后补一帧，避免最新帧仍声称 archived。
+            if was_archived:
+                self._save_checkpoint(agent_id, False)
+
+    def _rearchive(self, agent_id: int, was_archived: bool) -> None:
+        """解档后失败时恢复归档位；已经回退过历史则不再调用。"""
+        if not was_archived:
+            return
+        try:
+            self.storage.set_archived(agent_id, True)
+        except Exception as exc:  # noqa: BLE001
+            _LOGGER.warning("checkpoint rearchive failed: %s", exc)
+
+    def list_checkpoints(self, agent_id: int, limit: int | None = None) -> list[CheckpointEntry]:
+        """列出会话的 checkpoint 帧（最新在前）。"""
+        store = CheckpointStore(self.storage)
+        query = Query(
+            config=CheckpointConfig(thread_id=checkpointing.thread_id(agent_id)),
+            limit=limit,
+        )
+        try:
+            return store.list(query)
+        except (InvalidArgument, InvalidEncoding) as exc:
+            raise SchedulerError("CheckpointInvalid") from exc
+
+    def _save_checkpoint(self, agent_id: int, archived: bool) -> None:
+        """落一帧 checkpoint；失败只记录，不影响归档等主流程。"""
+        store = CheckpointStore(self.storage)
+        try:
+            agent = self._agents.get(agent_id)
+            if agent is not None:
+                turn_id = agent.next_turn_id - 1 if agent.next_turn_id > 0 else 0
+                checkpointing.save_agent(
+                    store,
+                    agent,
+                    CheckpointFrame(origin=CheckpointOrigin.UPDATE, turn_id=turn_id, archived=archived),
+                )
+            else:
+                checkpointing.save_cold(store, self.storage, agent_id, archived)
+        except Exception as exc:  # noqa: BLE001 - checkpoint 失败不影响主流程
+            _LOGGER.warning("checkpoint save failed: %s", exc)
 
     # ---- 准入与调度 ----
     def try_start_agent_turn(self, agent_id: int) -> None:
@@ -241,20 +397,25 @@ class Scheduler:
     def create(self) -> int:
         """新建一个空 Agent 并注册，返回它的 id。跳过已注册或已保存的会话 id。"""
         with self._lock:
-            agent_id = self._next_agent_id
-            while True:
+            agent_id = self._allocate_id_locked()
+            self._register_locked(Agent(agent_id))
+            return agent_id
+
+    def _allocate_id_locked(self) -> int:
+        """找一个未被内存、归档或历史占用的下一个会话 id。"""
+        agent_id = self._next_agent_id
+        while True:
+            persisted = False
+            try:
+                self.storage.session_archived(agent_id)
+                persisted = True
+            except SessionNotFound:
                 persisted = False
-                try:
-                    self.storage.session_archived(agent_id)
-                    persisted = True
-                except SessionNotFound:
-                    persisted = False
-                taken = agent_id in self._agents or persisted or self.storage.has_history(agent_id)
-                if not taken:
-                    self._register_locked(Agent(agent_id))
-                    self._next_agent_id = agent_id + 1
-                    return agent_id
-                agent_id += 1
+            taken = agent_id in self._agents or persisted or self.storage.has_history(agent_id)
+            if not taken:
+                self._next_agent_id = agent_id + 1
+                return agent_id
+            agent_id += 1
 
     def run_turn(
         self,

@@ -20,6 +20,9 @@ from g0_core.harness_types.record import (
     ToolResultPart,
     TurnEnd,
 )
+from g1_state import current_turn_start as _state_current_turn_start
+from g1_state import last_summary as _state_last_summary
+from g1_state import visible_start as _state_visible_start
 
 # 单条记录在摘要提示词里的最大字符数：工具输出最容易撑爆摘要请求。
 ENTRY_MAX_CHARS = 4_000
@@ -46,10 +49,7 @@ def _append_entry(out: list[str], prefix: str, text: str, cap: int) -> None:
 
 def last_summary(history: Sequence[Record]) -> Summary | None:
     """最后一条检查点；没有返回 None。"""
-    for record in reversed(history):
-        if isinstance(record.part, Summary):
-            return record.part
-    return None
+    return _state_last_summary(history)
 
 
 def visible_start(history: Sequence[Record]) -> int:
@@ -58,21 +58,12 @@ def visible_start(history: Sequence[Record]) -> int:
     注意可见记录不一定从最后一条 summary 之后开始——检查点写入前保留的最近
     turn 记录 id 也大于 until，必须按 id 过滤而不是按位置过滤。
     """
-    last = last_summary(history)
-    if last is None:
-        return 0
-    for index, record in enumerate(history):
-        if record.id > last.until:
-            return index
-    return len(history)
+    return _state_visible_start(history)
 
 
 def current_turn_start(history: Sequence[Record]) -> int:
     """当前 turn 的起点：最后一条 `Input` 记录的下标；没有 input 时是 len。"""
-    for index in range(len(history) - 1, -1, -1):
-        if isinstance(history[index].part, Input):
-            return index
-    return len(history)
+    return _state_current_turn_start(history)
 
 
 def cut_for_turns(history: Sequence[Record], keep_turns: int) -> int | None:

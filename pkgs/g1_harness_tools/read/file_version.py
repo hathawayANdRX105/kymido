@@ -8,7 +8,6 @@ from dataclasses import dataclass
 
 from g0_core.harness_types.tool_contract import Call
 
-from . import line_range
 from .line_range import RangeError as RangeError
 
 
@@ -35,6 +34,7 @@ class Identity:
 
     @classmethod
     def of(cls, st: os.stat_result) -> Identity:
+        """从 stat 结果构造文件身份。"""
         return cls(inode=st.st_ino, size=st.st_size, mtime_ns=st.st_mtime_ns, ctime_ns=st.st_ctime_ns)
 
 

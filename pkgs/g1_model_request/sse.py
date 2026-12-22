@@ -11,10 +11,10 @@ import json
 from dataclasses import dataclass, field
 from typing import Literal
 
-from g0_core.harness_types.model_contract import DeltaSink, ModelCallError, Response
+from g0_core.harness_types.model_contract import DeltaSink, ModelCallError, Response, Usage
 from g0_core.harness_types.tool_contract import Call as ToolCall
 
-from .response_parser import check_terminal_reason
+from .response_parser import check_terminal_reason, parse_usage
 
 
 @dataclass(slots=True)
@@ -45,6 +45,7 @@ class Accumulator:
         self._reasoning: list[str] = []
         self._calls: list[_CallBuilder] = []
         self._finish_reason: str | None = None
+        self._usage: Usage | None = None
         self.done = False
         self.received = False
 
@@ -68,6 +69,11 @@ class Accumulator:
     def consume_chunk(self, data: str) -> None:
         """消费一个 `data:` 的 JSON 块：累积内容、思维链与 tool_calls 分片。"""
         root = _load_chunk(data)
+        # usage 可能在只有 choices 的普通帧里，也可能在末尾只有 usage 的收尾帧里，
+        # 所以要在 choices 提前返回之前读取；后到的非空值覆盖先前的。
+        usage = parse_usage(root)
+        if usage is not None:
+            self._usage = usage
         match root.get("choices"):
             case None:
                 return  # 只有 usage 的收尾块，没有 choices
@@ -155,7 +161,7 @@ class Accumulator:
                 raise ModelCallError("Failed")
             calls.append(ToolCall(call_id, name, "".join(builder.arguments) or "{}"))
         reasoning = "".join(self._reasoning) if self._reasoning else None
-        return Response(text="".join(self._text), reasoning=reasoning, tool_calls=tuple(calls))
+        return Response(text="".join(self._text), reasoning=reasoning, tool_calls=tuple(calls), usage=self._usage)
 
     def _emit(self, kind: Literal["text", "reasoning"], text: str) -> None:
         if self.sink is not None:

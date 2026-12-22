@@ -21,12 +21,9 @@ from g0_core.harness_types.tool_contract import (
     Risk,
     Tool,
 )
+from g1_prompt import DEFAULT_TEXT
 
-SYSTEM_PROMPT = (
-    "You are a helpful coding agent. The turn ends only when you call complete_task, exactly once. "
-    "Put the final report in the text of that same response and call no other tool there. "
-    "If you already wrote the final report in a previous message, call complete_task with no extra text."
-)
+SYSTEM_PROMPT = DEFAULT_TEXT
 
 COMPLETE_TASK_NAME = "complete_task"
 COMPLETE_TASK_DESCRIPTION = (
@@ -81,6 +78,7 @@ def prepare_tools(tools: Sequence[Tool]) -> tuple[Tool, ...]:
         parameters = _COMPLETE_TASK_PARAMETERS
 
         def invoke(self, call: Call, env: Env) -> Result:
+            """complete_task 由 Agent 拦截处理，这里不执行实际动作。"""
             return Result(call.id, "", False)
 
     filtered = [tool for tool in tools if tool.name != COMPLETE_TASK_NAME]

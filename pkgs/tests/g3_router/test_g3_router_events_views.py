@@ -12,7 +12,6 @@ from aiohttp.test_utils import TestClient, TestServer
 
 from g0_core.harness_types.model_contract import Request, RequestConfig, Response
 from g0_core.harness_types.record import (
-    Assistant,
     Cancelled,
     Completed,
     Failed,
@@ -29,14 +28,12 @@ from g0_core.harness_types.record import (
 )
 from g0_core.harness_types.tool_contract import Call, Result
 from g0_core.http.application import create_app
-from g0_core.http.errors import json_error
 from g1_harness_storage import Storage
 from g2_harness_runtime import RuntimeConfig
 from g3_router.harness_routes import HARNESS_RUNTIME_KEY
 from g3_router import (
     HARNESS_ROUTES,
     Forbidden,
-    PromptStream,
     RouterRuntime,
     StreamBusy,
     UnknownSession,
@@ -449,6 +446,59 @@ def test_http_prompt_requires_model_and_cancel_works(tmp_path: Path) -> None:
                 assert r.status == 400 and (await r.json())["code"] == "bad_request"
                 r = await client.post("/api/harness/cancel", json={"session_id": sid}, headers=h)
                 assert r.status == 204
+
+        run_async(scenario())
+    finally:
+        runtime.close()
+
+
+def test_http_branch_routes_and_history_version(tmp_path: Path) -> None:
+    """checkout / rewind / fork 路由可用；history 的 input 条目带 parentSeq 与 version。"""
+    app, runtime = _app(tmp_path, [])
+    try:
+        storage = runtime.host.storage
+        storage.save_cwd(1, str(tmp_path))
+        storage.append_turn(1, [Record(1, None, 1, Input("first")), Record(2, 1, 1, TurnEnd(Completed()))])
+        storage.rewind(1, 0, "rewind")
+        storage.append_turn(1, [Record(3, None, 2, Input("second")), Record(4, 3, 2, TurnEnd(Completed()))])
+
+        async def scenario() -> None:
+            async with TestClient(TestServer(app)) as client:
+                h = {"Authorization": "Bearer dev"}
+                r = await client.post("/api/harness/session/history", json={"session_id": "1"}, headers=h)
+                assert r.status == 200
+                messages = (await r.json())["messages"]
+                assert [m["kind"] for m in messages] == ["input", "turn_end"]
+                first = messages[0]
+                assert first["parentSeq"] is None
+                assert first["version"] == {"index": 1, "count": 2, "prevSeq": 1, "nextSeq": None}
+
+                r = await client.post("/api/harness/session/checkout", json={"session_id": "1", "seq": 1}, headers=h)
+                assert r.status == 200
+                history = (await (await client.post("/api/harness/session/history", json={"session_id": "1"}, headers=h)).json())["messages"]
+                assert [m["kind"] for m in history] == ["input", "turn_end"] and history[0]["seq"] == 1
+
+                r = await client.post("/api/harness/session/checkout", json={"session_id": "1", "seq": 3}, headers=h)
+                assert r.status == 200
+                history = (await (await client.post("/api/harness/session/history", json={"session_id": "1"}, headers=h)).json())["messages"]
+                assert history[0]["seq"] == 3
+
+                r = await client.post("/api/harness/session/rewind", json={"session_id": "1", "seq": 3}, headers=h)
+                assert r.status == 200
+                history = (await (await client.post("/api/harness/session/history", json={"session_id": "1"}, headers=h)).json())["messages"]
+                assert [m["seq"] for m in history] == [3]
+
+                r = await client.post("/api/harness/session/fork", json={"session_id": "1", "title": "forked"}, headers=h)
+                assert r.status == 200 and (await r.json())["session_id"] == "2"
+                forked = (await (await client.post("/api/harness/session/history", json={"session_id": "2"}, headers=h)).json())["messages"]
+                assert [m["seq"] for m in forked] == [3]
+
+                r = await client.post("/api/harness/session/checkout", json={"session_id": "1", "seq": 999}, headers=h)
+                assert r.status == 409 and (await r.json())["code"] == "harness_conflict"
+                r = await client.post("/api/harness/session/checkout", json={"session_id": "1"}, headers=h)
+                assert r.status == 400
+                r = await client.post("/api/harness/session/fork", json={"session_id": "1", "seq": "x"}, headers=h)
+                assert r.status == 400
 
         run_async(scenario())
     finally:

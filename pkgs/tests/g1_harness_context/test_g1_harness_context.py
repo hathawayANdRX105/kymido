@@ -2,23 +2,19 @@
 
 from __future__ import annotations
 
-import pytest
-
 from g0_core.harness_types.context_options import Options, Thresholds
 from g0_core.harness_types.model_contract import ModelCallError, Request, Response
 from g0_core.harness_types.record import (
     Assistant,
+    Completed,
     Control,
-    Final,
     Input,
     Reasoning,
     Record,
-    StopReason,
     Summary,
     ToolCallPart,
     ToolResultPart,
     TurnEnd,
-    Completed,
 )
 from g0_core.harness_types.tool_contract import Call as ToolCall
 from g0_core.harness_types.tool_contract import Result as ToolResult

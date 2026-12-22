@@ -300,6 +300,7 @@ class MessagesStreamEncoder:
         return out
 
     def encode(self, event: StreamEventIR) -> bytes:
+        """把一条 IR 流事件编码成 messages SSE 事件。"""
         start = self._start()
         match event.kind:
             case StreamKind.TEXT:
@@ -341,6 +342,7 @@ class MessagesStreamEncoder:
                 )
 
     def finish(self) -> bytes:
+        """关闭打开的内容块并补发 `message_stop`。"""
         return self._close_block() + _event("message_stop", {"type": "message_stop"})
 
 

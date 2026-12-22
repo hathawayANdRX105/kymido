@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -44,7 +45,14 @@ from g0_core.harness_types.record import (
 )
 from g0_core.harness_types.tool_contract import Env, Tool
 from g1_harness_context import compact_if_needed, estimate_tokens
+from g1_harness_storage.checkpoint.id import uuid7
+from g1_harness_storage.checkpoint.store import Store as CheckpointStore
+from g1_harness_storage.checkpoint.types import Origin
+from g1_prompt import Prompt
+from g1_state import View as StateView
 
+from . import checkpointing
+from .checkpointing import Frame as CheckpointFrame
 from .completion import (
     COMPLETE_ACCEPTED,
     COMPLETE_TASK_NAME,
@@ -53,7 +61,6 @@ from .completion import (
     REMINDER_BATCH_REJECTED,
     REMINDER_EMPTY_ARGUMENTS,
     REMINDER_FINAL_MISSING,
-    SYSTEM_PROMPT,
     ResponseVerdict,
     first_completion_call,
     has_visible_text,
@@ -61,6 +68,8 @@ from .completion import (
     prepare_tools,
 )
 from .tool_dispatch import dispatch_tool_call, record_tool_result
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class AgentError(Exception):
@@ -109,6 +118,7 @@ class _AttemptSink:
     reasoning_buf: list[str] = field(default_factory=list)
 
     def on_delta(self, delta: tuple[str, Any]) -> None:
+        """接收模型增量并按 text / reasoning 缓冲。"""
         kind, value = delta
         if kind == "text":
             self.text_buf.append(value)
@@ -116,10 +126,12 @@ class _AttemptSink:
             self.reasoning_buf.append(value)
 
     def flush(self) -> None:
+        """把缓冲的正文作为 text 增量发出。"""
         if self.sink is not None and self.text_buf:
             self.sink(("text", "".join(self.text_buf)))
 
     def flush_reasoning(self, response: Response) -> None:
+        """把缓冲的思维链（或响应自带思维链）发给 sink。"""
         text = "".join(self.reasoning_buf) or (response.reasoning or "")
         if not text:
             return
@@ -128,10 +140,12 @@ class _AttemptSink:
         self.reasoning_buf.clear()
 
     def finish(self, response: Response) -> None:
+        """没有缓冲正文时把响应正文补发为 text 增量。"""
         if not self.text_buf and response.text and self.sink is not None:
             self.sink(("text", response.text))
 
     def flush_final(self, response: Response) -> None:
+        """把有效最终报告作为 final 增量发出（优先用缓冲正文）。"""
         if self.sink is None:
             return
         buffered = "".join(self.text_buf)
@@ -165,6 +179,7 @@ def _replace_record(record: Record, new_id: int, *, parent_id: int | None = None
         parent_id=record.parent_id if parent_id is None and new_id == record.id else parent_id,
         turn_id=record.turn_id,
         part=part if part is not None else record.part,
+        uuid=record.uuid,
         created_at=record.created_at,
     )
 
@@ -184,10 +199,13 @@ class Agent:
         self.last_outcome: StopReason | None = None
         self.active_turn: ActiveTurn | None = None
         self.storage: Any = None  # g1_harness_storage.Storage
+        # 系统提示来源；默认静态文本，应用层可注入动态渲染。
+        self.prompt: Prompt = Prompt()
 
     # ---- 恢复与元数据 ----
     @classmethod
     def restore(cls, agent_id: int, records: list[Record]) -> Agent:
+        """从已保存的历史记录重建 Agent 并恢复序号。"""
         agent = cls(agent_id)
         agent.records = list(records)
         for record in records:
@@ -196,12 +214,15 @@ class Agent:
         return agent
 
     def set_cwd(self, cwd: str) -> None:
+        """设置会话工作目录。"""
         self.cwd = cwd
 
     def set_title(self, title: str) -> None:
+        """设置会话标题；空标题表示清除。"""
         self.meta.title = None if title == "" else title
 
     def set_archived(self, archived: bool) -> None:
+        """设置归档标记并同步 Agent 状态。"""
         self.meta.archived = archived
         if archived:
             self.state = AgentState.ARCHIVED
@@ -210,6 +231,7 @@ class Agent:
 
     # ---- turn 生命周期 ----
     def begin_turn(self) -> int:
+        """开始新 turn（仅 IDLE 允许），返回 turn 号。"""
         if self.state is not AgentState.IDLE:
             raise AgentError("Busy")
         turn_id = self.next_turn_id
@@ -219,22 +241,26 @@ class Agent:
         return turn_id
 
     def finish_turn(self, reason: StopReason) -> None:
+        """以给定终态结束 turn 并回到 IDLE。"""
         self.last_outcome = reason
         self.active_turn = None
         self.state = AgentState.IDLE
 
     def fail_persist(self, reason: StopReason) -> None:
+        """持久化失败时以给定终态收尾并回到 IDLE。"""
         self.last_outcome = reason
         self.active_turn = None
         self.state = AgentState.IDLE
 
     def cancel(self) -> bool:
+        """给当前 turn 置取消位；没有活动 turn 返回 False。"""
         if self.active_turn is not None:
             self.active_turn.cancel = True
             return True
         return False
 
     def turn_cancelled(self) -> bool:
+        """当前 turn 是否已被取消。"""
         return self.active_turn is not None and self.active_turn.cancel
 
     def abort_turn(self, reason: StopReason) -> None:
@@ -244,18 +270,24 @@ class Agent:
         self.state = AgentState.IDLE
 
     def acknowledge(self) -> None:
+        """清除已读的终态。"""
         self.last_outcome = None
 
     def snapshot(self) -> Snapshot:
+        """当前状态快照。"""
         return Snapshot(self.state, self.last_outcome, self.meta.archived)
 
     # ---- 记录 ----
     def append(self, turn_id: int, part: Part) -> None:
+        """追加一条记录并生成 UUIDv7。"""
         parent_id = self.records[-1].id if self.records else None
-        self.records.append(Record(id=self.next_id, parent_id=parent_id, turn_id=turn_id, part=part))
+        self.records.append(
+            Record(id=self.next_id, parent_id=parent_id, turn_id=turn_id, part=part, uuid=uuid7())
+        )
         self.next_id += 1
 
     def rollback_to(self, length: int) -> None:
+        """回滚到给定长度并重算 next_id / next_turn_id。"""
         del self.records[length:]
         self.next_id = 1
         self.next_turn_id = 1
@@ -273,6 +305,7 @@ class Agent:
         control: Control,
         env: Env,
     ) -> StopReason:
+        """驱动状态机跑一个 turn，返回终态原因。"""
         if self.state is AgentState.PREPARING and self.active_turn is not None:
             turn_id = self.active_turn.id
         else:
@@ -350,8 +383,9 @@ class Agent:
             ctx.terminal = Cancelled()
             return _Transition.CANCEL_REQUESTED
 
+        compacted = False
         try:
-            compact_if_needed(
+            compacted = compact_if_needed(
                 model,
                 self.records,
                 ctx.turn_id,
@@ -368,6 +402,14 @@ class Agent:
         except Exception:  # noqa: BLE001 - 压缩失败不阻塞对话
             pass
 
+        # 压缩帧：本 turn 的摘要还没落盘，记录边界停在 turn 起点，
+        # 作为压缩前状态的恢复点；turn 结束还会再落一帧。
+        if compacted:
+            boundary = self.records[ctx.start_len - 1].id if ctx.start_len > 0 else 0
+            self._save_checkpoint(
+                CheckpointFrame(origin=Origin.UPDATE, turn_id=ctx.turn_id, record_id=boundary, compacted=True)
+            )
+
         self.append(ctx.turn_id, Input(input_text))
         last = self.records[-1]
         self.records[-1] = Record(last.id, last.parent_id, last.turn_id, last.part, created_at=ctx.started_at)
@@ -375,6 +417,27 @@ class Agent:
 
         ctx.sent_tools = prepare_tools(tools)
         return _Transition.PREPARED
+
+    def _state_view(self, turn_id: int) -> StateView:
+        """当前 turn 的只读状态投影，供 prompt 渲染使用。"""
+        return StateView(session_id=self.id, turn_id=turn_id, cwd=self.cwd or "", records=self.records, meta=self.meta)
+
+    def _save_checkpoint(self, frame: CheckpointFrame) -> None:
+        """落一帧 checkpoint：状态投影 + 当前提示；失败只记录，不影响 turn。"""
+        if self.storage is None:
+            return
+        try:
+            resolved = CheckpointFrame(
+                origin=frame.origin,
+                turn_id=frame.turn_id,
+                record_id=frame.record_id,
+                prompt=self.prompt.render(self._state_view(frame.turn_id)),
+                compacted=frame.compacted,
+                archived=frame.archived,
+            )
+            checkpointing.save_agent(CheckpointStore(self.storage), self, resolved)
+        except Exception as exc:  # noqa: BLE001 - checkpoint 失败不影响 turn
+            _LOGGER.warning("checkpoint save failed: %s", exc)
 
     def _modeling(
         self,
@@ -403,13 +466,19 @@ class Agent:
             self._emit_reset(observer, ctx.attempt)
             return _Transition.CANCEL_REQUESTED
 
+        try:
+            system_prompt = self.prompt.render(self._state_view(ctx.turn_id))
+        except Exception:  # noqa: BLE001 - prompt 渲染失败不发起请求
+            ctx.terminal = Failed("RenderFailed")
+            return _Transition.TURN_STOPPED
+
         ctx.attempt += 1
         if observer.on_delta is not None:
             observer.on_delta(("attempt_start", ctx.attempt))
         proxy = _AttemptSink(observer.on_delta)
         request = Request(
             history=list(self.records),
-            system=SYSTEM_PROMPT,
+            system=system_prompt,
             tools=ctx.sent_tools,
             reminder=ctx.reminder,
             sink=proxy.on_delta if observer.on_delta is not None else None,
@@ -649,5 +718,8 @@ class Agent:
                 self.next_turn_id = next_turn_before
                 self.fail_persist(Failed(exc.__class__.__name__))
                 raise
+            # turn 已原子落盘，记录边界就是最后一条记录；这一帧是恢复锚点。
+            turn_id = self.active_turn.id if self.active_turn is not None else 0
+            self._save_checkpoint(CheckpointFrame(origin=Origin.STEP, turn_id=turn_id))
         self.finish_turn(reason)
         return Turn(reason, self.records[history_start:])

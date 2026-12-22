@@ -59,11 +59,13 @@ class BashTool:
         self.description = DESCRIPTION
 
     def with_host(self, os_kind: HostOs) -> BashTool:
+        """返回带当前主机描述的 BashTool 副本。"""
         described = BashTool(self.shell)
         described.description = describe_bash(os_kind, self.shell.interpreter is Interpreter.POSIX)
         return described
 
     def invoke(self, call: Call, env: Env) -> Result:
+        """解析 command 参数并在会话 cwd 里执行。"""
         args = _parse(call)
         command = arg_string(args, "command")
         if command is None:

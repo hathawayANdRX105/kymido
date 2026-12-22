@@ -8,7 +8,6 @@ contextWindow）。价格从数据库的 `$/M` 换算成内部单位/M（× 500_
 
 from __future__ import annotations
 
-import json
 from typing import Any
 
 from g0_core.catalog_types import (

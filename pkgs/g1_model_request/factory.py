@@ -18,6 +18,7 @@ class _Session:
 
     @property
     def model(self) -> Model:
+        """返回底层模型实现。"""
         return self._model
 
     def cancel(self) -> None:

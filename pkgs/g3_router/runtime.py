@@ -37,6 +37,7 @@ class RouterRuntime:
         self.streams: dict[int, object] = {}
 
     def close(self) -> None:
+        """关闭全部进行中的 prompt 流并关闭 Host。"""
         with self._lock:
             streams = list(self.streams.values())
             self.streams.clear()
@@ -47,20 +48,24 @@ class RouterRuntime:
         self.host.close()
 
     def has_stream(self, session_id: int) -> bool:
+        """该会话是否已有进行中的 prompt 流。"""
         with self._lock:
             return session_id in self.streams
 
     def register_stream(self, session_id: int, stream: object) -> None:
+        """登记进行中的 prompt 流；同会话已有流时抛 StreamBusy。"""
         with self._lock:
             if session_id in self.streams:
                 raise StreamBusy()
             self.streams[session_id] = stream
 
     def unregister_stream(self, session_id: int) -> None:
+        """注销已结束的 prompt 流。"""
         with self._lock:
             self.streams.pop(session_id, None)
 
     def request_stream_cancel(self, session_id: int) -> None:
+        """请求正在运行的 prompt 流取消。"""
         with self._lock:
             stream = self.streams.get(session_id)
         if stream is not None:
@@ -69,6 +74,7 @@ class RouterRuntime:
                 cancel()
 
     def cancel(self, session_id_text: str) -> None:
+        """取消会话正在运行的 turn 与 prompt 流。"""
         session_id = parse_session_id(session_id_text)
         with self._lock:
             stream = self.streams.get(session_id)

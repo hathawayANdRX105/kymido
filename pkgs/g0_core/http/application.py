@@ -33,6 +33,7 @@ def create_app(
         if index.is_file():
 
             async def spa_index(request: web.Request) -> web.StreamResponse:
+                """静态前端回退：非 /api 与 /v1 的 GET 返回 index.html。"""
                 path = request.path
                 if path == "/api" or path.startswith("/api/") or path.startswith("/v1"):
                     raise web.HTTPNotFound()

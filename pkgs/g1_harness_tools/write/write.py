@@ -79,6 +79,7 @@ class WriteTool:
     parameters = PARAMETERS
 
     def invoke(self, call: Call, env: Env) -> Result:
+        """执行 write 并把参数/文件/边界错误转成 failed 结果。"""
         try:
             output = self._execute(call, env)
         except (file_version.FileError, RangeError, OutsideCwd, ValueError, OSError) as exc:

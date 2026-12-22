@@ -4,8 +4,40 @@ from __future__ import annotations
 
 import json
 
-from g0_core.harness_types.model_contract import ModelCallError, Response
+from g0_core.harness_types.model_contract import ModelCallError, Response, Usage
 from g0_core.harness_types.tool_contract import Call as ToolCall
+
+
+def _uint(value: object) -> int | None:
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+        return value
+    return None
+
+
+def parse_usage(root: object) -> Usage | None:
+    """解析 OpenAI 兼容响应里的 usage；缺失、非对象或全零返回 None。
+
+    兼容别名：OpenAI Chat 用 prompt/completion，Responses 与部分方言用 input/output。
+    全零说明上游没给真实用量，调用方应回退到估算而不是记成零消耗。
+    """
+    if not isinstance(root, dict):
+        return None
+    raw_usage = root.get("usage")
+    if not isinstance(raw_usage, dict):
+        return None
+    prompt = _uint(raw_usage.get("prompt_tokens"))
+    if prompt is None:
+        prompt = _uint(raw_usage.get("input_tokens"))
+    completion = _uint(raw_usage.get("completion_tokens"))
+    if completion is None:
+        completion = _uint(raw_usage.get("output_tokens"))
+    prompt_tokens = prompt if prompt is not None else 0
+    completion_tokens = completion if completion is not None else 0
+    total = _uint(raw_usage.get("total_tokens"))
+    total_tokens = total if total is not None else prompt_tokens + completion_tokens
+    if prompt_tokens == 0 and completion_tokens == 0 and total_tokens == 0:
+        return None
+    return Usage(prompt_tokens=prompt_tokens, completion_tokens=completion_tokens, total_tokens=total_tokens)
 
 
 def check_terminal_reason(reason: str | None) -> None:
@@ -68,4 +100,4 @@ def parse_response(body: str | bytes) -> Response:
     calls = _parse_tool_calls(message_obj.get("tool_calls"))
     if (reason_text == "tool_calls") != (len(calls) != 0):
         raise ModelCallError("Failed")
-    return Response(text=output_text, reasoning=reasoning, tool_calls=tuple(calls))
+    return Response(text=output_text, reasoning=reasoning, tool_calls=tuple(calls), usage=parse_usage(root))

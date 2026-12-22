@@ -41,6 +41,32 @@ def test_validate_arguments_reports_missing_wrong_type_and_bad_json() -> None:
     assert validate_arguments(Tool(), "nope") == "invalid arguments: not valid JSON"
 
 
+def test_validate_arguments_array_number_object_enum() -> None:
+    """number / array 元素类型 / object / string enum 都参与校验。"""
+
+    class Tool:
+        name = "search"
+        description = ""
+        risk = Risk.READ
+        parameters = Parameters(
+            properties=(
+                Property("tags", Kind.ARRAY, "", items=Kind.STRING),
+                Property("scores", Kind.ARRAY, "", items=Kind.NUMBER),
+                Property("mode", Kind.STRING, "", enum_values=("fast", "safe")),
+                Property("meta", Kind.OBJECT, ""),
+                Property("ratio", Kind.NUMBER, ""),
+            ),
+            required=("tags", "scores", "mode", "meta", "ratio"),
+        )
+
+    ok = '{"tags":["a","b"],"scores":[1,2.5],"mode":"fast","meta":{},"ratio":0.5}'
+    assert validate_arguments(Tool(), ok) is None
+    assert validate_arguments(Tool(), '{"tags":[1],"scores":[],"mode":"fast","meta":{},"ratio":1}') == 'invalid arguments: "tags" must be array'
+    assert validate_arguments(Tool(), '{"tags":[],"scores":[],"mode":"slow","meta":{},"ratio":1}') == 'invalid arguments: "mode" must be string'
+    assert validate_arguments(Tool(), '{"tags":[],"scores":[],"mode":"fast","meta":{},"ratio":"x"}') == 'invalid arguments: "ratio" must be number'
+    assert validate_arguments(Tool(), '{"tags":[],"scores":[],"mode":"fast","meta":[],"ratio":1}') == 'invalid arguments: "meta" must be object'
+
+
 def test_dispatch_tool_call_rejects_invalid_arguments_without_invoking_tool() -> None:
     """参数不合法时回给模型一条 failed 结果，不执行工具。"""
 

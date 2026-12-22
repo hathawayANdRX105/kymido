@@ -39,6 +39,8 @@ CREATE TABLE IF NOT EXISTS entries (
     kind         TEXT NOT NULL,
     payload      TEXT NOT NULL,
     tool_call_id TEXT,
+    -- 消息级 UUIDv7 文本（36 字符）；旧记录为 NULL，只作追踪标识，不参与记录链。
+    uuid         TEXT,
     created_at   INTEGER NOT NULL,
     PRIMARY KEY (session_id, seq),
     FOREIGN KEY (session_id, parent_seq) REFERENCES entries(session_id, seq)

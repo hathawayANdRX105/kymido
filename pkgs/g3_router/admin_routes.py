@@ -49,6 +49,7 @@ class _InvalidBody(Exception):
 
 def _wrap(handler: Any) -> Any:
     async def wrapped(request: web.Request) -> web.StreamResponse:
+        """统一把 _InvalidBody 与领域错误映射成错误信封。"""
         try:
             response: web.StreamResponse = await handler(request)
             return response

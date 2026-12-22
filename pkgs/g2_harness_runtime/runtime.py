@@ -5,7 +5,6 @@ from __future__ import annotations
 import threading
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any
 
 from g0_core.harness_types.context_options import Options
 from g0_core.harness_types.model_contract import (
@@ -15,20 +14,21 @@ from g0_core.harness_types.model_contract import (
     Thinking,
 )
 from g0_core.harness_types.record import (
-    AgentState,
     Cancelled,
     Control,
     Observer,
     Record,
-    StopReason,
 )
 from g0_core.harness_types.tool_contract import Env, Tool
 from g1_harness_storage import (
     SessionFilter,
     SessionSummary,
     Storage,
+    Version,
     WorkspaceInfo,
 )
+from g1_harness_storage.checkpoint.types import Entry as CheckpointEntry
+from g1_prompt import Prompt
 
 from . import workspace as workspace_mod
 from .agent_loop import Agent, Turn
@@ -48,6 +48,8 @@ class RuntimeConfig:
     model_factory: ModelFactory | None = None
     context_options: Options | None = None
     max_concurrent_turns: int = 1
+    # 系统提示来源；默认静态文本，应用层可注入动态渲染。
+    prompt: Prompt | None = None
 
 
 @dataclass(slots=True)
@@ -86,6 +88,7 @@ class Runtime:
         self.context_options: Options = config.context_options if config.context_options is not None else Options()
         self.max_concurrent_turns = config.max_concurrent_turns
         self.model_factory = config.model_factory
+        self.prompt_source: Prompt = config.prompt if config.prompt is not None else Prompt()
         self.model_name = ""
         self.scheduler = Scheduler(
             storage,
@@ -93,6 +96,7 @@ class Runtime:
             tools=self.tools,
             context_options=self.context_options,
             max_concurrent_turns=self.max_concurrent_turns,
+            prompt=self.prompt_source,
         )
         self._lock = threading.RLock()
         self._turns: dict[int, TurnSlot] = {}
@@ -157,6 +161,38 @@ class Runtime:
     def load_history(self, session_id: int) -> list[Record]:
         """只读加载任意会话的历史，不注册 Agent。"""
         return self.scheduler.load_history(session_id)
+
+    def restore_from_checkpoint(self, session_id: int, checkpoint_id: str) -> None:
+        """把会话恢复到指定 checkpoint 帧（记录边界 + 重建 Agent）。"""
+        with self._lock:
+            self._require_not_running(session_id)
+            self.scheduler.restore_from_checkpoint(session_id, checkpoint_id)
+
+    def checkout_session(self, session_id: int, seq: int) -> None:
+        """会话内切换分支：head 移到 `seq` 所在分支并重建 Agent。"""
+        with self._lock:
+            self._require_not_running(session_id)
+            self.scheduler.checkout(session_id, seq)
+
+    def rewind_session(self, session_id: int, seq: int) -> None:
+        """回到当前路径上的 `seq`（0 表示空会话）并重建 Agent；旧条目保留。"""
+        with self._lock:
+            self._require_not_running(session_id)
+            self.scheduler.rewind(session_id, seq)
+
+    def fork_session(self, session_id: int, cutoff_seq: int | None = None, title: str | None = None) -> int:
+        """会话分叉：把 `session_id` 在 `cutoff_seq` 处（含）之前的路径复制成新会话，返回新 id。"""
+        with self._lock:
+            self._require_not_running(session_id)
+            return self.scheduler.fork_session(session_id, cutoff_seq, title)
+
+    def version_of(self, session_id: int, seq: int, kind: str, parent: int | None) -> Version | None:
+        """分支点版本信息：同父同 kind 的兄弟；只读，不加锁。"""
+        return self.storage.version_of(session_id, seq, kind, parent)
+
+    def list_checkpoints(self, session_id: int, limit: int | None = None) -> list[CheckpointEntry]:
+        """列出会话的 checkpoint 帧（最新在前）。"""
+        return self.scheduler.list_checkpoints(session_id, limit)
 
     def rename_session(self, session_id: int, title: str) -> None:
         """改标题；运行中的会话拒绝（Busy）。"""

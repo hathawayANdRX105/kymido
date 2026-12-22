@@ -38,6 +38,7 @@ class Entry:
     kind: str = ""
     payload: str = ""
     tool_call_id: str | None = None
+    uuid: str | None = None
     created_at: int = 0
 
 
@@ -72,6 +73,7 @@ def decode(raw: str) -> list[Entry]:
                     kind=str(data.get("kind", "")),
                     payload=str(data.get("payload", "")),
                     tool_call_id=None if data.get("tool_call_id") is None else str(data["tool_call_id"]),
+                    uuid=None if data.get("uuid") is None else str(data["uuid"]),
                     created_at=int(data.get("created_at", 0)),
                 )
             )

@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
 from typing import Callable, Literal
 
@@ -141,6 +141,8 @@ class Record:
     parent_id: int | None
     turn_id: int
     part: Part
+    # 消息级稳定标识（UUIDv7 文本），不参与 id/parent_id 记录链；旧记录为 None。
+    uuid: str | None = None
     # 实际创建时间（毫秒）；0 表示旧记录或非运行时记录，由存储层回填当前时间。
     created_at: int = 0
 

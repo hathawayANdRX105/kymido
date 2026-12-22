@@ -77,12 +77,22 @@ class Request:
 
 
 @dataclass(frozen=True, slots=True)
+class Usage:
+    """上游报告的 token 用量（纯计数，缺失表示上游未给出真实用量）。"""
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_tokens: int = 0
+
+
+@dataclass(frozen=True, slots=True)
 class Response:
-    """模型响应：正文、思维链与工具调用。"""
+    """模型响应：正文、思维链、工具调用与上游用量。"""
     text: str
     # 思维链（reasoning_content 或 reasoning）。只展示与落盘，不回传。
     reasoning: str | None = None
     tool_calls: tuple[ToolCall, ...] = ()
+    # 上游报告的 token 用量；None 表示上游未提供，不能当零用量。
+    usage: Usage | None = None
 
 
 # 上游失败分类。Agent 只对 transient 一组有界重试：

@@ -28,6 +28,7 @@ class Plan:
     whole_file: bool
 
     def suffix_len(self, size: int) -> int:
+        """区间之后需要原样复制的字节数。"""
         return size - self.span.end
 
 
@@ -77,6 +78,7 @@ class _LineScan:
             self.end_offset = self.start_offset
 
     def on_newline(self, absolute_newline: int, crlf: bool) -> None:
+        """遇到换行：记录附近换行风格、定位请求区间终点并推进行号。"""
         requested = self.requested
         if requested is not None and self.start_offset is not None and self.selected_newline is None and absolute_newline >= self.start_offset:
             self.selected_newline = "\r\n" if crlf else "\n"
@@ -203,6 +205,7 @@ class _Sink:
         self._buffer = bytearray()
 
     def append(self, data: bytes) -> None:
+        """追加输出字节：超限报 FileTooLarge，缓冲区满时刷盘。"""
         if not data:
             return
         if self.total + len(data) > file_version.MAX_FILE_BYTES:
@@ -212,6 +215,7 @@ class _Sink:
             self.flush()
 
     def flush(self) -> None:
+        """把缓冲区写入目标文件并更新摘要与总字节数。"""
         if not self._buffer:
             return
         view = bytes(self._buffer)
@@ -223,6 +227,7 @@ class _Sink:
         self._buffer.clear()
 
     def finish(self) -> OutputInfo:
+        """刷出剩余缓冲并返回写入字节数与 SHA-256 摘要。"""
         self.flush()
         return OutputInfo(self.total, self.hasher.hexdigest())
 

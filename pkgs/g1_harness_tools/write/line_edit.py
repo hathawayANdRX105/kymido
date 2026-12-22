@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..read import file_version, line_range
-from ..read.line_range import Range, RangeError
+from ..read.line_range import Range
 
 
 def _newline_near(contents: str, offset: int) -> str:
@@ -36,6 +36,7 @@ def replace(contents: str, rng: Range, replacement: str) -> str:
     max_bytes = file_version.MAX_FILE_BYTES
 
     def emit(text: str) -> None:
+        """追加改写片段并检查最大文件体积。"""
         nonlocal size
         size += len(text.encode("utf-8"))
         if size > max_bytes:

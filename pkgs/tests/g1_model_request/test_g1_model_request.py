@@ -11,7 +11,6 @@ from g0_core.harness_types.model_contract import (
     ModelCallError,
     Request,
     RequestConfig,
-    Response,
     Thinking,
 )
 from g0_core.harness_types.record import (
@@ -89,8 +88,8 @@ def test_sse_tool_calls_join_by_index() -> None:
     assert r.tool_calls[1] == ToolCall("c2", "g", "{}")
 
 
-def test_sse_usage_only_chunk_skipped() -> None:
-    """没有 choices 的纯 usage 收尾块被跳过。"""
+def test_sse_usage_only_chunk_accumulated() -> None:
+    """没有 choices 的纯 usage 收尾块也会被累积；后到的非空 usage 覆盖先前的。"""
     r = read_sse(
         [
             'data: {"choices":[{"delta":{"content":"hi"}}]}',
@@ -100,6 +99,19 @@ def test_sse_usage_only_chunk_skipped() -> None:
         ]
     )
     assert r.text == "hi"
+    assert r.usage is not None and r.usage.total_tokens == 7
+
+    latest = read_sse(
+        [
+            'data: {"choices":[{"delta":{"content":"hi"}}],"usage":{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5}}',
+            'data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":4,"total_tokens":14}}',
+            "data: [DONE]",
+        ]
+    )
+    assert latest.usage is not None
+    assert (latest.usage.prompt_tokens, latest.usage.completion_tokens, latest.usage.total_tokens) == (10, 4, 14)
+    none = read_sse(['data: {"choices":[{"delta":{"content":"hi"},"finish_reason":"stop"}]}', "data: [DONE]"])
+    assert none.usage is None
 
 
 def test_sse_incomplete_and_truncated() -> None:
@@ -226,6 +238,24 @@ def test_parse_response_finish_reason_errors() -> None:
     assert exc.value.kind == "Truncated"
 
 
+def test_parse_response_usage_and_zero_or_missing_is_none() -> None:
+    """usage 解析 prompt/input 与 completion/output 别名；total 缺失时补齐，全零或缺失为 None。"""
+    r = parse_response(
+        '{"choices":[{"finish_reason":"stop","message":{"content":"hi"}}],"usage":{"prompt_tokens":12,"completion_tokens":4,"total_tokens":16}}'
+    )
+    assert r.usage is not None and (r.usage.prompt_tokens, r.usage.completion_tokens, r.usage.total_tokens) == (12, 4, 16)
+    derived = parse_response(
+        '{"choices":[{"finish_reason":"stop","message":{"content":"hi"}}],"usage":{"input_tokens":5,"output_tokens":2}}'
+    )
+    assert derived.usage is not None and derived.usage.total_tokens == 7
+    zero = parse_response(
+        '{"choices":[{"finish_reason":"stop","message":{"content":"hi"}}],"usage":{"prompt_tokens":0,"completion_tokens":0,"total_tokens":0}}'
+    )
+    assert zero.usage is None
+    missing = parse_response('{"choices":[{"finish_reason":"stop","message":{"content":"hi"}}]}')
+    assert missing.usage is None
+
+
 # ---- history playback ----
 
 
@@ -290,6 +320,30 @@ def test_build_tools_schema() -> None:
     assert fn["name"] == "read" and fn["parameters"]["required"] == ["path"]  # type: ignore[index]
     assert fn["parameters"]["properties"]["path"]["type"] == "string"  # type: ignore[index]
     assert build_tools([]) is None
+
+
+def test_build_tools_schema_array_number_enum() -> None:
+    """工具参数 schema 输出 array 的 items、number 类型与 string 的 enum。"""
+
+    class T:
+        name = "search"
+        description = "d"
+        risk = Risk.READ
+        parameters = Parameters(
+            properties=(
+                Property("tags", Kind.ARRAY, "t", items=Kind.STRING),
+                Property("ratio", Kind.NUMBER, "r"),
+                Property("mode", Kind.STRING, "m", enum_values=("fast", "safe")),
+            ),
+            required=("tags",),
+        )
+
+    built = build_tools([T()])
+    assert built is not None
+    props = built[0]["function"]["parameters"]["properties"]  # type: ignore[index]
+    assert props["tags"] == {"type": "array", "description": "t", "items": {"type": "string"}}
+    assert props["ratio"]["type"] == "number"
+    assert props["mode"]["enum"] == ["fast", "safe"]
 
 
 # ---- Thinking ----

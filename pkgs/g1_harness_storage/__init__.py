@@ -9,3 +9,4 @@ from .errors import (
     StorageError,
 )
 from .storage import SessionFilter, SessionSummary, Storage, WorkspaceInfo
+from .tree import Version

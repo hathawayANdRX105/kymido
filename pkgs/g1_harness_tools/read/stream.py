@@ -115,6 +115,7 @@ class _PageBuilder:
         self.stopped_for_size = False
 
     def should_capture(self, line_number: int) -> bool:
+        """该行是否落在请求范围内且未因体积超限而停止。"""
         if self.stopped_for_size or line_number < self.request.start_line:
             return False
         if self.request.line_count is not None and line_number - self.request.start_line >= self.request.line_count:
@@ -122,6 +123,7 @@ class _PageBuilder:
         return True
 
     def begin_line(self, line_number: int) -> None:
+        """开始一行：写入行号前缀，超出响应上限则回滚并停止。"""
         if self.active_line and self.line_number == line_number:
             return
         if not self.should_capture(line_number):
@@ -137,6 +139,7 @@ class _PageBuilder:
         self.size += len(prefix)
 
     def add_text(self, text: str) -> None:
+        """追加当前行的正文片段；超出响应上限时丢弃半行并停止。"""
         if not self.active_line or not text:
             return
         if len(text) > BODY_LIMIT - self.size:
@@ -146,6 +149,7 @@ class _PageBuilder:
         self.size += len(text)
 
     def end_line(self, terminated: bool) -> None:
+        """结束当前行：保留一致换行风格，计数并按行数上限停住。"""
         if not self.active_line:
             return
         if terminated and self.size > self.line_start_size and self.parts[-1].endswith("\r"):
@@ -171,6 +175,7 @@ class _PageBuilder:
         self.stopped_for_size = True
 
     def finish(self, total_lines: int, digest: str) -> Page:
+        """产出本页结果；请求的行因过大完全放不下时抛 OutputTooLarge。"""
         available = 0 if self.request.start_line > total_lines else total_lines - self.request.start_line + 1
         requested = available if self.request.line_count is None else min(self.request.line_count, available)
         if self.returned == 0 and requested > 0:

@@ -269,9 +269,21 @@ class ChatStreamEncoder:
 
     def __init__(self) -> None:
         self._calls: dict[int, dict[str, str]] = {}
+        self._tool_indices: dict[int, int] = {}
+        self._next_tool_index = 0
         self._finished_reason: str | None = None
 
+    def _dense_tool_index(self, ir_index: int) -> int:
+        """IR 索引（可能来自上游的 content/output/part 编号）→ 从 0 连续的 tool_calls index。"""
+        if ir_index in self._tool_indices:
+            return self._tool_indices[ir_index]
+        dense = self._next_tool_index
+        self._next_tool_index += 1
+        self._tool_indices[ir_index] = dense
+        return dense
+
     def encode(self, event: StreamEventIR) -> bytes:
+        """把一条 IR 流事件编码成 chat SSE 帧。"""
         match event.kind:
             case StreamKind.TEXT:
                 return _frame({"choices": [{"index": 0, "delta": {"content": event.text}}]})
@@ -285,6 +297,7 @@ class ChatStreamEncoder:
                 slot["id"] += call.id
                 slot["name"] += call.name
                 slot["arguments"] += call.arguments
+                wire_index = self._dense_tool_index(event.index)
                 return _frame(
                     {
                         "choices": [
@@ -293,7 +306,7 @@ class ChatStreamEncoder:
                                 "delta": {
                                     "tool_calls": [
                                         {
-                                            "index": event.index,
+                                            "index": wire_index,
                                             "id": call.id or None,
                                             "type": "function",
                                             "function": {"name": call.name, "arguments": call.arguments},
@@ -311,6 +324,7 @@ class ChatStreamEncoder:
                 return _frame({"choices": [], "usage": _encode_usage(event.usage or UsageIR())})
 
     def finish(self) -> bytes:
+        """补发 `[DONE]` 结束帧。"""
         return b"data: [DONE]\n\n"
 
 

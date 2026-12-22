@@ -134,6 +134,7 @@ class _Output:
         self._size = 0
 
     def add_line(self, line: str) -> bool:
+        """在配额内追加一行输出；超过条数或字节上限返回 False。"""
         size = len(line.encode("utf-8"))
         if self.entries >= MAX_MATCHES or size > MAX_OUTPUT_BYTES - self._size:
             self.truncated = True
@@ -144,6 +145,7 @@ class _Output:
         return True
 
     def break_context(self) -> bool:
+        """在上下文片段之间插入分隔行；预算不够时标记截断并返回 False。"""
         if not self.text:
             return True
         if self._size + 3 > MAX_OUTPUT_BYTES:
@@ -411,6 +413,7 @@ class _IgnoreRules:
         self._rules.append((directory, rules))
 
     def is_ignored(self, path: str) -> bool:
+        """按已加载的 .gitignore 规则判断路径是否被忽略（支持 `!` 取反）。"""
         ignored = False
         for directory, rules in self._rules:
             relative = os.path.relpath(path, directory).replace(os.sep, "/")
@@ -542,6 +545,7 @@ class GrepTool:
     parameters = PARAMETERS
 
     def invoke(self, call: Call, env: Env) -> Result:
+        """执行 grep 并把参数/边界错误转成 failed 结果。"""
         try:
             return make_result(call, self._execute(call, env), failed=False)
         except (_Usage, OutsideCwd, ValueError) as exc:

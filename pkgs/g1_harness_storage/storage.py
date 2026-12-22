@@ -22,9 +22,8 @@ from .errors import (
     InvalidHistory,
     SessionNotFound,
     SessionNotArchived,
-    StorageError,
 )
-from .tree import NextIds, _to_i64, _to_u64
+from .tree import NextIds, Version, _to_i64, _to_u64
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,8 +127,8 @@ class Storage:
                 encoded = codec.encode_part(record.part)
                 created = record.created_at if record.created_at > 0 else now_ms()
                 self.db.execute(
-                    "INSERT INTO entries (session_id, seq, parent_seq, branch_id, epoch, turn_id, kind, payload, tool_call_id, created_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO entries (session_id, seq, parent_seq, branch_id, epoch, turn_id, kind, payload, tool_call_id, uuid, created_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         _to_i64(agent_id),
                         _to_i64(record.id),
@@ -140,6 +139,7 @@ class Storage:
                         encoded.kind,
                         encoded.payload,
                         encoded.tool_call_id,
+                        record.uuid,
                         created,
                     ),
                 )
@@ -289,27 +289,149 @@ class Storage:
         """session 全局的下一个 seq 与 turn 号。"""
         return tree.next_ids(self.db, agent_id)
 
-    # ---- rewind ----
+    # ---- rewind / 分支 ----
     def rewind(self, agent_id: int, cutoff_seq: int, boundary: str) -> int:
-        """把 head 退到 `cutoff_seq`（必须是当前路径上的条目），epoch+1 并写审计 marker。"""
+        """把 head 退到 `cutoff_seq`（必须是当前路径上的条目），epoch+1 并写审计 marker。
+
+        `cutoff_seq = 0` 表示回到空会话：head 清空，旧条目全部保留。
+        """
         with self.db.transaction():
             head = tree.read_head(self.db, agent_id)
-            if head is None or head.seq is None:
+            if head is None:
                 raise InvalidHistory("missing head")
-            if not tree.is_on_path(self.db, agent_id, head.seq, cutoff_seq):
-                raise InvalidHistory("cutoff not on path")
+            if cutoff_seq != 0:
+                if head.seq is None:
+                    raise InvalidHistory("missing head")
+                if not tree.is_on_path(self.db, agent_id, head.seq, cutoff_seq):
+                    raise InvalidHistory("cutoff not on path")
             new_epoch = head.epoch + 1
             stamp = now_ms()
+            new_head = None if cutoff_seq == 0 else _to_i64(cutoff_seq)
             self.db.execute(
                 "UPDATE sessions SET head_epoch = ?, head_seq = ?, updated_at = ? WHERE id = ?",
-                (_to_i64(new_epoch), _to_i64(cutoff_seq), stamp, _to_i64(agent_id)),
+                (_to_i64(new_epoch), new_head, stamp, _to_i64(agent_id)),
             )
             self.db.execute(
                 "INSERT INTO history_markers (session_id, branch_id, from_epoch, to_epoch, cutoff_seq, boundary, occurred_at) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (_to_i64(agent_id), head.branch, _to_i64(head.epoch), _to_i64(new_epoch), _to_i64(cutoff_seq), boundary, stamp),
+                (_to_i64(agent_id), head.branch, _to_i64(head.epoch), _to_i64(new_epoch), new_head, boundary, stamp),
             )
             return new_epoch
+
+    def version_of(self, agent_id: int, seq: int, kind: str, parent: int | None) -> Version | None:
+        """分支点上的版本信息：同父同 kind 的兄弟；`kind` 用 entries.kind 的存储名。"""
+        return tree.version_of(self.db, agent_id, seq, kind, parent)
+
+    def checkout(self, agent_id: int, seq: int, boundary: str) -> int:
+        """会话内切换分支：把 head 移到 `seq` 所在子树的叶子，epoch+1 并写审计 marker。
+
+        与 rewind 不同，目标不要求在当前路径上；旧分支条目全部保留。
+        """
+        with self.db.transaction():
+            leaf = tree.leaf_of(self.db, agent_id, seq)
+            if leaf is None:
+                raise InvalidHistory("entry not found")
+            head = tree.read_head(self.db, agent_id)
+            if head is None:
+                raise InvalidHistory("missing head")
+            if head.seq == leaf:
+                return head.epoch
+            new_epoch = head.epoch + 1
+            stamp = now_ms()
+            self.db.execute(
+                "UPDATE sessions SET head_epoch = ?, head_seq = ?, updated_at = ? WHERE id = ?",
+                (_to_i64(new_epoch), _to_i64(leaf), stamp, _to_i64(agent_id)),
+            )
+            self.db.execute(
+                "INSERT INTO history_markers (session_id, branch_id, from_epoch, to_epoch, cutoff_seq, boundary, occurred_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (_to_i64(agent_id), head.branch, _to_i64(head.epoch), _to_i64(new_epoch), _to_i64(leaf), boundary, stamp),
+            )
+            return new_epoch
+
+    def fork_session(self, source_id: int, target_id: int, cutoff_seq: int | None, title: str | None) -> None:
+        """把 `source_id` 在 `cutoff_seq` 处的活动路径复制成新会话 `target_id`。
+
+        条目保留原 seq/parent_seq（checkpoint 的 record_id 继续有效），同时复制路径上
+        各分支点的兄弟子树，使分叉会话仍能通过版本翻页切回旧分支。`cutoff_seq` 省略时
+        取当前 head；`cutoff_seq = 0` 分叉成空会话。源会话必须存在且未归档。
+        """
+        if source_id == target_id:
+            raise InvalidHistory("cannot fork into itself")
+        with self.db.transaction():
+            head = tree.read_head(self.db, source_id)
+            if head is None:
+                raise SessionNotFound("session not found")
+            cutoff = cutoff_seq if cutoff_seq is not None else (head.seq if head.seq is not None else 0)
+            if cutoff != 0:
+                if head.seq is None:
+                    raise InvalidHistory("missing head")
+                if not tree.is_on_path(self.db, source_id, head.seq, cutoff):
+                    raise InvalidHistory("cutoff not on path")
+            row = self.db.query_one("SELECT cwd, title, workspace_id, archived_at FROM sessions WHERE id = ?", (_to_i64(source_id),))
+            if row is None:
+                raise SessionNotFound("session not found")
+            if row["archived_at"] is not None:
+                raise InvalidHistory("source session is archived")
+            source_title = row["title"]
+            if title is not None:
+                fork_title: str | None = None if title == "" else title
+            elif isinstance(source_title, str) and source_title:
+                fork_title = f"{source_title} (fork)"
+            else:
+                fork_title = None
+            stamp = now_ms()
+            self.db.execute(
+                "INSERT INTO sessions (id, cwd, created_at, updated_at, head_branch, head_epoch, head_seq, next_seq, title, last_active_at, workspace_id) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    _to_i64(target_id),
+                    row["cwd"],
+                    stamp,
+                    stamp,
+                    head.branch,
+                    _to_i64(head.epoch),
+                    None if cutoff == 0 else _to_i64(cutoff),
+                    _to_i64(cutoff + 1),
+                    fork_title,
+                    stamp,
+                    None if row["workspace_id"] is None else _to_i64(int(row["workspace_id"])),
+                ),
+            )
+            if cutoff != 0:
+                self.db.execute(
+                    "INSERT INTO entries "
+                    "(session_id, seq, parent_seq, branch_id, epoch, turn_id, kind, payload, tool_call_id, uuid, created_at) "
+                    "WITH RECURSIVE path(seq, parent_seq, branch_id, epoch, turn_id, kind, payload, tool_call_id, uuid, created_at) AS ("
+                    " SELECT seq, parent_seq, branch_id, epoch, turn_id, kind, payload, tool_call_id, uuid, created_at"
+                    " FROM entries WHERE session_id = ?1 AND seq = ?2"
+                    " UNION ALL"
+                    " SELECT e.seq, e.parent_seq, e.branch_id, e.epoch, e.turn_id, e.kind, e.payload, e.tool_call_id, e.uuid, e.created_at"
+                    " FROM entries e JOIN path p ON e.session_id = ?1 AND e.seq = p.parent_seq"
+                    ") SELECT ?3, seq, parent_seq, branch_id, epoch, turn_id, kind, payload, tool_call_id, uuid, created_at FROM path ORDER BY seq ASC",
+                    (_to_i64(source_id), _to_i64(cutoff), _to_i64(target_id)),
+                )
+                self.db.execute(
+                    "INSERT INTO entries "
+                    "(session_id, seq, parent_seq, branch_id, epoch, turn_id, kind, payload, tool_call_id, uuid, created_at) "
+                    "WITH RECURSIVE path(seq, parent_seq, kind) AS ("
+                    " SELECT seq, parent_seq, kind FROM entries WHERE session_id = ?1 AND seq = ?2"
+                    " UNION ALL"
+                    " SELECT e.seq, e.parent_seq, e.kind FROM entries e JOIN path p ON e.session_id = ?1 AND e.seq = p.parent_seq"
+                    "), siblings(seq, parent_seq, branch_id, epoch, turn_id, kind, payload, tool_call_id, uuid, created_at) AS ("
+                    " SELECT e.seq, e.parent_seq, e.branch_id, e.epoch, e.turn_id, e.kind, e.payload, e.tool_call_id, e.uuid, e.created_at"
+                    " FROM entries e JOIN path p ON e.session_id = ?1 AND e.kind = p.kind AND e.parent_seq IS p.parent_seq"
+                    " WHERE NOT EXISTS (SELECT 1 FROM path x WHERE x.seq = e.seq)"
+                    " UNION"
+                    " SELECT e.seq, e.parent_seq, e.branch_id, e.epoch, e.turn_id, e.kind, e.payload, e.tool_call_id, e.uuid, e.created_at"
+                    " FROM entries e JOIN siblings s ON e.session_id = ?1 AND e.parent_seq = s.seq"
+                    ") SELECT ?3, seq, parent_seq, branch_id, epoch, turn_id, kind, payload, tool_call_id, uuid, created_at FROM siblings ORDER BY seq ASC",
+                    (_to_i64(source_id), _to_i64(cutoff), _to_i64(target_id)),
+                )
+            self.db.execute(
+                "UPDATE sessions SET next_seq = (SELECT COALESCE(MAX(seq), 0) + 1 FROM entries WHERE session_id = ?1) WHERE id = ?1",
+                (_to_i64(target_id),),
+            )
 
     # ---- 归档 ----
     def _archived_locked(self, agent_id: int) -> bool:
@@ -334,7 +456,7 @@ class Storage:
     def _archive_locked(self, agent_id: int) -> None:
         with self.db.transaction():
             rows = self.db.query(
-                "SELECT seq, parent_seq, branch_id, epoch, turn_id, kind, payload, tool_call_id, created_at "
+                "SELECT seq, parent_seq, branch_id, epoch, turn_id, kind, payload, tool_call_id, uuid, created_at "
                 "FROM entries WHERE session_id = ? ORDER BY seq ASC",
                 (_to_i64(agent_id),),
             )
@@ -348,6 +470,7 @@ class Storage:
                     kind=row["kind"],
                     payload=row["payload"],
                     tool_call_id=row["tool_call_id"],
+                    uuid=row["uuid"],
                     created_at=int(row["created_at"]),
                 )
                 for row in rows
@@ -416,8 +539,8 @@ class Storage:
                 self.db.execute("PRAGMA defer_foreign_keys = ON")
                 for entry in restored:
                     self.db.execute(
-                        "INSERT INTO entries (session_id, seq, parent_seq, branch_id, epoch, turn_id, kind, payload, tool_call_id, created_at) "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        "INSERT INTO entries (session_id, seq, parent_seq, branch_id, epoch, turn_id, kind, payload, tool_call_id, uuid, created_at) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (
                             _to_i64(agent_id),
                             _to_i64(entry.seq),
@@ -428,6 +551,7 @@ class Storage:
                             entry.kind,
                             entry.payload,
                             entry.tool_call_id,
+                            entry.uuid,
                             entry.created_at,
                         ),
                     )

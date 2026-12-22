@@ -16,11 +16,17 @@ ADMIN_ROLE = 10
 class AuthPolicy(Protocol):
     """产品注入的认证策略：解析 Bearer access token 并返回不透明 claims。"""
 
-    def verify_access(self, token: str, jwt_secret: str) -> Any: ...
+    def verify_access(self, token: str, jwt_secret: str) -> Any:
+        """解析 Bearer access token 并返回不透明 claims。"""
+        ...
 
-    def claim_sub(self, claims: Any) -> str: ...
+    def claim_sub(self, claims: Any) -> str:
+        """取 claims 里的用户标识。"""
+        ...
 
-    def claim_role(self, claims: Any) -> int: ...
+    def claim_role(self, claims: Any) -> int:
+        """取 claims 里的角色等级。"""
+        ...
 
 
 # aiohttp 的请求存储键用 RequestKey，避免字符串键的警告与冲突。
@@ -34,6 +40,7 @@ def make_auth_middleware(policy: AuthPolicy | None, jwt_secret: str) -> Middlewa
 
     @web.middleware
     async def auth_middleware(request: web.Request, handler: Handler) -> web.StreamResponse:
+        """按路由的 Access 级别校验 Bearer token，并把 claims 写入 request。"""
         access: Access | None = getattr(request.match_info.handler, "kymido_access", None)
         if access is None or access is Access.PUBLIC:
             return await handler(request)

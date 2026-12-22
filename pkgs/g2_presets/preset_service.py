@@ -30,6 +30,7 @@ class PresetView:
     updated_at: str
 
     def to_dict(self) -> dict[str, str]:
+        """转成 JSON 形状。"""
         return asdict(self)
 
 
@@ -42,6 +43,7 @@ class PresetPage:
     size: int
 
     def to_dict(self) -> dict[str, Any]:
+        """转成前端分页形状。"""
         return page_dict([item.to_dict() for item in self.items], self.total, self.page, self.size)
 
 
@@ -93,6 +95,7 @@ class PresetService:
         self.db = db
 
     def list_page(self, kind: str, page: int, size: int) -> PresetPage:
+        """按 kind 过滤分页列出预设。"""
         page = max(1, page)
         size = max(1, min(100, size))
         offset = (page - 1) * size
@@ -114,6 +117,7 @@ class PresetService:
         return PresetPage(items=tuple(_preset_view(row) for row in rows), total=total, page=page, size=size)
 
     def get(self, key: str) -> PresetView | None:
+        """按 key 读预设；不存在返回 None。"""
         row = self.db.query_one(
             "SELECT CAST(key AS TEXT) AS key, kind, name, body, format, created_at, updated_at FROM presets WHERE key = ?",
             (key,),
@@ -125,6 +129,7 @@ class PresetService:
         return any(except_key == "" or row["key"] != except_key for row in rows)
 
     def create(self, kind: str, name: str, body: str, format_: str = "text") -> PresetView:
+        """校验并创建预设；同 kind 重名抛 name_taken。"""
         _validate(kind, name, body, format_)
         if self._name_taken(kind, name):
             raise PresetError("name_taken", "preset name already taken")
@@ -144,6 +149,7 @@ class PresetService:
         return view
 
     def update(self, key: str, name: str | None, body: str | None, format_: str | None) -> PresetView:
+        """按 key 更新预设；None 字段保留原值。"""
         current = self.get(key)
         if current is None:
             raise PresetError("not_found", "preset not found")
@@ -163,4 +169,5 @@ class PresetService:
         return updated
 
     def remove(self, key: str) -> bool:
+        """按 key 删除预设；返回是否删除了行。"""
         return self.db.execute("DELETE FROM presets WHERE key = ?", (key,)) > 0

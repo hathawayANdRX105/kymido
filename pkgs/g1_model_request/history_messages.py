@@ -15,6 +15,7 @@ from g0_core.harness_types.record import (
     ToolResultPart,
 )
 from g0_core.harness_types.tool_contract import Call as ToolCall
+from g0_core.harness_types.tool_contract import Kind as ToolKind
 from g0_core.harness_types.tool_contract import Parameters as ToolParameters
 from g0_core.harness_types.tool_contract import Result as ToolResult
 from g0_core.harness_types.tool_contract import Tool
@@ -87,11 +88,15 @@ def build_tools(tools: Sequence[Tool]) -> list[dict[str, Any]] | None:
 
 
 def _parameters_schema(parameters: ToolParameters) -> dict[str, Any]:
-    return {
-        "type": "object",
-        "properties": {prop.name: {"type": prop.kind.json_name(), "description": prop.description} for prop in parameters.properties},
-        "required": list(parameters.required),
-    }
+    properties: dict[str, Any] = {}
+    for prop in parameters.properties:
+        schema: dict[str, Any] = {"type": prop.kind.json_name(), "description": prop.description}
+        if prop.kind is ToolKind.ARRAY and prop.items is not None:
+            schema["items"] = {"type": prop.items.json_name()}
+        if prop.kind is ToolKind.STRING and prop.enum_values:
+            schema["enum"] = list(prop.enum_values)
+        properties[prop.name] = schema
+    return {"type": "object", "properties": properties, "required": list(parameters.required)}
 
 
 def message(role: str, content: str) -> dict[str, Any]:

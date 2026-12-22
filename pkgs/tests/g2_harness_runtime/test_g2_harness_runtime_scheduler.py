@@ -10,6 +10,7 @@ import pytest
 from g0_core.harness_types.model_contract import ModelCallError, Request, RequestConfig, Response
 from g0_core.harness_types.record import (
     AgentState,
+    Assistant,
     Cancelled,
     Completed,
     Control,
@@ -19,10 +20,14 @@ from g0_core.harness_types.record import (
     Record,
     TurnEnd,
 )
-from g0_core.harness_types.tool_contract import Call, Env
+from g0_core.harness_types.tool_contract import Call
 from g1_harness_storage import Storage
+from g1_harness_storage.checkpoint.store import Query as CheckpointQuery, Store as CheckpointStore
+from g1_harness_storage.checkpoint.types import Config as CheckpointConfig, Origin as CheckpointOrigin
+from g1_prompt import Prompt
+from g2_harness_runtime import checkpointing
 from g2_harness_runtime.agent_loop import Agent
-from g2_harness_runtime.runtime import PreparedTurn, Runtime, RuntimeConfig
+from g2_harness_runtime.runtime import Runtime, RuntimeConfig
 from g2_harness_runtime.scheduler import Scheduler, SchedulerError
 from g2_harness_runtime.workspace import InvalidPath, list_directories
 
@@ -381,5 +386,141 @@ def test_runtime_workspaces_and_directories(tmp_path: Path) -> None:
             list_directories(str(home), "/etc")
         with pytest.raises(InvalidPath):
             list_directories(str(home), "relative")
+    finally:
+        runtime.close()
+
+
+# ---- 分支与 checkpoint ----
+
+
+def test_scheduler_checkout_rewind_fork_and_checkpoint(tmp_path: Path) -> None:
+    """Scheduler 支持分支切换、回退、分叉、按帧恢复，并在归档前后落 checkpoint。"""
+    storage = _storage(tmp_path)
+    try:
+        storage.save_cwd(1, str(tmp_path))
+        storage.append_turn(
+            1,
+            [
+                Record(1, None, 1, Input("a")),
+                Record(2, 1, 1, Assistant("b")),
+                Record(3, 2, 1, TurnEnd(Completed())),
+            ],
+        )
+        storage.append_turn(
+            1,
+            [
+                Record(4, 3, 2, Input("old")),
+                Record(5, 4, 2, Assistant("old reply")),
+                Record(6, 5, 2, TurnEnd(Completed())),
+            ],
+        )
+        storage.rewind(1, 3, "rewind")
+        storage.append_turn(
+            1,
+            [
+                Record(7, 3, 3, Input("new")),
+                Record(8, 7, 3, Assistant("new reply")),
+                Record(9, 8, 3, TurnEnd(Completed())),
+            ],
+        )
+        scheduler = Scheduler(storage, model=UnusedModel(), prompt=Prompt.of("custom system"))
+        scheduler.restore_existing(1)
+        agent = scheduler.get_agent(1)
+        assert agent is not None and agent.prompt.text == "custom system"
+
+        scheduler.checkout(1, 4)
+        after_checkout = scheduler.get_agent(1)
+        assert after_checkout is not None and after_checkout.records[3].id == 4
+        scheduler.checkout(1, 7)
+        assert scheduler.get_agent(1).records[3].id == 7
+
+        store = CheckpointStore(storage)
+        frame = checkpointing.save(
+            store,
+            1,
+            checkpointing.View(record_id=3, record_count=3, turn_id=1),
+            "snapshot prompt",
+            CheckpointOrigin.STEP,
+            1,
+        )
+        frames = scheduler.list_checkpoints(1)
+        assert len(frames) == 1 and frames[0].config.checkpoint_id == frame.checkpoint_id
+        scheduler.restore_from_checkpoint(1, frame.checkpoint_id)
+        restored = scheduler.get_agent(1)
+        assert restored is not None and len(restored.records) == 3 and restored.records[-1].id == 3
+        with pytest.raises(SchedulerError) as missing:
+            scheduler.restore_from_checkpoint(1, "missing")
+        assert missing.value.kind == "CheckpointNotFound"
+
+        scheduler.checkout(1, 7)
+        forked_id = scheduler.fork_session(1, None, "forked")
+        assert forked_id == 2
+        forked = scheduler.get_agent(forked_id)
+        assert forked is not None and len(forked.records) == 6 and forked.records[3].id == 7
+
+        scheduler.set_archived(1, True)
+        archived_entry = checkpointing.latest(store, 1)
+        assert archived_entry is not None
+        archived_view = checkpointing.view_of(archived_entry)
+        assert archived_view is not None and archived_view.archived
+        scheduler.set_archived(1, False)
+        unarchived_entry = checkpointing.latest(store, 1)
+        assert unarchived_entry is not None
+        unarchived_view = checkpointing.view_of(unarchived_entry)
+        assert unarchived_view is not None and not unarchived_view.archived
+
+        scheduler.set_archived(1, True)
+        scheduler.delete_session(1)
+        assert store.list(CheckpointQuery(config=CheckpointConfig(thread_id="session/1"))) == []
+    finally:
+        storage.close()
+
+
+def test_runtime_branch_and_checkpoint_methods(tmp_path: Path) -> None:
+    """Runtime 暴露 checkout/rewind/fork/version_of/list_checkpoints/restore_from_checkpoint。"""
+    path = str(tmp_path / "sessions.db")
+    storage = Storage.open(path)
+    try:
+        storage.save_cwd(1, str(tmp_path))
+        storage.append_turn(
+            1,
+            [
+                Record(1, None, 1, Input("a")),
+                Record(2, 1, 1, Assistant("b")),
+                Record(3, 2, 1, TurnEnd(Completed())),
+            ],
+        )
+        storage.rewind(1, 2, "rewind")
+        storage.append_turn(1, [Record(4, 2, 2, Input("new")), Record(5, 4, 2, TurnEnd(Completed()))])
+    finally:
+        storage.close()
+
+    runtime = Runtime.open(RuntimeConfig(database_path=path, cwd=str(tmp_path), prompt=Prompt.of("custom")))
+    try:
+        runtime.load_session(1)
+        agent = runtime.scheduler.get_agent(1)
+        assert agent is not None and agent.prompt.text == "custom"
+        assert runtime.version_of(1, 4, "input", 2) is not None
+        assert runtime.version_of(1, 1, "input", None) is not None
+
+        runtime.checkout_session(1, 3)
+        assert [r.id for r in runtime.load_history(1)] == [1, 2, 3]
+        runtime.checkout_session(1, 4)
+        assert [r.id for r in runtime.load_history(1)] == [1, 2, 4, 5]
+        runtime.rewind_session(1, 2)
+        assert [r.id for r in runtime.load_history(1)] == [1, 2]
+
+        forked = runtime.fork_session(1, None, None)
+        assert forked == 2
+        assert [r.id for r in runtime.load_history(forked)] == [1, 2]
+
+        runtime.set_archived(1, True)
+        frames = runtime.list_checkpoints(1)
+        assert len(frames) >= 1
+        view = checkpointing.view_of(frames[0])
+        assert view is not None and view.archived
+        restore_frame = frames[0]
+        runtime.set_archived(1, False)
+        runtime.restore_from_checkpoint(1, restore_frame.config.checkpoint_id)
     finally:
         runtime.close()

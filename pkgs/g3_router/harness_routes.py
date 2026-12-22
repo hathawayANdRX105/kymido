@@ -78,6 +78,7 @@ def _wrap(handler: RouteHandler) -> RouteHandler:
     """统一错误映射：把内部异常变成 `{"code","message"}` 信封。"""
 
     async def wrapped(request: web.Request) -> web.StreamResponse:
+        """统一错误映射：把内部异常变成 `{"code","message"}` 信封。"""
         try:
             response: web.StreamResponse = await handler(request)
             return response
@@ -207,6 +208,53 @@ async def handle_read(request: web.Request) -> web.StreamResponse:
     return await handle_session_action(request, SessionAction.READ)
 
 
+def _session_and_seq(body: object) -> tuple[int, int]:
+    """从请求体取 `{session_id, seq}`；缺失或类型不符抛 BadRequest。"""
+    if not isinstance(body, dict):
+        raise BadRequest()
+    raw_id = body.get("session_id")
+    raw_seq = body.get("seq")
+    if not isinstance(raw_id, str) or not (isinstance(raw_seq, int) and not isinstance(raw_seq, bool)):
+        raise BadRequest()
+    return parse_session_id(raw_id), raw_seq
+
+
+async def handle_checkout(request: web.Request) -> web.StreamResponse:
+    """POST /api/harness/session/checkout：会话内切换分支，`seq` 指向目标分支上的任意条目。"""
+    runtime = _runtime(request)
+    session_id, seq = _session_and_seq(await _json(request))
+    runtime.host.checkout_session(session_id, seq)
+    return web.json_response({})
+
+
+async def handle_rewind(request: web.Request) -> web.StreamResponse:
+    """POST /api/harness/session/rewind：回到当前路径上的 `seq`（0 表示空会话）。"""
+    runtime = _runtime(request)
+    session_id, seq = _session_and_seq(await _json(request))
+    runtime.host.rewind_session(session_id, seq)
+    return web.json_response({})
+
+
+async def handle_fork(request: web.Request) -> web.StreamResponse:
+    """POST /api/harness/session/fork：会话分叉，返回新会话 id。"""
+    runtime = _runtime(request)
+    body = await _json(request)
+    if not isinstance(body, dict):
+        raise BadRequest()
+    raw_id = body.get("session_id")
+    if not isinstance(raw_id, str):
+        raise BadRequest()
+    seq = body.get("seq")
+    if seq is not None and not (isinstance(seq, int) and not isinstance(seq, bool)):
+        raise BadRequest()
+    title = body.get("title")
+    if title is not None and not isinstance(title, str):
+        raise BadRequest()
+    session_id = parse_session_id(raw_id)
+    forked = runtime.host.fork_session(session_id, seq, title)
+    return web.json_response({"session_id": str(forked)})
+
+
 # ── 工作区与目录 ──────────────────────────────────────────
 
 
@@ -290,6 +338,9 @@ ROUTES: tuple[RouteSpec, ...] = (
     RouteSpec("POST", "/api/harness/session/delete", _wrap(handle_delete), Access.USER),
     RouteSpec("POST", "/api/harness/session/history", _wrap(handle_history), Access.USER),
     RouteSpec("POST", "/api/harness/session/read", _wrap(handle_read), Access.USER),
+    RouteSpec("POST", "/api/harness/session/checkout", _wrap(handle_checkout), Access.USER),
+    RouteSpec("POST", "/api/harness/session/rewind", _wrap(handle_rewind), Access.USER),
+    RouteSpec("POST", "/api/harness/session/fork", _wrap(handle_fork), Access.USER),
     RouteSpec("GET", "/api/harness/workspaces", _wrap(handle_workspaces), Access.USER),
     RouteSpec("POST", "/api/harness/workspaces", _wrap(handle_workspace_create), Access.USER),
     RouteSpec("POST", "/api/harness/dirs", _wrap(handle_directories), Access.USER),

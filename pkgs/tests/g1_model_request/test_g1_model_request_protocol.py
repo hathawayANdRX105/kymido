@@ -452,3 +452,18 @@ def test_responses_stream_decode_and_encode() -> None:
     assert b'"type":"response.completed"' in frames and b'"call_id":"c1"' in frames
     assert b'"usage"' in frames
     assert encoder.finish() == b""
+
+
+def test_chat_stream_encoder_densifies_tool_indices() -> None:
+    """上游跳号的工具索引被压成从 0 连续的 tool_calls[].index。"""
+    encoder = codec_for(Protocol.CHAT).new_stream_encoder()
+    seen: list[int] = []
+    for event in (
+        StreamEventIR(StreamKind.TOOL_CALL, index=1, tool_call=ToolCallIR("c1", "read", "")),
+        StreamEventIR(StreamKind.TOOL_CALL, index=1, tool_call=ToolCallIR("", "", "{}")),
+        StreamEventIR(StreamKind.TOOL_CALL, index=3, tool_call=ToolCallIR("c2", "bash", "")),
+        StreamEventIR(StreamKind.TOOL_CALL, index=3, tool_call=ToolCallIR("", "", "{}")),
+    ):
+        frame = loads(encoder.encode(event))
+        seen.append(frame["choices"][0]["delta"]["tool_calls"][0]["index"])
+    assert seen == [0, 0, 1, 1]

@@ -146,4 +146,4 @@ if [ "${KYMIDO_DEV_WATCH:-1}" = "1" ]; then
 ) &
   WATCH_PID=$!
 fi
-cd "${REPO_ROOT}/apps/mobile/web" && VITE_API_TARGET="http://127.0.0.1:${BACKEND_PORT}" pnpm dev --port "${FRONTEND_PORT}" --strictPort
+cd "${REPO_ROOT}/apps/mobile/web" && VITE_API_TARGET="http://127.0.0.1:${BACKEND_PORT}" pnpm dev --port "${FRONTEND_PORT}" --strictPort --host "${KYMIDO_DEV_HOST:-127.0.0.1}"

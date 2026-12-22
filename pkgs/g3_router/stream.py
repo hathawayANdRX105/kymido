@@ -49,6 +49,7 @@ class PromptStream:
         self._lock = threading.Lock()
 
     def start(self, loop: asyncio.AbstractEventLoop) -> None:
+        """在给定事件循环上启动后台线程并建立事件队列。"""
         self._loop = loop
         self._queue = asyncio.Queue()
         self._thread = threading.Thread(target=self._run, name=f"prompt-{self.session_id}", daemon=True)
@@ -56,6 +57,7 @@ class PromptStream:
 
     # ---- 取消 ----
     def request_cancel(self) -> None:
+        """请求取消当前 turn。"""
         with self._lock:
             self._cancel_requested = True
 
@@ -123,6 +125,7 @@ class PromptStream:
 
     # ---- 消费者（事件循环） ----
     async def iter_lines(self) -> AsyncIterator[bytes]:
+        """逐行产出 NDJSON 事件，流结束后停止。"""
         assert self._queue is not None
         while True:
             chunk = await self._queue.get()
@@ -141,6 +144,7 @@ class PromptStream:
         thinking: str,
         context_window: int,
     ) -> PromptStream:
+        """校验会话、占位 turn 并登记流；失败时中止已占位的 turn。"""
         session_id = parse_session_id(session_id_text)
         if runtime.has_stream(session_id):
             raise StreamBusy()

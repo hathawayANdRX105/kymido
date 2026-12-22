@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
 from typing import Protocol
 
@@ -14,10 +14,13 @@ class Risk(Enum):
 
 
 class Kind(Enum):
-    """工具参数类型：string / integer / boolean。"""
+    """工具参数类型：string / integer / number / boolean / array / object。"""
     STRING = "string"
     INTEGER = "integer"
+    NUMBER = "number"
     BOOLEAN = "boolean"
+    ARRAY = "array"
+    OBJECT = "object"
 
     def json_name(self) -> str:
         """Schema 里的类型名。"""
@@ -26,10 +29,15 @@ class Kind(Enum):
 
 @dataclass(frozen=True, slots=True)
 class Property:
-    """工具参数的一个属性：名称、类型与说明。"""
+    """工具参数的一个属性：名称、类型与说明。
+
+    `items` 仅对 array 有意义（元素类型）；`enum_values` 非空时限定 string 的允许值。
+    """
     name: str
     kind: Kind
     description: str
+    items: Kind | None = None
+    enum_values: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
