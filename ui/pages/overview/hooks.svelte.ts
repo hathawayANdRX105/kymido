@@ -8,11 +8,9 @@
 import { errorMessage, listTopUsers, listUsageTrend, type UsageTrendRowDto } from '$api'
 import { dayWindow, todayUtc, utcDayAfter } from '$helper/time.js'
 import {
-	buildTrend,
 	latestDayOf,
 	summarize,
 	type RangeDays,
-	type TrendChart,
 	type UsageTotals,
 	type OverviewView,
 } from './view_model.js'
@@ -49,7 +47,6 @@ export class OverviewStore {
 	anchor = $derived(latestDayOf(this.rows) ?? todayUtc())
 
 	view: OverviewView = $derived(summarize(this.rows, this.range, this.totals, this.anchor))
-	chart: TrendChart = $derived(buildTrend(this.rows, this.range, this.anchor))
 
 	async load(): Promise<void> {
 		const seq = ++this.#seq

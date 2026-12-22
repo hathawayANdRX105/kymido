@@ -6,6 +6,14 @@
 export type ModelTab = 'models' | 'channels' | 'combo'
 export const MODEL_TABS: readonly ModelTab[] = ['models', 'channels', 'combo']
 
+/** tab 栏右侧加号对应的新建动作；模型 tab 只做聚合，没有新建。 */
+export type ModelTabAddAction = 'channel' | 'combo' | null
+export function addActionForTab(tab: ModelTab): ModelTabAddAction {
+	if (tab === 'channels') return 'channel'
+	if (tab === 'combo') return 'combo'
+	return null
+}
+
 const OVERDRAG_PX = 90
 const SNAP_RATIO = 0.26
 const FLICK_MIN = 0.5

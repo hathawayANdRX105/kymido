@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { resolveTabTarget, tabDragOffset } from './model_tabs.js'
+import { addActionForTab, resolveTabTarget, tabDragOffset } from './model_tabs.js'
 
 const WIDTH = 400
 
@@ -22,5 +22,13 @@ describe('模型菜单 tab 横向拖拽', () => {
 		expect(resolveTabTarget(0, -30, WIDTH, -1.2, 0)).toBe(1)
 		expect(resolveTabTarget(0, -10, WIDTH, -1.2, 0)).toBe(0)
 		expect(resolveTabTarget(0, -30, WIDTH, -1.2, 500)).toBe(0)
+	})
+})
+
+describe('模型菜单 tab 的新建加号', () => {
+	it('渠道 tab 新建渠道，combo tab 新建 combo，模型 tab 无动作', () => {
+		expect(addActionForTab('channels')).toBe('channel')
+		expect(addActionForTab('combo')).toBe('combo')
+		expect(addActionForTab('models')).toBeNull()
 	})
 })

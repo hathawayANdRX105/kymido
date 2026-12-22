@@ -143,12 +143,24 @@ export interface HarnessDirListing {
 	dirs: HarnessDirEntry[]
 }
 
+/** 分支点版本：同一父节点、同 kind 的兄弟条目。 */
+export interface HarnessVersion {
+	index: number
+	count: number
+	prevSeq?: number | null
+	nextSeq?: number | null
+}
+
 /** 持久化消息分类；turn_end 表示回合终态，toolKind 只用于展示。 */
 export interface HarnessHistoryMessage {
 	seq: number
 	kind: 'input' | 'assistant' | 'final' | 'reasoning' | 'tool_call' | 'tool_result' | 'turn_end'
 	text: string
 	turnId?: number
+	/** 父条目 seq；编辑用户消息时从父节点重新分支。 */
+	parentSeq?: number | null
+	/** 用户消息在分支点上的版本。 */
+	version?: HarnessVersion | null
 	toolCallId?: string
 	toolName?: string
 	toolKind?: ChatToolKind
@@ -295,6 +307,25 @@ export async function harnessHistory(sessionId: string): Promise<HarnessHistoryM
 
 export async function harnessMarkRead(sessionId: string): Promise<void> {
 	await postJson('/api/harness/session/read', { session_id: sessionId })
+}
+
+/** 会话内切换分支：seq 指向目标分支上的任意条目。 */
+export async function harnessCheckoutSession(sessionId: string, seq: number): Promise<void> {
+	await postJson('/api/harness/session/checkout', { session_id: sessionId, seq })
+}
+
+/** 回到当前路径上的 seq（0 表示空会话）；之后发送形成新分支。 */
+export async function harnessRewindSession(sessionId: string, seq: number): Promise<void> {
+	await postJson('/api/harness/session/rewind', { session_id: sessionId, seq })
+}
+
+/** 分叉会话：seq 省略时取当前 head；返回新会话 id。 */
+export async function harnessForkSession(sessionId: string, seq?: number): Promise<string> {
+	const body = await postJson<{ session_id?: string }>('/api/harness/session/fork', {
+		session_id: sessionId,
+		...(seq == null ? {} : { seq }),
+	})
+	return body.session_id ?? ''
 }
 
 /** 取消指定会话的 turn；用于页面重载后恢复 running 状态时没有本地 transport 的情况。 */

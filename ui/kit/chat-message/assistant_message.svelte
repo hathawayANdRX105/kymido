@@ -10,6 +10,7 @@
 	import { t } from '$i18n/index.svelte.js'
 	import ChainEntry from './chain_entry.svelte'
 	import ChainSummary from './chain_summary.svelte'
+	import ErrorStep from './error_step.svelte'
 	import MessageTray from './message_tray.svelte'
 	import { MessageTrayState } from './message_tray_state.svelte.js'
 	import TextPart from './text_part.svelte'
@@ -202,9 +203,9 @@
 		<span class="sr-only" role="status">{t('kit.chat.thinking')}</span>
 	{/if}
 
-	<!-- 终态提示 -->
+	<!-- 终态提示：错误用与工具步骤一致的可展开面板展示，不进入模型上下文 -->
 	{#if message.error}
-		<p class="text-xs text-destructive">{message.error}</p>
+		<ErrorStep error={message.error} />
 	{/if}
 	{#if message.status === 'stopped'}
 		<p class="text-xs text-muted-foreground">{t('kit.chat.stopped')}</p>

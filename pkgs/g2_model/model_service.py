@@ -19,8 +19,7 @@ from .routing_config import validate_routing
 _COLUMNS = (
     "CAST(m.key AS TEXT) AS key, m.alias, m.description, m.upstream, m.owner, m.api_key, m.masked_key, m.model_type, "
     "m.base_url, m.llm_icon, m.capabilities, m.speed, m.rating, m.usage_count, m.max_tokens, "
-    "m.is_vision, m.is_tool, m.status, m.input_per_1k, m.output_per_1k, "
-    "m.multiplier, m.context_window, m.routing, m.created_at, m.updated_at"
+    "m.is_vision, m.is_tool, m.status, m.context_window, m.routing, m.created_at, m.updated_at"
 )
 
 
@@ -46,9 +45,6 @@ class ModelView:
     is_vision: bool
     is_tool: bool
     status: int
-    input_per_1k: float
-    output_per_1k: float
-    multiplier: float
     context_window: int | None
     routing: Any
     created_at: str
@@ -95,9 +91,6 @@ def _model_view(row: Any) -> ModelView:
         is_vision=bool(row["is_vision"]),
         is_tool=bool(row["is_tool"]),
         status=int(row["status"]),
-        input_per_1k=float(row["input_per_1k"]),
-        output_per_1k=float(row["output_per_1k"]),
-        multiplier=float(row["multiplier"]),
         context_window=None if row["context_window"] is None else int(row["context_window"]),
         routing=routing,
         created_at=row["created_at"],
@@ -125,7 +118,7 @@ def _validate_llm_icon(icon: object) -> None:
             raise ModelError("bad_llm_icon", "llm_icon is invalid")
 
 
-def _validate(alias: object, upstream: object, status: object, speed: object, input_price: object, output_price: object, multiplier: object, max_tokens: object, context_window: object) -> None:
+def _validate(alias: object, upstream: object, status: object, speed: object, max_tokens: object, context_window: object) -> None:
     """校验模型数值/字符串字段；不合法抛 ModelError（message 为固定文本）。"""
     if not (isinstance(alias, str) and 1 <= len(alias) <= 128):
         raise ModelError("bad_alias", "invalid alias")
@@ -135,12 +128,6 @@ def _validate(alias: object, upstream: object, status: object, speed: object, in
         raise ModelError("bad_status", "status must be 0 or 1")
     if not (isinstance(speed, (int, float)) and not isinstance(speed, bool) and _is_finite(speed) and speed >= 0):
         raise ModelError("bad_speed", "speed must be >= 0")
-    if not (isinstance(input_price, (int, float)) and not isinstance(input_price, bool) and _is_finite(input_price) and input_price >= 0):
-        raise ModelError("bad_input_price", "price must be >= 0")
-    if not (isinstance(output_price, (int, float)) and not isinstance(output_price, bool) and _is_finite(output_price) and output_price >= 0):
-        raise ModelError("bad_output_price", "price must be >= 0")
-    if not (isinstance(multiplier, (int, float)) and not isinstance(multiplier, bool) and _is_finite(multiplier) and multiplier > 0):
-        raise ModelError("bad_multiplier", "multiplier must be > 0")
     if not (isinstance(max_tokens, int) and not isinstance(max_tokens, bool) and max_tokens >= 0):
         raise ModelError("bad_max_tokens", "max_tokens must be >= 0")
     match context_window:
@@ -214,12 +201,9 @@ class ModelService:
         upstream = body.get("upstream")
         status = body.get("status", 1)
         speed = body.get("speed", 0)
-        input_per_1k = body.get("input_per_1k", 0)
-        output_per_1k = body.get("output_per_1k", 0)
-        multiplier = body.get("multiplier", 1)
         max_tokens = body.get("max_tokens", 0)
         context_window = body.get("context_window")
-        _validate(alias, upstream, status, speed, input_per_1k, output_per_1k, multiplier, max_tokens, context_window)
+        _validate(alias, upstream, status, speed, max_tokens, context_window)
 
         llm_icon = body.get("llm_icon")
         _validate_llm_icon(llm_icon)
@@ -250,9 +234,6 @@ class ModelService:
             int(bool(body.get("is_vision", False))),
             int(bool(body.get("is_tool", False))),
             int(status),
-            float(input_per_1k),
-            float(output_per_1k),
-            float(multiplier),
             context_window,
             json.dumps(routing, ensure_ascii=False),
             stamp,
@@ -268,8 +249,8 @@ class ModelService:
         try:
             return self.db.insert(
                 "INSERT INTO api_models (alias, description, upstream, owner, llm_icon, api_key, masked_key, model_type, base_url, "
-                "capabilities, speed, rating, max_tokens, is_vision, is_tool, status, input_per_1k, output_per_1k, multiplier, "
-                "context_window, routing, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "capabilities, speed, rating, max_tokens, is_vision, is_tool, status, "
+                "context_window, routing, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 params,
             )
         except Exception as exc:  # noqa: BLE001 - 唯一约束冲突归为别名占用
@@ -284,7 +265,7 @@ class ModelService:
             raise ModelError("not_found", "model not found")
         alias = self._resolve_update_alias(body, current.alias)
         fields = self._merged_fields(body, current)
-        _validate(alias, fields["upstream"], fields["status"], fields["speed"], fields["input_per_1k"], fields["output_per_1k"], fields["multiplier"], fields["max_tokens"], fields["context_window"])
+        _validate(alias, fields["upstream"], fields["status"], fields["speed"], fields["max_tokens"], fields["context_window"])
         _validate_llm_icon(fields["llm_icon"])
         usage_count = fields["usage_count"]
         if not (isinstance(usage_count, int) and not isinstance(usage_count, bool) and usage_count >= 0):
@@ -326,9 +307,6 @@ class ModelService:
             "is_vision": Patch.from_body(body, "is_vision").resolve(current.is_vision),
             "is_tool": Patch.from_body(body, "is_tool").resolve(current.is_tool),
             "status": Patch.from_body(body, "status").resolve(current.status),
-            "input_per_1k": Patch.from_body(body, "input_per_1k").resolve(current.input_per_1k),
-            "output_per_1k": Patch.from_body(body, "output_per_1k").resolve(current.output_per_1k),
-            "multiplier": Patch.from_body(body, "multiplier").resolve(current.multiplier),
             "context_window": Patch.from_body(body, "context_window").resolve_nullable(current.context_window),
             "capabilities": Patch.from_body(body, "capabilities").resolve(current.capabilities),
             "rating": Patch.from_body(body, "rating").resolve(current.rating),
@@ -361,9 +339,6 @@ class ModelService:
             int(bool(f["is_vision"])),
             int(bool(f["is_tool"])),
             int(f["status"]),
-            float(f["input_per_1k"]),
-            float(f["output_per_1k"]),
-            float(f["multiplier"]),
             f["context_window"],
             json.dumps(f["routing"], ensure_ascii=False),
             masked,
@@ -376,7 +351,7 @@ class ModelService:
             self.db.execute(
                 "UPDATE api_models SET alias = ?, description = ?, upstream = ?, owner = ?, llm_icon = ?, model_type = ?, base_url = ?, "
                 "capabilities = ?, speed = ?, rating = ?, usage_count = ?, max_tokens = ?, is_vision = ?, is_tool = ?, status = ?, "
-                "input_per_1k = ?, output_per_1k = ?, multiplier = ?, context_window = ?, routing = ?, masked_key = ?, "
+                "context_window = ?, routing = ?, masked_key = ?, "
                 "api_key = CASE WHEN ? THEN ? ELSE api_key END, updated_at = ? WHERE key = ?",
                 params,
             )

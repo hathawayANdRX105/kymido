@@ -1,7 +1,8 @@
 <script lang="ts">
 	// 渠道弹窗「调度模型」分区：模型卡片网格，点卡片展开模型参数面板
-	// （上下文窗口 / 单次最多输出 / 推理强度 / 输入类型——目前只有 UI，字段尚未接后端），
-	// 以及获取/全删/清理三个操作。上游拉取状态与展开态都在本组件。
+	// （上下文窗口 / 单次最多输出 / 推理强度 / 输入类型——每个模型各自一份草稿，目前只有 UI，字段尚未接后端），
+	// 以及获取/全删/清理三个操作。上游拉取后不自动导入全部模型，而是放进可筛选的上游模型面板逐个点选。
+	// 上游拉取状态、筛选关键词与展开态都在本组件。
 	import { FormPanel } from '$kit/form-panel/index.js'
 	import { CopyButton } from '$kit/action-icon/index.js'
 	import { IconButton } from '$kit/icon-button/index.js'
@@ -14,10 +15,33 @@
 	import { t } from '$i18n/index.svelte.js'
 	import { errorMessage, fetchChannelModels, type ModelAliasDto } from '$api'
 	import MotionSwap from '$shell/motion_swap.svelte'
-	import { isMissingModel, keepFetchedModels, mergeFetchedModels } from './model_utils.js'
+	import {
+		MODEL_CONTEXT_OPTIONS,
+		MODEL_EFFORT_LEVELS,
+		MODEL_OUTPUT_OPTIONS,
+		isMissingModel,
+		keepFetchedModels,
+		mergeFetchedModels,
+	} from './model_utils.js'
+	import {
+		applyCapabilities,
+		applyContextChoice,
+		applyEfforts,
+		applyOutputChoice,
+		contextOptionLabel,
+		defaultModelConfig,
+		filterFetchedModels,
+		modelConfigSummary,
+		outputOptionLabel,
+		toggleAllCapabilities as toggleAllCapabilitiesFor,
+		toggleAllEfforts as toggleAllEffortsFor,
+		toggleFetchedModel as toggleFetchedSelection,
+		type ModelConfig,
+	} from './model_config.js'
 
 	let {
 		selectedModels = $bindable([]),
+		modelConfigs = $bindable({}),
 		editing = null,
 		channelType = 'openai',
 		baseUrl = '',
@@ -27,6 +51,8 @@
 		routeAliases = null,
 	}: {
 		selectedModels?: string[]
+		/** 每个模型自己的参数草稿（上下文 / 输出 / 推理强度 / 输入类型 + 当前选项）。 */
+		modelConfigs?: Record<string, ModelConfig>
 		editing?: ChannelEditingRef | null
 		channelType?: string
 		baseUrl?: string
@@ -48,78 +74,70 @@
 	let hasFetchedModels = $state(false)
 	let fetchingModels = $state(false)
 	let fetchError = $state<string | null>(null)
+	// 获取模型后的筛选关键词：只过滤上游列表，不影响已选模型。
+	let fetchedFilter = $state('')
 	// 展开态的模型 id：仅被点击的那一个展开，其余保持收起。
 	let expandedModel = $state<string | null>(null)
 
 	// ── 模型参数面板的选项与草稿（仅 UI 展示，暂不接后端字段） ──
-	const effortLevels = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra']
+	const effortLevels: readonly string[] = MODEL_EFFORT_LEVELS
 	const effortOptions = effortLevels.map((level) => ({ label: level, value: level }))
 	const capabilityOptions = [
 		{ label: t('harness.models.config.text'), value: 'text' },
 		{ label: t('harness.models.config.vision'), value: 'vision' },
 	]
-	const contextOptions = [64000, 128000, 256000, 262000, 500000, 1000000, 1020000].map((value) => ({
-		label: `${value / 1000}k`.replace('1000k', '1m').replace('1020k', '1.02m'),
+	const contextOptions = MODEL_CONTEXT_OPTIONS.map((value) => ({
+		label: contextOptionLabel(value),
 		value: String(value),
 	}))
 	contextOptions.push({ label: t('harness.models.config.custom'), value: 'custom' })
-	const outputOptions = [1000, 2000, 3620, 4000, 8000, 16000, 32000].map((value) => ({
-		label: `${Number((value / 1000).toFixed(2))}k`,
+	const outputOptions = MODEL_OUTPUT_OPTIONS.map((value) => ({
+		label: outputOptionLabel(value),
 		value: String(value),
 	}))
 	outputOptions.push({ label: t('harness.models.config.custom'), value: 'custom' })
 
-	let draft = $state({
-		context_window: 128000,
-		output_max: 0,
-		efforts: ['low'] as string[],
-		capabilities: ['text'] as string[],
-	})
-	let contextChoice = $state<string[]>(['128000'])
-	let outputChoice = $state<string[]>(['custom'])
+	// 每个模型各自持有一份参数草稿（上下文 / 输出 / 推理强度 / 输入类型与当前选项），互不共用。
+	/** 只读读取模型配置；未展开过的模型返回默认值。 */
+	function readConfig(modelId: string): ModelConfig {
+		return modelConfigs[modelId] ?? defaultModelConfig()
+	}
 
-	// 上下文/输出是单值：多选组件只保留最后点中的一项；全取消时回到自定义。
-	$effect(() => {
-		if (contextChoice.length > 1) contextChoice = [contextChoice[contextChoice.length - 1]]
-		else if (contextChoice.length === 0) contextChoice = ['custom']
-	})
-	$effect(() => {
-		const choice = contextChoice[0]
-		if (!choice || choice === 'custom') return
-		draft.context_window = Number(choice)
-	})
-	$effect(() => {
-		if (outputChoice.length > 1) outputChoice = [outputChoice[outputChoice.length - 1]]
-		else if (outputChoice.length === 0) outputChoice = ['custom']
-	})
-	$effect(() => {
-		const choice = outputChoice[0]
-		if (!choice || choice === 'custom') return
-		draft.output_max = Number(choice)
-	})
-	// effort 与能力至少各留一项。
-	$effect(() => {
-		if (draft.efforts.length === 0) draft.efforts = ['low']
-	})
-	$effect(() => {
-		if (draft.capabilities.length === 0) draft.capabilities = ['text']
-	})
+	/** 写入前确保该模型有自己的独立配置。 */
+	function ensureConfig(modelId: string): ModelConfig {
+		modelConfigs[modelId] ??= defaultModelConfig()
+		return modelConfigs[modelId]
+	}
 
 	/** 卡片第二行摘要：上下文 · 能力 · 推理强度范围。 */
-	function modelSummary(): string {
-		const context =
-			draft.context_window >= 1000000
-				? `${Number((draft.context_window / 1000000).toFixed(2))}m`
-				: `${Math.round(draft.context_window / 1000)}k`
-		const parts = [context]
-		if (draft.capabilities.includes('text')) parts.push('text')
-		if (draft.capabilities.includes('vision')) parts.push('image')
-		if (draft.efforts.length > 0) {
-			const first = draft.efforts[0]
-			const last = draft.efforts[draft.efforts.length - 1]
-			parts.push(first === last ? first : `${first} · ${last}`)
-		}
-		return parts.join(' · ')
+	function modelSummary(modelId: string): string {
+		return modelConfigSummary(readConfig(modelId))
+	}
+
+	/** 上下文选项变更：单选；再次点选当前项时清空（恢复默认样式）。 */
+	function setContextChoice(modelId: string, next: string[]): void {
+		applyContextChoice(ensureConfig(modelId), next)
+	}
+
+	/** 输出上限选项变更：单选；再次点选当前项时清空（恢复默认样式）。 */
+	function setOutputChoice(modelId: string, next: string[]): void {
+		applyOutputChoice(ensureConfig(modelId), next)
+	}
+
+	function setEfforts(modelId: string, next: string[]): void {
+		applyEfforts(ensureConfig(modelId), next)
+	}
+
+	function setCapabilities(modelId: string, next: string[]): void {
+		applyCapabilities(ensureConfig(modelId), next)
+	}
+
+	function toggleAllEfforts(modelId: string): void {
+		toggleAllEffortsFor(ensureConfig(modelId))
+	}
+
+	function toggleAllCapabilities(modelId: string): void {
+		toggleAllCapabilitiesFor(ensureConfig(modelId))
 	}
 
 	function isMissingFromUpstream(id: string): boolean {
@@ -132,22 +150,47 @@
 	}
 
 	function toggleModel(id: string): void {
-		expandedModel = expandedModel === id ? null : id
+		if (expandedModel === id) {
+			expandedModel = null
+			return
+		}
+		ensureConfig(id)
+		expandedModel = id
 	}
 
 	function removeModel(id: string): void {
 		selectedModels = selectedModels.filter((item) => item !== id)
+		delete modelConfigs[id]
 		if (expandedModel === id) expandedModel = null
 	}
 	function removeAllModels(): void {
 		selectedModels = []
+		modelConfigs = {}
 		expandedModel = null
 	}
 	function cleanupMissingModels(): void {
 		if (!hasFetchedModels) return
 		const removed = selectedModels.filter((id) => !fetchedModels.includes(id))
 		selectedModels = keepFetchedModels(selectedModels, fetchedModels)
+		for (const id of removed) delete modelConfigs[id]
 		if (expandedModel !== null && removed.includes(expandedModel)) expandedModel = null
+	}
+
+	/** 上游列表的可见部分：按名称筛选。 */
+	const filteredFetchedModels = $derived(filterFetchedModels(fetchedModels, fetchedFilter))
+
+	/** 添加/移除一个上游模型：已选的点击后移除，未选的点击后加入已选列表。 */
+	function toggleFetchedModel(id: string): void {
+		if (selectedModels.includes(id)) {
+			removeModel(id)
+			return
+		}
+		selectedModels = toggleFetchedSelection(selectedModels, id)
+	}
+
+	/** 把筛选后的上游模型全部加入已选列表。 */
+	function addFilteredModels(): void {
+		selectedModels = mergeFetchedModels(selectedModels, filteredFetchedModels)
 	}
 
 	// 密钥按行解析（与基本信息分区同一规则）。
@@ -177,9 +220,10 @@
 				api_key: firstKey || undefined,
 				settings,
 			})
+			// 拉取后不直接导入全部模型：放进筛选面板让用户逐个点选。
 			fetchedModels = upstream
 			hasFetchedModels = true
-			selectedModels = mergeFetchedModels(selectedModels, upstream)
+			fetchedFilter = ''
 			if (upstream.length === 0) {
 				fetchError = t('relay.channels.form.fetch_models_empty')
 			}
@@ -212,6 +256,7 @@
 				{#each selectedModels as modelId (modelId)}
 					{@const missing = isMissingFromUpstream(modelId)}
 					{@const expanded = expandedModel === modelId}
+					{@const config = readConfig(modelId)}
 					<button
 						type="button"
 						data-model={modelId}
@@ -228,7 +273,7 @@
 						onclick={() => toggleModel(modelId)}
 					>
 						<span class="truncate font-mono text-[0.7rem] font-medium">{modelId}</span>
-						<span class="w-full truncate text-[0.6rem] text-muted-foreground">{modelSummary()}</span>
+						<span class="w-full truncate text-[0.6rem] text-muted-foreground">{modelSummary(modelId)}</span>
 					</button>
 
 					{#if expanded}
@@ -256,29 +301,49 @@
 							</div>
 							<EditorField description={t('harness.models.config.context_window')}>
 								<div class="flex flex-col gap-2">
-									<MultiSelectEditor options={contextOptions} bind:value={contextChoice} size="sm" buttonClass="min-h-0 px-2 py-1" />
-									{#if contextChoice[0] === 'custom'}
-										<Input type="number" min={0} bind:value={draft.context_window} class="h-8 text-xs" />
+									<MultiSelectEditor
+										options={contextOptions}
+										value={config.contextChoice}
+										selectionMode="single"
+										size="sm"
+										buttonClass="min-h-0 px-2 py-1"
+										onvaluechange={(next) => setContextChoice(modelId, next)}
+									/>
+									{#if config.contextChoice[0] === 'custom'}
+										<Input type="number" min={0} bind:value={config.context_window} class="h-8 text-xs" />
 									{/if}
 								</div>
 							</EditorField>
 							<EditorField description={t('harness.models.config.output_limit')}>
 								<div class="flex flex-col gap-2">
-									<MultiSelectEditor options={outputOptions} bind:value={outputChoice} size="sm" buttonClass="min-h-0 px-2 py-1" />
-									{#if outputChoice[0] === 'custom'}
-										<Input type="number" min={0} bind:value={draft.output_max} class="h-8 text-xs" />
+									<MultiSelectEditor
+										options={outputOptions}
+										value={config.outputChoice}
+										selectionMode="single"
+										size="sm"
+										buttonClass="min-h-0 px-2 py-1"
+										onvaluechange={(next) => setOutputChoice(modelId, next)}
+									/>
+									{#if config.outputChoice[0] === 'custom'}
+										<Input type="number" min={0} bind:value={config.output_max} class="h-8 text-xs" />
 									{/if}
 								</div>
 							</EditorField>
 							<EditorField description={t('harness.models.config.effort')}>
 								<div class="flex items-start gap-2">
 									<div class="min-w-0 flex-1">
-										<MultiSelectEditor options={effortOptions} bind:value={draft.efforts} size="sm" buttonClass="min-h-0 px-2 py-1" />
+										<MultiSelectEditor
+											options={effortOptions}
+											value={config.efforts}
+											size="sm"
+											buttonClass="min-h-0 px-2 py-1"
+											onvaluechange={(next) => setEfforts(modelId, next)}
+										/>
 									</div>
 									<button
 										type="button"
 										class="h-8 shrink-0 rounded-lg border border-dashed border-line-default px-2 text-xs font-medium text-muted-foreground hover:border-line-hover hover:text-foreground"
-										onclick={() => (draft.efforts = draft.efforts.length === effortLevels.length ? [draft.efforts[0] ?? effortLevels[0]] : [...effortLevels])}
+										onclick={() => toggleAllEfforts(modelId)}
 									>
 										{t('harness.models.config.select_all')}
 									</button>
@@ -287,12 +352,18 @@
 							<EditorField description={t('harness.models.config.capability')}>
 								<div class="flex items-start gap-2">
 									<div class="min-w-0 flex-1">
-										<MultiSelectEditor options={capabilityOptions} bind:value={draft.capabilities} size="sm" buttonClass="min-h-0 px-2 py-1" />
+										<MultiSelectEditor
+											options={capabilityOptions}
+											value={config.capabilities}
+											size="sm"
+											buttonClass="min-h-0 px-2 py-1"
+											onvaluechange={(next) => setCapabilities(modelId, next)}
+										/>
 									</div>
 									<button
 										type="button"
 										class="h-8 shrink-0 rounded-lg border border-dashed border-line-default px-2 text-xs font-medium text-muted-foreground hover:border-line-hover hover:text-foreground"
-										onclick={() => (draft.capabilities = draft.capabilities.length === capabilityOptions.length ? [draft.capabilities[0] ?? capabilityOptions[0].value] : capabilityOptions.map((option) => option.value))}
+										onclick={() => toggleAllCapabilities(modelId)}
 									>
 										{t('harness.models.config.select_all')}
 									</button>
@@ -346,6 +417,57 @@
 				{t('relay.channels.form.models_cleanup')}
 			</Button>
 		</div>
+		{#if hasFetchedModels && fetchedModels.length > 0}
+			<div class="flex flex-col gap-2 rounded-lg border border-border/60 bg-muted/20 p-2" data-testid="fetched-models-panel">
+				<p class="text-[0.68rem] font-medium text-muted-foreground">
+					{t('relay.channels.form.fetched_models')}
+					<span class="font-mono">({filteredFetchedModels.length}/{fetchedModels.length})</span>
+				</p>
+				<div class="flex items-center gap-2">
+					<Input
+						class="h-7 text-xs"
+						wrapperClass="min-w-0 flex-1"
+						placeholder={t('relay.channels.form.fetched_filter')}
+						aria-label={t('relay.channels.form.fetched_filter')}
+						bind:value={fetchedFilter}
+					/>
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						class="h-7 shrink-0 px-2 text-[0.68rem]"
+						disabled={filteredFetchedModels.length === 0}
+						aria-label={t('relay.channels.form.fetched_add_filtered')}
+						onclick={addFilteredModels}
+					>
+						<Icon name="plus" size={12} />
+						{t('relay.channels.form.fetched_add_filtered')}
+					</Button>
+				</div>
+				<div class="grid max-h-40 grid-cols-2 gap-1 overflow-y-auto">
+					{#each filteredFetchedModels as modelId (modelId)}
+						{@const picked = selectedModels.includes(modelId)}
+						<button
+							type="button"
+							class={cn(
+								'flex min-w-0 items-center justify-between gap-1 rounded border px-2 py-1 text-left font-mono text-[0.62rem] transition-colors',
+								picked
+									? 'border-foreground/25 bg-accent/60 text-foreground'
+									: 'border-border/70 bg-background/40 text-muted-foreground hover:bg-accent/40',
+							)}
+							aria-pressed={picked}
+							title={modelId}
+							onclick={() => toggleFetchedModel(modelId)}
+						>
+							<span class="truncate">{modelId}</span>
+							{#if picked}<Icon name="check" size={12} class="shrink-0" />{/if}
+						</button>
+					{:else}
+						<p class="px-1 py-2 text-xs text-muted-foreground">{t('relay.channels.form.fetched_empty')}</p>
+					{/each}
+				</div>
+			</div>
+		{/if}
 		{#if fetchError}
 			<div class="flex justify-center">
 				<Alert variant="destructive" class="w-fit max-w-full items-center gap-2 px-3 py-2 text-xs">

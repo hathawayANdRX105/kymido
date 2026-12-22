@@ -2,6 +2,7 @@
 // 无请求，无响应式状态。
 // 由 hooks.svelte.ts 调用并写回页面状态。
 import type { ChatMessageState as ChatMessage, ChatStatus } from '$kit/chat-message/index.js'
+import { channelModelConfig, type ChannelModel, type HarnessModelView } from '$api'
 import type {
 	ChatStreamEvent,
 	HarnessHistoryMessage,
@@ -258,11 +259,16 @@ export function messagesFromHistory(history: HarnessHistoryMessage[]): ChatMessa
 			previousAssistantText = null
 		}
 		switch (entry.kind) {
-			case 'input':
+			case 'input': {
 				current = null
 				currentIndex = -1
-				messages.push(createUserMessage(entry.text))
+				const message = createUserMessage(entry.text)
+				message.seq = entry.seq
+				message.parentSeq = entry.parentSeq ?? null
+				if (entry.version) message.version = entry.version
+				messages.push(message)
 				break
+			}
 			case 'assistant':
 			case 'reasoning':
 				updateCurrent({
@@ -407,19 +413,49 @@ export const thinkingLevels: ThinkingLevel[] = [
 	'ultra',
 ]
 
+/** 模型菜单可选的思考档位：由弱到强，不含 ultra。 */
+export const selectableThinkingLevels: ThinkingLevel[] = ['off', 'low', 'medium', 'high', 'xhigh', 'max']
+
+/** 默认思考程度：max。 */
+export const DEFAULT_THINKING: ThinkingLevel = 'max'
+
 /** 只保留已知档位并按由弱到强排序。 */
 export function sortEfforts(efforts: readonly ThinkingLevel[]): ThinkingLevel[] {
 	return thinkingLevels.filter((level) => efforts.includes(level))
 }
 
-/** 把思考程度收敛到模型支持的档位：不支持 effort 为 off，未配置过的档位取最高档。 */
+/** 模型可选的思考档位：声明了 effort 时只用声明的（剔除 ultra），没声明时允许全部可选档位。 */
+export function effortsForModel(efforts: readonly ThinkingLevel[]): ThinkingLevel[] {
+	const declared = sortEfforts(efforts).filter((level) => level !== 'ultra')
+	return declared.length > 0 ? declared : [...selectableThinkingLevels]
+}
+
+/** 把思考程度收敛到模型支持的档位：未支持的取最高可选档（默认 max）。 */
 export function effectiveThinking(
 	efforts: readonly ThinkingLevel[],
 	current: ThinkingLevel,
 ): ThinkingLevel {
-	const supported = sortEfforts(efforts)
-	if (supported.length === 0) return 'off'
+	const supported = effortsForModel(efforts)
 	return supported.includes(current) ? current : supported[supported.length - 1]
+}
+
+/** 渠道模型条目里声明的思考档位：只保留可选档位（不含 ultra）。 */
+export function effortsFromConfig(efforts: readonly string[] | undefined): ThinkingLevel[] {
+	if (!efforts || efforts.length === 0) return []
+	return selectableThinkingLevels.filter((level) => efforts.includes(level))
+}
+
+/** 渠道模型条目（channel.models JSON）→ 模型视图的配置字段。 */
+export function modelConfigFields(
+	entry: ChannelModel,
+): Pick<HarnessModelView, 'context_window' | 'output_max' | 'efforts' | 'supports_vision'> {
+	const config = channelModelConfig(entry)
+	return {
+		context_window: config.context_window ?? 0,
+		output_max: config.output_max ?? 0,
+		efforts: effortsFromConfig(config.efforts),
+		supports_vision: config.capabilities?.includes('vision') ?? false,
+	}
 }
 
 // ── 上下文用量估算 ───────────────────────────────────────

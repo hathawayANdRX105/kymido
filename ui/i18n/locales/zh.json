@@ -397,7 +397,7 @@
         "context_range_invalid": "上下文窗口必须是 0 到 1100000 之间的整数，留空可清除。",
         "pricing_invalid": "价格必须是有限的非负数。",
         "section_identity": "基本信息",
-        "section_pricing": "价格"
+        "section_pricing": "接入地址"
       },
       "notice": {
         "saved": "已保存",
@@ -630,6 +630,10 @@
         "fetch_models": "获取模型",
         "fetching_models": "获取中...",
         "fetch_models_empty": "上游未返回模型",
+        "fetched_models": "上游模型",
+        "fetched_filter": "筛选模型名称…",
+        "fetched_add_filtered": "添加全部",
+        "fetched_empty": "没有匹配的模型",
         "headers": "请求头",
         "headers_hint": "发往上游要带哪些自定义请求头？",
         "header_preset": "套用请求头预设",
@@ -1360,7 +1364,8 @@
         "cancel": "取消",
         "model_count": "x{count}",
         "icon": "渠道图标",
-        "add_channel": "添加渠道"
+        "add_channel": "添加渠道",
+        "add_combo": "添加 combo"
       }
     }
   },
@@ -1369,6 +1374,7 @@
       "thinking": "正在思考",
       "reasoning_active": "Thinking",
       "reasoning_done": "Thought",
+      "error": "错误",
       "stopped": "已停止",
       "max_iters": "已达到轮次上限，未生成最终回答。",
       "copy": "复制",
@@ -1389,7 +1395,10 @@
         "send": "发送",
         "running": "运行中"
       },
-      "final_missing": "本轮已结束，但没有最终回答。"
+      "final_missing": "本轮已结束，但没有最终回答。",
+      "edit": "编辑",
+      "previous_version": "上一版本",
+      "next_version": "下一版本"
     },
     "icon_picker": {
       "search": "搜索图标",

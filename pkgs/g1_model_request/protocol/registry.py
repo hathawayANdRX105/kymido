@@ -115,8 +115,14 @@ def codec_for(protocol: Protocol) -> Codec:
     return codec
 
 
+# 这些子路径不是补全接口（只统计 token），必须原样转发，不能被前缀匹配成对话请求。
+_PASSTHROUGH_PATHS = frozenset({"/v1/messages/count_tokens", "/v1/responses/input_tokens"})
+
+
 def protocol_for_path(path: str) -> Protocol:
-    """入站路径 → 协议；未知路径是 passthrough。"""
+    """入站路径 → 协议；未知路径与 token 计数子路径是 passthrough。"""
+    if path in _PASSTHROUGH_PATHS:
+        return Protocol.PASSTHROUGH
     for prefix, protocol in _PATH_PROTOCOLS:
         if path == prefix or path.startswith(prefix + "/"):
             return protocol

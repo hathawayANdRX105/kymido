@@ -58,6 +58,14 @@ export interface ChatToolPart {
 /** 助手输出按事件顺序保留普通文本、最终报告、思考和工具。 */
 export type ChatMessagePart = ChatTextPart | ChatFinalPart | ChatReasoningPart | ChatToolPart
 
+/** 用户消息在分支点上的版本：同一父节点下同 kind 的兄弟。 */
+export interface ChatVersion {
+	index: number
+	count: number
+	prevSeq?: number | null
+	nextSeq?: number | null
+}
+
 export interface ChatMessage {
 	id: string
 	role: ChatRole
@@ -68,6 +76,11 @@ export interface ChatMessage {
 	error?: string
 	/** Harness 持久化的回合耗时（毫秒）；历史缺失时不显示。 */
 	elapsedMs?: number
+	/** 历史条目的存储位置；实时消息没有。 */
+	seq?: number
+	parentSeq?: number | null
+	/** 用户消息在分支点上的版本。 */
+	version?: ChatVersion
 }
 
 export function chatMessageKind(role: ChatRole): ChatMessageKind {

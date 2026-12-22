@@ -8,6 +8,7 @@ import {
 	type HarnessModelView,
 } from '$api'
 import { compactBaseUrl, truncateLabel } from './channel_url.js'
+import { modelConfigFields } from './view_model.js'
 
 export interface ModelCard {
 	id: string
@@ -52,11 +53,8 @@ export function buildModelCards(
 			const model: HarnessModelView = {
 				model: name,
 				alias: name,
-				context_window: 0,
-				output_max: 0,
-				efforts: [],
+				...modelConfigFields(entry),
 				supports_text: true,
-				supports_vision: false,
 				configured: false,
 				base_url: channel.base_url,
 				source_key: channel.key,

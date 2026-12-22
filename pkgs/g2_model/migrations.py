@@ -12,6 +12,5 @@ MIGRATIONS: tuple[Migration, ...] = (
     Migration("0001_channel", (_MIGRATIONS_DIR / "0001_channel.sql").read_text(encoding="utf-8")),
     Migration("0002_models", (_MIGRATIONS_DIR / "0002_models.sql").read_text(encoding="utf-8")),
     Migration("0004_monitor", (_MIGRATIONS_DIR / "0004_monitor.sql").read_text(encoding="utf-8")),
-    Migration("0005_prices", (_MIGRATIONS_DIR / "0005_prices.sql").read_text(encoding="utf-8")),
     Migration("0006_usage", (_MIGRATIONS_DIR / "0006_usage.sql").read_text(encoding="utf-8")),
 )

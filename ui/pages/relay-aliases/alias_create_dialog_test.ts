@@ -117,9 +117,6 @@ function createDialog() {
 	renderFields(form)
 	seam.inputs.get('alias-create-name')!.value = 'demo-model'
 	seam.inputs.get('alias-create-api-key')!.value = 'sk-test'
-	setNumber('alias-create-input-price', 0.125)
-	setNumber('alias-create-output-price', 2.5)
-	setNumber('alias-create-multiplier', 1.75)
 	return { form, onsubmit, show }
 }
 
@@ -139,30 +136,24 @@ function expectedBody(contextWindow: number | null): AliasCreateRequest {
 		base_url: '',
 		capabilities: [],
 		rating: {},
-		input_per_1k: 0.125,
-		output_per_1k: 2.5,
-		multiplier: 1.75,
 		context_window: contextWindow,
 	}
 }
 
 describe('别名创建对话框的数值生产者', () => {
 	// Purpose：Svelte 5 的数字输入绑定的是数字或 undefined，而不只是字符串。
-	// Scenario：保存前四个字段全部变更，使用原生值或空白上下文。
+	// Scenario：保存前变更上下文窗口，使用原生值或空白上下文。
 	// Acceptance：一次安全转换产出完整的创建请求体，并在成功后关闭。
 	it.each([
-		{ input: 0.125, output: 2.5, multiplier: 1.75, context: 4096 },
-		{ input: '0.125', output: '2.5', multiplier: '1.75', context: '4096' },
-		{ input: 0.125, output: '2.5', multiplier: 1.75, context: undefined },
-		{ input: 0.125, output: 2.5, multiplier: '1.75', context: null },
+		{ context: 4096 },
+		{ context: '4096' },
+		{ context: undefined },
+		{ context: null },
 	])(
-		'提交编辑后的 $input/$output/$multiplier/$context',
-		async ({ input, output, multiplier, context }) => {
+		'提交编辑后的上下文 $context',
+		async ({ context }) => {
 			const { form, onsubmit } = createDialog()
-			setNumber('alias-create-input-price', input)
-			setNumber('alias-create-output-price', output)
-			setNumber('alias-create-multiplier', multiplier)
-			setNumber('alias-create-context', context)
+			setNumber('alias-create-context', context as NumericInput)
 
 			await form.onsubmit()
 
@@ -183,23 +174,6 @@ describe('别名创建对话框的数值生产者', () => {
 
 		expect(onsubmit).toHaveBeenCalledExactlyOnceWith(expectedBody(null))
 		expect(form.open).toBe(false)
-	})
-
-	// Purpose：必填的价格/倍率绑定不得崩溃，也不得静默接受缺失值。
-	it.each(
-		['alias-create-input-price', 'alias-create-output-price', 'alias-create-multiplier'].flatMap(
-			(id) => [null, undefined, '', ' '].map((value) => ({ id, value })),
-		),
-	)('拒绝缺失的 $id 取值 $value 而不写入', async ({ id, value }) => {
-		const { form, onsubmit } = createDialog()
-		setNumber(id, value)
-
-		await form.onsubmit()
-
-		expect(onsubmit).not.toHaveBeenCalled()
-		expect(form.open).toBe(true)
-		expect(form.busy).toBe(false)
-		expect(renderFields(form)).toContain(t('relay.aliases.form.price_invalid'))
 	})
 
 	// Purpose：上下文转换必须拒绝不完整的、小数的与非有限的原生值。

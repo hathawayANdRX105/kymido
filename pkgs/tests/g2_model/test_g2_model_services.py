@@ -23,7 +23,7 @@ from g2_model import (
 from g1_model_request.protocol.ir import Protocol
 from g1_model_request.protocol.registry import protocol_for_channel_type
 from g2_model import upstream_probe as probe
-from g0_core.catalog_types import BASELINE_GROUP, INTERNAL_UNITS_PER_DOLLAR
+from g0_core.catalog_types import BASELINE_GROUP
 from g2_model.catalog import parse_channel_keys, parse_models, parse_settings
 
 
@@ -108,36 +108,36 @@ def test_probe_channel_reports_error_status(monkeypatch: pytest.MonkeyPatch) -> 
 # ---- usage ----
 
 
-def test_record_usage_event_writes_internal_units(db: Database) -> None:
-    """record_usage_event 把用量事件写入 usage_logs（cost 保持内部单位）。"""
+def test_record_usage_event_writes_request_log(db: Database) -> None:
+    """record_usage_event 把用量事件写入 usage_logs（只记 token 与耗时）。"""
     record_usage_event(
         db,
-        UsageEvent("u1", "tok", "ch-a", "gpt-a", prompt_tokens=100, completion_tokens=50, cost=250_000, duration_ms=400, first_token_ms=100, is_stream=True, status_code=200),
+        UsageEvent("u1", "tok", "ch-a", "gpt-a", prompt_tokens=100, completion_tokens=50, duration_ms=400, first_token_ms=100, is_stream=True, status_code=200),
     )
-    row = db.query_one("SELECT model, prompt, completion, total_tokens, cost, is_stream FROM usage_logs")
+    row = db.query_one("SELECT model, prompt, completion, total_tokens, is_stream FROM usage_logs")
     assert row is not None
     assert row["model"] == "gpt-a" and row["prompt"] == 100 and row["completion"] == 50
-    assert row["total_tokens"] == 150 and float(row["cost"]) == 250_000.0 and row["is_stream"] == 1
+    assert row["total_tokens"] == 150 and row["is_stream"] == 1
 
 
 def _seed_usage(db: Database, created_at: str) -> None:
     db.execute(
         "INSERT INTO usage_logs (user_key, token_key, channel_key, model, prompt, completion, cached_tokens, "
-        "cache_creation_tokens, total_tokens, cost, duration_ms, first_token_ms, is_stream, status_code, created_at) "
-        "VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?, ?, 400, 100, 1, 200, ?)",
-        ("u1", "tok", "ch-a", "gpt-a", 10, 5, 15, 250_000.0, created_at),
+        "cache_creation_tokens, total_tokens, duration_ms, first_token_ms, is_stream, status_code, created_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?, 400, 100, 1, 200, ?)",
+        ("u1", "tok", "ch-a", "gpt-a", 10, 5, 15, created_at),
     )
 
 
 def test_usage_trend_buckets_by_day_and_filters_window(db: Database) -> None:
-    """trend 按天分桶、应用 [start, end] 窗口并返回内部单位 quota。"""
+    """trend 按天分桶、应用 [start, end] 窗口并返回 token 与请求数。"""
     _seed_usage(db, "2026-12-01T10:00:00Z")
     _seed_usage(db, "2026-12-02T10:00:00Z")
     svc = UsageService(db)
     items = svc.trend("day", "2026-12-02T00:00:00Z", "2026-12-02T23:59:59Z")
     assert len(items) == 1
     assert items[0]["bucket"] == "2026-12-02" and items[0]["tokens"] == 15
-    assert items[0]["quota"] == 250_000.0 and items[0]["calls"] == 1
+    assert items[0]["calls"] == 1
     hourly = svc.trend("hour", "2026-12-01T00:00:00Z")
     assert hourly[0]["bucket"] == "2026-12-01T10:00:00Z"
     both = svc.trend("day")
@@ -167,7 +167,7 @@ def test_usage_channel_stats_aggregates_per_channel(db: Database) -> None:
     assert len(rows) == 1
     row = rows[0]
     assert row["channel_key"] == "ch-a" and row["tokens"] == 30 and row["calls"] == 2
-    assert row["quota"] == 500_000.0 and row["first_token_calls"] == 2
+    assert row["first_token_calls"] == 2
 
 
 # ---- monitor ----
@@ -254,6 +254,30 @@ def test_monitor_probe_uses_channel_config_and_records(db: Database, monkeypatch
     assert bad.value.code == "bad_request"
 
 
+def test_monitor_probe_credentials_does_not_record(db: Database, monkeypatch: pytest.MonkeyPatch) -> None:
+    """用表单当前值测活：不写渠道历史，缺 base_url/model 报 bad_request。"""
+    captured: dict[str, Any] = {}
+
+    def fake_probe(channel_type, base_url, api_key, model, custom_headers, timeout=15.0):
+        captured.update(dict(channel_type=channel_type, base_url=base_url, api_key=api_key, model=model, headers=custom_headers))
+        return probe.ProbeResult(True, 200, 18, "", model)
+
+    monkeypatch.setattr("g2_model.monitor_service.probe_channel", fake_probe)
+    result = MonitorService(db).probe_credentials("openai", "https://x.example", "sk", "m1", {"headers": {"X-A": "1"}})
+    assert result.ok and result.latency_ms == 18 and result.model == "m1"
+    assert captured["base_url"] == "https://x.example" and captured["api_key"] == "sk"
+    assert captured["headers"] == [("X-A", "1")]
+    history_rows = db.query("SELECT COUNT(*) AS n FROM monitor_history")
+    assert history_rows[0]["n"] == 0
+
+    with pytest.raises(MonitorError) as missing_base:
+        MonitorService(db).probe_credentials("openai", "", "sk", "m1")
+    assert missing_base.value.code == "bad_request"
+    with pytest.raises(MonitorError) as missing_model:
+        MonitorService(db).probe_credentials("openai", "https://x.example", "sk", None)
+    assert missing_model.value.code == "bad_request"
+
+
 def test_normalize_days_bounds() -> None:
     """days 缺省/非法/非正数 → 90，上限 365。"""
     assert normalize_days(None) == 90
@@ -284,8 +308,8 @@ def test_parse_models_helpers() -> None:
     assert settings.priority == 5 and settings.max_concurrency == 8 and settings.headers == {"X-Test": "yes"}
 
 
-def test_catalog_expands_channels_and_prices(db: Database) -> None:
-    """目录加载：渠道展开单位为路由单元、禁用渠道跳过、价格为通配分组内部单位。"""
+def test_catalog_expands_channels(db: Database) -> None:
+    """目录加载：渠道展开单位为路由单元、禁用渠道跳过。"""
     db.execute(
         "INSERT INTO channel (name, channel_type, base_url, keys, models, weight, status, created_at, updated_at) "
         "VALUES (?, ?, ?, ?, ?, ?, ?, '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')",
@@ -296,7 +320,6 @@ def test_catalog_expands_channels_and_prices(db: Database) -> None:
         "VALUES (?, ?, ?, ?, ?, ?, ?, '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')",
         ("Disabled", "openai", "https://off.example/v1", '["sk-x"]', '["gpt-public"]', 9, 0),
     )
-    db.execute("INSERT INTO model_prices (model, input, output, cache) VALUES (?, ?, ?, ?)", ("gpt-real", 2.5, 10.0, 0.5))
     catalog = load_catalog(db)
     assert len(catalog.channels) == 1 and catalog.channels[0].name == "Primary"
     assert catalog.channels[0].provider_type == "openai-responses"
@@ -306,12 +329,6 @@ def test_catalog_expands_channels_and_prices(db: Database) -> None:
         assert unit.group == BASELINE_GROUP and unit.status == 1 and unit.weight == 5
         assert unit.layer_strategy == ""
     assert {unit.key_index for unit in catalog.units} == {0, 1}
-    assert len(catalog.prices) == 1
-    price = catalog.prices[0]
-    assert price.model == "gpt-real" and price.group == BASELINE_GROUP
-    assert price.input_per_m == pytest.approx(2.5 * INTERNAL_UNITS_PER_DOLLAR)
-    assert price.output_per_m == pytest.approx(10.0 * INTERNAL_UNITS_PER_DOLLAR)
-    assert price.cache_per_m == pytest.approx(0.5 * INTERNAL_UNITS_PER_DOLLAR)
 
 
 def test_catalog_alias_routing_replaces_channel_units(db: Database) -> None:

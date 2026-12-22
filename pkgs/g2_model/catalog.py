@@ -1,9 +1,9 @@
 """管理面目录导出：唯一的「数据库 → 数据面目录」投影。
 
-只读取启用的渠道、模型价格与路由单元，产出 `Catalog` 供数据面使用。
+只读取启用的渠道与路由单元，产出 `Catalog` 供数据面使用。
 路由单元已按 `(渠道, key 下标, 公开模型)` 展开，带 `routing` 的别名按 tiers
 覆盖渠道默认展开并投影分层策略（layerStrategy / selector / priority /
-contextWindow）。价格从数据库的 `$/M` 换算成内部单位/M（× 500_000）。
+contextWindow）。
 """
 
 from __future__ import annotations
@@ -13,13 +13,11 @@ from typing import Any
 from g0_core.catalog_types import (
     BASELINE_GROUP,
     FALLBACK_MAX_CONCURRENCY,
-    INTERNAL_UNITS_PER_DOLLAR,
     Catalog,
     ChannelKey,
     ChannelRecord,
     ChannelSettings,
     ParsedModel,
-    PriceWire,
     RouteUnitRecord,
 )
 from g0_core.db import Database
@@ -69,20 +67,6 @@ def parse_settings(text: str) -> ChannelSettings:
         max_concurrency=max(0, _as_int(extra.get("max_concurrency"), FALLBACK_MAX_CONCURRENCY)),
         headers=headers,
     )
-
-
-def _load_prices(db: Database) -> list[PriceWire]:
-    rows = db.query("SELECT model, input, output, cache FROM model_prices")
-    return [
-        PriceWire(
-            model=row["model"],
-            group=BASELINE_GROUP,
-            input_per_m=float(row["input"]) * INTERNAL_UNITS_PER_DOLLAR,
-            output_per_m=float(row["output"]) * INTERNAL_UNITS_PER_DOLLAR,
-            cache_per_m=float(row["cache"]) * INTERNAL_UNITS_PER_DOLLAR,
-        )
-        for row in rows
-    ]
 
 
 def _load_channel_row(row: Any) -> tuple[ChannelRecord, list[RouteUnitRecord], set[str]]:
@@ -237,7 +221,7 @@ def _apply_alias_routing(
 
 
 def load_catalog(db: Database) -> Catalog:
-    """读取全部目录行，返回完整的线上目录（渠道、路由单元与价格）。"""
+    """读取全部目录行，返回完整的线上目录（渠道与路由单元）。"""
     channels, units, sources = _load_channels(db)
     units = _apply_alias_routing(db, channels, units, sources)
-    return Catalog(channels=tuple(channels), units=tuple(units), prices=tuple(_load_prices(db)))
+    return Catalog(channels=tuple(channels), units=tuple(units))

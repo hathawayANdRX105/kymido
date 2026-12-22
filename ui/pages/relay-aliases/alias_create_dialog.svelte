@@ -3,7 +3,6 @@
 	// 状态与校验；页面掌管写入与成功提示。
 	import { FormDialog } from '$kit/form-dialog/index.js'
 	import { FormPanel } from '$kit/form-panel/index.js'
-	import { EditorField, RangeEditor } from '$kit/form/index.js'
 	import * as Field from '$kit/field/index.js'
 	import { Input } from '$kit/input/index.js'
 	import { Textarea } from '$kit/textarea/index.js'
@@ -22,7 +21,7 @@
 	// 模型类型固定枚举，与后端 model_type 列一致。
 	const MODEL_TYPES = ['chat', 'image', 'audio', 'video', 'text', 'embedding']
 
-	// 表单状态：弹窗开合、身份字段、价格输入与错误提示。
+	// 表单状态：弹窗开合、身份字段、上下文窗口与错误提示。
 	let open = $state(false)
 	let name = $state('')
 	let description = $state('')
@@ -31,9 +30,6 @@
 	let showApiKey = $state(false)
 	let modelType = $state('chat')
 	let baseUrl = $state('')
-	let inputPer1k = $state<NumericInput>('0')
-	let outputPer1k = $state<NumericInput>('0')
-	let multiplier = $state<NumericInput>('1')
 	let contextWindow = $state<NumericInput>('')
 	let busy = $state(false)
 	let iconSelection = $state<IconSelection | null>(null)
@@ -49,16 +45,13 @@
 		showApiKey = false
 		modelType = 'chat'
 		baseUrl = ''
-		inputPer1k = '0'
-		outputPer1k = '0'
-		multiplier = '1'
 		contextWindow = ''
 		busy = false
 		error = null
 		open = true
 	}
 
-	// 提交：逐项校验（名称/负责人/API Key/URL/价格/上下文），
+	// 提交：逐项校验（名称/负责人/API Key/URL/上下文），
 	// 全部通过后组装请求交给页面。
 	async function submit(): Promise<void> {
 		if (!name.trim()) {
@@ -85,17 +78,6 @@
 				return
 			}
 		}
-		const parsedInput = parseNumericInput(inputPer1k)
-		const parsedOutput = parseNumericInput(outputPer1k)
-		const parsedMultiplier = parseNumericInput(multiplier)
-		if (parsedInput === null || parsedOutput === null || parsedMultiplier === null) {
-			error = t('relay.aliases.form.price_invalid')
-			return
-		}
-		if (parsedInput < 0 || parsedOutput < 0 || parsedMultiplier <= 0) {
-			error = t('relay.aliases.form.price_invalid')
-			return
-		}
 		let parsedContext: number | null = null
 		if (!isBlankNumericInput(contextWindow)) {
 			parsedContext = parseNumericInput(contextWindow)
@@ -116,9 +98,6 @@
 			// 发送空值。
 			capabilities: [],
 			rating: {},
-			input_per_1k: parsedInput,
-			output_per_1k: parsedOutput,
-			multiplier: parsedMultiplier,
 			context_window: parsedContext,
 		}
 		const trimmedDescription = description.trim()
@@ -249,7 +228,7 @@
 				</div>
 			</div>
 		</FormPanel>
-		<!-- 定价：Base URL、输入/输出单价与倍率 -->
+		<!-- 接入地址：Base URL -->
 		<FormPanel
 			id="alias-create-pricing"
 			title={t('relay.aliases.form.section_pricing')}
@@ -266,50 +245,6 @@
 					bind:value={baseUrl}
 					placeholder="https://api.example.com/v1"
 				/>
-				<div class="grid gap-3 sm:grid-cols-3">
-					<div class="flex flex-col gap-2">
-						<Field.Description
-							class="text-xs"
-							for="alias-create-input-price"
-						>
-							{t('relay.aliases.form.input_price_desc')}
-						</Field.Description>
-						<Input
-							id="alias-create-input-price"
-							type="number"
-							min="0"
-							step="0.0001"
-							bind:value={inputPer1k}
-						/>
-					</div>
-					<div class="flex flex-col gap-2">
-						<Field.Description
-							class="text-xs"
-							for="alias-create-output-price"
-						>
-							{t('relay.aliases.form.output_price_desc')}
-						</Field.Description>
-						<Input
-							id="alias-create-output-price"
-							type="number"
-							min="0"
-							step="0.0001"
-							bind:value={outputPer1k}
-						/>
-					</div>
-					<EditorField description={t('relay.aliases.form.multiplier_desc')} class="text-xs">
-						<RangeEditor
-							id="alias-create-multiplier"
-							label={t('relay.aliases.form.multiplier')}
-							bind:value={multiplier}
-							min={0}
-							max={100}
-							sliderMax={3}
-							sliderStep={0.01}
-							hideLabel
-						/>
-					</EditorField>
-				</div>
 			</div>
 		</FormPanel>
 		{#if error}<p class="text-destructive text-xs">{error}</p>{/if}

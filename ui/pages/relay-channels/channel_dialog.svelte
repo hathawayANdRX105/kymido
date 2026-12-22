@@ -8,13 +8,14 @@
 	import { FormDialog } from '$kit/form-dialog/index.js'
 	import * as Field from '$kit/field/index.js'
 	import { t } from '$i18n/index.svelte.js'
-	import { channelModelAlias, channelModelUpstream, type HeaderPresetDto, type MonitorHistoryDto, type MonitorProbeResultDto, type ChannelCreateRequest, type ChannelUpdateRequest } from '$api'
+	import { channelModelAlias, channelModelUpstream, type HeaderPresetDto, type MonitorHistoryDto, type MonitorProbeDraftRequest, type MonitorProbeResultDto, type ChannelCreateRequest, type ChannelUpdateRequest } from '$api'
 	import type { ModelAliasDto } from '$api'
 	import ChannelBasicPanel from './channel_basic_panel.svelte'
 	import ChannelModelsPanel from './channel_models_panel.svelte'
 	import ChannelHeadersPanel from './channel_headers_panel.svelte'
 	import type { HeaderRow } from '$kit/headers-editor/index.js'
 	import ChannelAdvancedPanel from './channel_advanced_panel.svelte'
+	import { configFromEntry, defaultModelConfig, type ModelConfig } from './model_config.js'
 	import { channelAliasesForRoute, type ChannelRow } from './view_model.js'
 
 	let {
@@ -23,6 +24,7 @@
 		monitors = {},
 		onsubmit,
 		onprobe,
+		onprobedraft,
 	}: {
 		headerPresets?: HeaderPresetDto[]
 		aliases?: ModelAliasDto[] | null
@@ -32,6 +34,7 @@
 			body: ChannelCreateRequest | ChannelUpdateRequest,
 		) => Promise<void>
 		onprobe?: (key: string, model?: string) => Promise<MonitorProbeResultDto>
+		onprobedraft?: (body: MonitorProbeDraftRequest) => Promise<MonitorProbeResultDto>
 	} = $props()
 
 	let generation = 0
@@ -42,6 +45,8 @@
 	let baseUrl = $state('')
 	let keys = $state('')
 	let selectedModels = $state<string[]>([])
+	// 每个模型自己的参数草稿（上下文 / 输出 / 推理强度 / 输入类型），随模型一起提交到渠道的 models JSON。
+	let modelConfigs = $state<Record<string, ModelConfig>>({})
 	let originalModels = $state<{ alias: string; upstream: string }[]>([])
 	let testModel = $state('')
 	let remark = $state('')
@@ -94,6 +99,12 @@
 		baseUrl = channel?.baseUrl ?? ''
 		keys = (channel?.raw.keys ?? []).join('\n')
 		selectedModels = channel?.models ?? []
+		const loadedConfigs: Record<string, ModelConfig> = {}
+		for (const entry of channel?.raw.models ?? []) {
+			const alias = channelModelAlias(entry)
+			if (alias) loadedConfigs[alias] = configFromEntry(entry)
+		}
+		modelConfigs = loadedConfigs
 		originalModels = (channel?.raw.models ?? [])
 			.map((entry) => ({
 				alias: channelModelAlias(entry),
@@ -147,10 +158,18 @@
 			return
 		}
 // 勾选模型沿用原表的 alias=upstream 映射；未映射的新模型 upstream 落为自身。
-		const payloadModels = selectedModels.map((alias) => ({
-			alias,
-			upstream: originalModels.find((original) => original.alias === alias)?.upstream ?? alias,
-		}))
+		// 模型参数（上下文 / 输出 / 推理强度 / 输入类型）逐模型保存在 models 条目里。
+		const payloadModels = selectedModels.map((alias) => {
+			const config = modelConfigs[alias] ?? defaultModelConfig()
+			return {
+				alias,
+				upstream: originalModels.find((original) => original.alias === alias)?.upstream ?? alias,
+				context_window: config.context_window,
+				output_max: config.output_max,
+				efforts: config.efforts,
+				capabilities: config.capabilities,
+			}
+		})
 		const settings = settingsPayload
 
 		busy = true
@@ -211,6 +230,7 @@
 		/>
 		<ChannelModelsPanel
 			bind:selectedModels
+			bind:modelConfigs
 			{editing}
 			{channelType}
 			{baseUrl}
@@ -219,7 +239,19 @@
 			settings={settingsPayload}
 		/>
 		<ChannelHeadersPanel bind:rows={headerRows} bind:selectedPresetKey {headerPresets} />
-		<ChannelAdvancedPanel bind:testModel bind:remark {modelOptions} {editing} {monitors} {onprobe} />
+		<ChannelAdvancedPanel
+			bind:testModel
+			bind:remark
+			{modelOptions}
+			{editing}
+			{monitors}
+			{onprobe}
+			{onprobedraft}
+			{channelType}
+			{baseUrl}
+			{keys}
+			settings={settingsPayload}
+		/>
 		{#if error}<p class="text-destructive px-4 py-3 text-xs">{error}</p>{/if}
 	</Field.Group>
 </FormDialog>

@@ -8,7 +8,7 @@
 	import { ComboboxEditor } from '$kit/form/index.js'
 	import * as Field from '$kit/field/index.js'
 	import { formatKey, t } from '$i18n/index.svelte.js'
-	import { errorMessage, type MonitorHistoryDto, type MonitorProbeResultDto } from '$api'
+	import { errorMessage, type MonitorHistoryDto, type MonitorProbeDraftRequest, type MonitorProbeResultDto } from '$api'
 
 	let {
 		testModel = $bindable(''),
@@ -17,6 +17,11 @@
 		editing = null,
 		monitors = {},
 		onprobe,
+		onprobedraft,
+		channelType = 'openai',
+		baseUrl = '',
+		keys = '',
+		settings,
 	}: {
 		testModel?: string
 		remark?: string
@@ -24,6 +29,12 @@
 		editing?: { key: string } | null
 		monitors?: Record<string, { history: MonitorHistoryDto[] }>
 		onprobe?: (key: string, model?: string) => Promise<MonitorProbeResultDto>
+		/** 尚未保存的渠道：用表单当前值测活（不写渠道历史）。 */
+		onprobedraft?: (body: MonitorProbeDraftRequest) => Promise<MonitorProbeResultDto>
+		channelType?: string
+		baseUrl?: string
+		keys?: string
+		settings?: Record<string, unknown>
 	} = $props()
 
 	let probing = $state(false)
@@ -36,12 +47,28 @@
 	})
 
 	async function handleProbeNow(): Promise<void> {
-		if (!editing || !onprobe || probing) return
+		if (probing) return
 		probing = true
 		probeResult = null
 		probeError = null
 		try {
-			probeResult = await onprobe(editing.key, testModel.trim() || undefined)
+			if (editing && onprobe) {
+				probeResult = await onprobe(editing.key, testModel.trim() || undefined)
+			} else if (onprobedraft) {
+				const firstKey =
+					keys
+						.split('\n')
+						.map((line) => line.trim())
+						.find(Boolean) ?? ''
+				const model = testModel.trim() || modelOptions[0]?.value || ''
+				probeResult = await onprobedraft({
+					channel_type: channelType,
+					base_url: baseUrl.trim(),
+					api_key: firstKey,
+					model: model || undefined,
+					settings,
+				})
+			}
 		} catch (cause) {
 			probeError = errorMessage(cause)
 		} finally {
@@ -63,8 +90,15 @@
 				searchPlaceholder={t('relay.channels.form.test_model_search')}
 				emptyLabel={t('relay.channels.form.test_model_empty')}
 			/>
-			{#if editing && onprobe}
-				<Button type="button" variant="outline" size="sm" disabled={probing} onclick={handleProbeNow}>
+			{#if (editing && onprobe) || onprobedraft}
+				<Button
+					type="button"
+					variant="outline"
+					size="sm"
+					disabled={probing}
+					aria-label={probing ? t('relay.channels.form.testing_model') : t('relay.channels.form.test_model_btn')}
+					onclick={handleProbeNow}
+				>
 					{probing ? t('relay.channels.form.testing_model') : t('relay.channels.form.test_model_btn')}
 				</Button>
 			{/if}

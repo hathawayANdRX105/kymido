@@ -120,10 +120,16 @@ class StreamEventIR:
 
 @dataclass(frozen=True, slots=True)
 class DecodedStream:
-    """一条流式事件的解码结果：IR 事件与是否结束。"""
+    """一条流式行的解码结果：IR 事件、是否结束与同行的后续事件。"""
 
     event: StreamEventIR | None = None
     done: bool = False
+    following: tuple[StreamEventIR, ...] = ()
+
+    def events(self) -> tuple[StreamEventIR, ...]:
+        """按顺序返回本行产出的全部 IR 事件（主事件在前，后续事件在后）。"""
+        head: tuple[StreamEventIR, ...] = (self.event,) if self.event is not None else ()
+        return head + self.following
 
 
 FinishReason = Literal["stop", "tool_calls", "length", "content_filter", "error"]
