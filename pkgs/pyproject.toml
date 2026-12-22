@@ -1,0 +1,16 @@
+[project]
+name = "kymido-py"
+version = "0.0.0"
+requires-python = ">=3.14"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# 测试与源码分开（pytest 官方推荐的 tests-outside 布局）：
+# 按 g 层分子目录，文件名必须唯一（importlib 模式下也一样），
+# 所以统一用 test_<模块>.py；每个用例写一行 docstring 说明它钉住的行为。
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = "-q -p no:cacheprovider --import-mode=importlib --strict"
+pythonpath = [".", ".deps"]
+filterwarnings = ["ignore::DeprecationWarning"]

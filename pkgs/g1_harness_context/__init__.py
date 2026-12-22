@@ -1,0 +1,14 @@
+"""g1_harness_context —— 上下文压缩五阶段。仅 re-export 入口。"""
+
+from .root import (
+    Options,
+    Stage,
+    Thresholds,
+    ViewPlan,
+    add_summary_prefix,
+    compact_if_needed,
+    estimate_tokens,
+    summary_boundary,
+    view_plan,
+    view_tool_result,
+)

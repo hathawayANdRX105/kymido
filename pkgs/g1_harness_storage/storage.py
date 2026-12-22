@@ -1,0 +1,451 @@
+"""SQLite 会话存储：`sessions` + `entries` + `history_markers` + `workspaces`。
+
+条目粒度沿用 `Part`：一个 `Part` 一行。`entries.parent_seq` 构成树，
+`sessions.head_seq` 指向活动叶子；加载时从 head 回溯到根再反转。
+
+压缩检查点仍是 `Summary`（`kind = "summary"`），`until` 按 `seq` 过滤；
+记录只追加，不删除。`history_markers` 只审计 rewind，不参与加载。
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+
+from g0_core.harness_types.record import Record, TurnEnd, stop_status
+from g0_core.db import Database, DbError, now_ms
+
+from . import archive, codec, migrations, tree
+from .errors import (
+    DbSchemaMismatch,
+    HistoryConflict,
+    InvalidHistory,
+    SessionNotFound,
+    SessionNotArchived,
+    StorageError,
+)
+from .tree import NextIds, _to_i64, _to_u64
+
+
+@dataclass(frozen=True, slots=True)
+class SessionSummary:
+    """会话列表里的一行摘要。"""
+    id: int
+    cwd: str
+    title: str | None = None
+    archived: bool = False
+    pinned_at: int | None = None
+    last_active_at: int | None = None
+    last_stop: str | None = None
+    workspace_id: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class SessionFilter:
+    """会话列表过滤条件；None 表示不过滤。"""
+    archived: bool | None = None
+    workspace_id: int | None = None
+    cwd: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class WorkspaceInfo:
+    """一个工作区：规范化目录路径与标题。"""
+    id: int
+    path: str
+    title: str
+
+
+class Storage:
+    """会话存储：SQLite 连接上的全部历史读写与归档操作。"""
+    def __init__(self, db: Database, archive_dir: str) -> None:
+        self.db = db
+        self.archive_dir = archive_dir
+
+    # ---- 生命周期 ----
+    @classmethod
+    def open(cls, path: str) -> Storage:
+        """打开（必要时建库）会话数据库并回填工作区；schema 版本不符时抛 DbSchemaMismatch。"""
+        db = Database.open(path, synchronous_full=True)
+        try:
+            version = db.user_version()
+            if version == 0:
+                cls._apply_baseline(db)
+            elif version != migrations.SCHEMA_VERSION:
+                raise DbSchemaMismatch(f"schema version {version} != {migrations.SCHEMA_VERSION}")
+            parent = os.path.dirname(path)
+            archive_dir = os.path.join(parent, "archives") if parent else "archives"
+            storage = cls(db, archive_dir)
+            storage._backfill_workspaces()
+            return storage
+        except BaseException:
+            db.close()
+            raise
+
+    @staticmethod
+    def _apply_baseline(db: Database) -> None:
+        script = "\n".join(["BEGIN IMMEDIATE;", *migrations.BASELINE, f"PRAGMA user_version = {migrations.SCHEMA_VERSION};", "COMMIT;"])
+        try:
+            db.execute_script(script)
+        except DbError as exc:
+            db.rollback()
+            raise DbSchemaMismatch("baseline failed") from exc
+
+    def close(self) -> None:
+        """关闭底层连接。"""
+        self.db.close()
+
+    def _backfill_workspaces(self) -> None:
+        rows = self.db.query("SELECT id, cwd FROM sessions WHERE workspace_id IS NULL AND cwd IS NOT NULL AND cwd <> ''")
+        for row in rows:
+            workspace_id = self._ensure_workspace_locked(row["cwd"], None)
+            self.db.execute("UPDATE sessions SET workspace_id = ? WHERE id = ?", (workspace_id, int(row["id"])))
+
+    # ---- 追加 / 加载 ----
+    def append_turn(self, agent_id: int, records: list[Record]) -> None:
+        """追加一个 turn 的记录：校验链、插入 entries、推进 head/next_seq。
+
+        整个批次在一个事务里，失败时数据库保持追加前的状态。
+        """
+        if not records:
+            return
+        with self.db.transaction():
+            self._ensure_session(agent_id)
+            head = tree.read_head(self.db, agent_id)
+            if head is None:
+                raise InvalidHistory("missing head")
+            expected = head.next_seq
+            parent = head.seq
+            for record in records:
+                if record.id != expected:
+                    raise HistoryConflict("record id out of sequence")
+                if record.parent_id != parent:
+                    raise InvalidHistory("broken parent chain")
+                expected += 1
+                parent = record.id
+
+            for record in records:
+                encoded = codec.encode_part(record.part)
+                created = record.created_at if record.created_at > 0 else now_ms()
+                self.db.execute(
+                    "INSERT INTO entries (session_id, seq, parent_seq, branch_id, epoch, turn_id, kind, payload, tool_call_id, created_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        _to_i64(agent_id),
+                        _to_i64(record.id),
+                        None if record.parent_id is None else _to_i64(record.parent_id),
+                        head.branch,
+                        _to_i64(head.epoch),
+                        _to_i64(record.turn_id),
+                        encoded.kind,
+                        encoded.payload,
+                        encoded.tool_call_id,
+                        created,
+                    ),
+                )
+
+            last_stop: str | None = None
+            match records[-1].part:
+                case TurnEnd(reason):
+                    last_stop = stop_status(reason)
+                case _:
+                    pass
+            stamp = now_ms()
+            self.db.execute(
+                "UPDATE sessions SET head_seq = ?, next_seq = ?, updated_at = ?, last_active_at = ?, "
+                "last_stop = COALESCE(?, last_stop) WHERE id = ?",
+                (None if parent is None else _to_i64(parent), _to_i64(expected), stamp, stamp, last_stop, _to_i64(agent_id)),
+            )
+
+    def load_history(self, agent_id: int) -> list[Record]:
+        """从当前 head 回溯加载活动路径上的全部记录。"""
+        return tree.load_history(self.db, agent_id)
+
+    # ---- 会话元数据 ----
+    def list_sessions(self, flt: SessionFilter | None = None) -> list[SessionSummary]:
+        """列出会话摘要（置顶优先，其余按最近活动倒序）。"""
+        flt = flt or SessionFilter()
+        archived_param = None if flt.archived is None else (1 if flt.archived else 0)
+        rows = self.db.query(
+            "SELECT s.id, s.cwd, s.title, s.archived_at IS NOT NULL AS archived, "
+            "s.last_active_at, s.last_stop, s.workspace_id, s.pinned_at "
+            "FROM sessions s "
+            "WHERE s.cwd IS NOT NULL AND s.cwd <> '' "
+            "AND (?1 IS NULL OR (s.archived_at IS NOT NULL) = ?1) "
+            "AND (?2 IS NULL OR s.workspace_id = ?2) "
+            "AND (?3 IS NULL OR s.cwd = ?3) "
+            "ORDER BY (s.pinned_at IS NULL) ASC, s.pinned_at DESC, COALESCE(s.last_active_at, s.updated_at) DESC, s.id DESC",
+            (archived_param, None if flt.workspace_id is None else _to_i64(flt.workspace_id), flt.cwd),
+        )
+        return [
+            SessionSummary(
+                id=_to_u64(row["id"]),
+                cwd=row["cwd"],
+                title=row["title"],
+                archived=bool(row["archived"]),
+                pinned_at=None if row["pinned_at"] is None else int(row["pinned_at"]),
+                last_active_at=None if row["last_active_at"] is None else int(row["last_active_at"]),
+                last_stop=row["last_stop"],
+                workspace_id=None if row["workspace_id"] is None else _to_u64(row["workspace_id"]),
+            )
+            for row in rows
+        ]
+
+    def rename_session(self, agent_id: int, title: str) -> None:
+        """改会话标题；空标题表示清除。"""
+        changes = self.db.execute(
+            "UPDATE sessions SET title = ?, updated_at = ? WHERE id = ?",
+            (None if title == "" else title, now_ms(), _to_i64(agent_id)),
+        )
+        if changes == 0:
+            raise SessionNotFound("session not found")
+
+    def acknowledge_session(self, agent_id: int) -> None:
+        """清除会话已读的终态（last_stop），侧边栏不再高亮。"""
+        self.db.execute("UPDATE sessions SET last_stop = NULL WHERE id = ? AND last_stop IS NOT NULL", (_to_i64(agent_id),))
+
+    def set_pinned(self, agent_id: int, pinned: bool) -> None:
+        """置顶/取消置顶会话。"""
+        changes = self.db.execute(
+            "UPDATE sessions SET pinned_at = CASE WHEN ? THEN ? ELSE NULL END WHERE id = ?",
+            (1 if pinned else 0, now_ms(), _to_i64(agent_id)),
+        )
+        if changes == 0:
+            raise SessionNotFound("session not found")
+
+    def session_archived(self, agent_id: int) -> bool:
+        """会话是否已归档；会话不存在时抛 SessionNotFound。"""
+        return self._archived_locked(agent_id)
+
+    def set_archived(self, agent_id: int, archived: bool) -> None:
+        """归档（entries 压成 zstd 冷文件）或恢复会话；幂等。"""
+        currently = self._archived_locked(agent_id)
+        if archived:
+            if currently and self._snapshot_exists_locked(agent_id):
+                return
+            self._archive_locked(agent_id)
+        else:
+            if not currently:
+                return
+            self._unarchive_locked(agent_id)
+
+    def delete_session(self, agent_id: int) -> None:
+        """删除已归档会话（含 entries/history_markers，由外键级联）。未归档拒绝。"""
+        if not self._archived_locked(agent_id):
+            raise SessionNotArchived("session is not archived")
+        row = self.db.query_one("SELECT file_path FROM session_archives WHERE session_id = ?", (_to_i64(agent_id),))
+        cold_path = row["file_path"] if row is not None else None
+        self.db.execute("DELETE FROM sessions WHERE id = ?", (_to_i64(agent_id),))
+        if cold_path:
+            try:
+                os.unlink(cold_path)
+            except OSError:
+                pass
+
+    # ---- 工作区 ----
+    def ensure_workspace(self, path: str, title: str | None = None) -> WorkspaceInfo:
+        """按路径登记/复用工作区并返回它。"""
+        workspace_id = self._ensure_workspace_locked(path, title)
+        return self._workspace_by_id_locked(workspace_id)
+
+    def list_workspaces(self) -> list[WorkspaceInfo]:
+        """列出全部工作区（最近更新优先）。"""
+        rows = self.db.query("SELECT id, path, title FROM workspaces ORDER BY updated_at DESC, id DESC")
+        return [WorkspaceInfo(id=_to_u64(row["id"]), path=row["path"], title=row["title"]) for row in rows]
+
+    def _workspace_by_id_locked(self, workspace_id: int) -> WorkspaceInfo:
+        row = self.db.query_one("SELECT path, title FROM workspaces WHERE id = ?", (_to_i64(workspace_id),))
+        if row is None:
+            raise SessionNotFound("workspace not found")
+        return WorkspaceInfo(id=workspace_id, path=row["path"], title=row["title"])
+
+    def _ensure_workspace_locked(self, path: str, title: str | None) -> int:
+        canonical = os.path.normpath(path)
+        resolved_title = title if title is not None else (os.path.basename(canonical) or canonical)
+        stamp = now_ms()
+        self.db.execute(
+            "INSERT INTO workspaces (path, title, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(path) DO NOTHING",
+            (canonical, resolved_title, stamp, stamp),
+        )
+        row = self.db.query_one("SELECT id FROM workspaces WHERE path = ?", (canonical,))
+        if row is None:
+            raise DbError("workspace insert failed")
+        return int(row["id"])
+
+    def save_cwd(self, agent_id: int, cwd: str) -> None:
+        """写入/替换会话工作目录并归属到对应工作区。"""
+        workspace_id = self._ensure_workspace_locked(cwd, None)
+        stamp = now_ms()
+        self.db.execute(
+            "INSERT INTO sessions (id, cwd, workspace_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?) "
+            "ON CONFLICT(id) DO UPDATE SET cwd = excluded.cwd, workspace_id = excluded.workspace_id, updated_at = excluded.updated_at",
+            (_to_i64(agent_id), cwd, workspace_id, stamp, stamp),
+        )
+
+    def has_history(self, agent_id: int) -> bool:
+        """该会话是否已有落盘条目（空会话行不算历史）。"""
+        row = self.db.query_one("SELECT EXISTS(SELECT 1 FROM entries WHERE session_id = ?) AS present", (_to_i64(agent_id),))
+        return bool(row and row["present"])
+
+    def next_ids(self, agent_id: int) -> NextIds:
+        """session 全局的下一个 seq 与 turn 号。"""
+        return tree.next_ids(self.db, agent_id)
+
+    # ---- rewind ----
+    def rewind(self, agent_id: int, cutoff_seq: int, boundary: str) -> int:
+        """把 head 退到 `cutoff_seq`（必须是当前路径上的条目），epoch+1 并写审计 marker。"""
+        with self.db.transaction():
+            head = tree.read_head(self.db, agent_id)
+            if head is None or head.seq is None:
+                raise InvalidHistory("missing head")
+            if not tree.is_on_path(self.db, agent_id, head.seq, cutoff_seq):
+                raise InvalidHistory("cutoff not on path")
+            new_epoch = head.epoch + 1
+            stamp = now_ms()
+            self.db.execute(
+                "UPDATE sessions SET head_epoch = ?, head_seq = ?, updated_at = ? WHERE id = ?",
+                (_to_i64(new_epoch), _to_i64(cutoff_seq), stamp, _to_i64(agent_id)),
+            )
+            self.db.execute(
+                "INSERT INTO history_markers (session_id, branch_id, from_epoch, to_epoch, cutoff_seq, boundary, occurred_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (_to_i64(agent_id), head.branch, _to_i64(head.epoch), _to_i64(new_epoch), _to_i64(cutoff_seq), boundary, stamp),
+            )
+            return new_epoch
+
+    # ---- 归档 ----
+    def _archived_locked(self, agent_id: int) -> bool:
+        row = self.db.query_one("SELECT archived_at IS NOT NULL AS archived FROM sessions WHERE id = ?", (_to_i64(agent_id),))
+        if row is None:
+            raise SessionNotFound("session not found")
+        return bool(row["archived"])
+
+    def _snapshot_exists_locked(self, agent_id: int) -> bool:
+        row = self.db.query_one("SELECT EXISTS(SELECT 1 FROM session_archives WHERE session_id = ?) AS present", (_to_i64(agent_id),))
+        return bool(row and row["present"])
+
+    def _set_archived_flag_locked(self, agent_id: int, archived: bool) -> None:
+        stamp = now_ms()
+        changes = self.db.execute(
+            "UPDATE sessions SET archived_at = CASE WHEN ? THEN ? ELSE NULL END, updated_at = ? WHERE id = ?",
+            (1 if archived else 0, stamp, stamp, _to_i64(agent_id)),
+        )
+        if changes == 0:
+            raise SessionNotFound("session not found")
+
+    def _archive_locked(self, agent_id: int) -> None:
+        with self.db.transaction():
+            rows = self.db.query(
+                "SELECT seq, parent_seq, branch_id, epoch, turn_id, kind, payload, tool_call_id, created_at "
+                "FROM entries WHERE session_id = ? ORDER BY seq ASC",
+                (_to_i64(agent_id),),
+            )
+            entries = [
+                archive.Entry(
+                    seq=_to_u64(row["seq"]),
+                    parent_seq=None if row["parent_seq"] is None else _to_u64(row["parent_seq"]),
+                    branch_id=row["branch_id"],
+                    epoch=_to_u64(row["epoch"]),
+                    turn_id=_to_u64(row["turn_id"]),
+                    kind=row["kind"],
+                    payload=row["payload"],
+                    tool_call_id=row["tool_call_id"],
+                    created_at=int(row["created_at"]),
+                )
+                for row in rows
+            ]
+            raw_json = archive.encode(entries)
+            checksum = archive.sha256_hex(raw_json)
+            compressed = archive.compress(raw_json)
+
+            os.makedirs(self.archive_dir, exist_ok=True)
+            cold_path = os.path.join(self.archive_dir, f"{agent_id}.jsonl.zst")
+            tmp_path = f"{cold_path}.tmp"
+            fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            try:
+                os.write(fd, compressed)
+            finally:
+                os.close(fd)
+            os.replace(tmp_path, cold_path)
+
+            self.db.execute(
+                "INSERT INTO session_archives "
+                "(session_id, codec, entry_count, raw_bytes, archived_bytes, sha256, file_path, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(session_id) DO UPDATE SET codec = excluded.codec, entry_count = excluded.entry_count, "
+                "raw_bytes = excluded.raw_bytes, archived_bytes = excluded.archived_bytes, sha256 = excluded.sha256, "
+                "file_path = excluded.file_path, created_at = excluded.created_at",
+                (
+                    _to_i64(agent_id),
+                    archive.CODEC,
+                    len(entries),
+                    len(raw_json.encode("utf-8")),
+                    len(compressed),
+                    checksum,
+                    cold_path,
+                    now_ms(),
+                ),
+            )
+            # entries 之间有自引用外键：同一事务里一次删全部，检查推迟到 COMMIT。
+            self.db.execute("PRAGMA defer_foreign_keys = ON")
+            self.db.execute("DELETE FROM entries WHERE session_id = ?", (_to_i64(agent_id),))
+            self._set_archived_flag_locked(agent_id, True)
+
+    def _unarchive_locked(self, agent_id: int) -> None:
+        cold_path: str | None = None
+        with self.db.transaction():
+            meta = self.db.query_one(
+                "SELECT entry_count, sha256, file_path FROM session_archives WHERE session_id = ?", (_to_i64(agent_id),)
+            )
+            if meta is not None:
+                cold_path = meta["file_path"]
+                try:
+                    with open(cold_path, "rb") as handle:
+                        compressed = handle.read(archive.MAX_COMPRESSED_BYTES + 1)
+                except OSError as exc:
+                    raise InvalidHistory("cannot read archive file") from exc
+                if len(compressed) > archive.MAX_COMPRESSED_BYTES:
+                    raise InvalidHistory("archive file too large")
+                try:
+                    raw = archive.decompress(compressed)
+                    restored = archive.decode(raw)
+                except (archive.InvalidSnapshot, UnicodeDecodeError) as exc:
+                    raise InvalidHistory("corrupt archive snapshot") from exc
+                if archive.sha256_hex(raw) != meta["sha256"]:
+                    raise InvalidHistory("archive checksum mismatch")
+                if len(restored) != int(meta["entry_count"]):
+                    raise InvalidHistory("archive count mismatch")
+                self.db.execute("PRAGMA defer_foreign_keys = ON")
+                for entry in restored:
+                    self.db.execute(
+                        "INSERT INTO entries (session_id, seq, parent_seq, branch_id, epoch, turn_id, kind, payload, tool_call_id, created_at) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (
+                            _to_i64(agent_id),
+                            _to_i64(entry.seq),
+                            None if entry.parent_seq is None else _to_i64(entry.parent_seq),
+                            entry.branch_id,
+                            _to_i64(entry.epoch),
+                            _to_i64(entry.turn_id),
+                            entry.kind,
+                            entry.payload,
+                            entry.tool_call_id,
+                            entry.created_at,
+                        ),
+                    )
+            self.db.execute("DELETE FROM session_archives WHERE session_id = ?", (_to_i64(agent_id),))
+            self._set_archived_flag_locked(agent_id, False)
+        if cold_path:
+            try:
+                os.unlink(cold_path)
+            except OSError:
+                pass
+
+    # ---- 内部 ----
+    def _ensure_session(self, agent_id: int) -> None:
+        stamp = now_ms()
+        self.db.execute(
+            "INSERT INTO sessions (id, cwd, created_at, updated_at, head_branch, head_epoch, head_seq, next_seq) "
+            "VALUES (?, NULL, ?, ?, 'main', 1, NULL, 1) ON CONFLICT(id) DO NOTHING",
+            (_to_i64(agent_id), stamp, stamp),
+        )
