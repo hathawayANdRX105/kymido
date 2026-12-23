@@ -93,13 +93,17 @@
 	}
 	.markdown :global(pre) {
 		max-width: 100%;
-		overflow-x: auto;
+		/* 长代码块（目录树等）在面板内双向滚动，不把整页擑长。 */
+		max-height: 22rem;
+		overflow: auto;
 		border: 1px solid var(--border);
 		border-radius: var(--radius);
 		background: var(--card);
 		padding: 1em;
 		white-space: pre;
 		overflow-wrap: normal;
+		scrollbar-width: thin;
+		scrollbar-color: color-mix(in oklch, var(--foreground) 18%, transparent) transparent;
 	}
 	.markdown :global(pre code) {
 		background: none;
@@ -109,9 +113,18 @@
 	.markdown :global(table) {
 		display: block;
 		max-width: 100%;
-		overflow-x: auto;
+		/* 宽表格同 pre：内部双向滚动，表头在纵向滚动时保持可见。 */
+		max-height: 22rem;
+		overflow: auto;
 		border-collapse: collapse;
 		font-size: 0.9em;
+		scrollbar-width: thin;
+		scrollbar-color: color-mix(in oklch, var(--foreground) 18%, transparent) transparent;
+	}
+	.markdown :global(thead th) {
+		position: sticky;
+		top: 0;
+		z-index: 1;
 	}
 	.markdown :global(:where(th, td)) {
 		border: 1px solid var(--border);
@@ -138,5 +151,18 @@
 	}
 	.markdown :global(hr) {
 		border-top: 1px solid var(--border);
+	}
+	/* 手机宽度：收紧内边距，让长内容更早换行（字号保持可读）。 */
+	@media (max-width: 639px) {
+		.markdown :global(pre) {
+			max-height: 18rem;
+			padding: 0.75em;
+		}
+		.markdown :global(table) {
+			max-height: 18rem;
+		}
+		.markdown :global(:where(th, td)) {
+			padding: 0.35em 0.55em;
+		}
 	}
 </style>
