@@ -187,6 +187,73 @@ def test_run_records_reasoning_and_skips_empty_assistant() -> None:
     assert agent.records[4].part == Final("report")
 
 
+def test_reasoning_echo_in_content_is_not_resent_as_text() -> None:
+    """同响应报告优先：思考回声被抑制后，扣住的候选定稿成 Final 而不重复发 text。"""
+    recorder = Recorder()
+    script = ScriptModel(
+        [Response("thought", reasoning="thought"), Response("", tool_calls=(_complete(),))]
+    )
+    agent = Agent(1)
+    reason = run_turn(agent, script, text="finish", recorder=recorder)
+    assert isinstance(reason, Completed)
+    # flush 拦回声 → HELD 扣住不发 text → promote 定稿成 Final('thought')。
+    assert recorder.texts == 0
+    assert recorder.reasonings == 1
+    assert recorder.finals == 1
+    kinds = [type(r.part).__name__ for r in agent.records]
+    assert kinds == ["Input", "Reasoning", "ToolCallPart", "ToolResultPart", "Final", "TurnEnd"]
+    assert agent.records[4].part == Final("thought")
+
+
+def test_reasoning_echo_candidate_released_as_text_on_failure() -> None:
+    """终局失败时扣住的回声候选按文本交付：live 与历史都是同一段正文，不丢内容。"""
+    recorder = Recorder()
+    script = ScriptModel([Response("thought", reasoning="thought"), ModelCallError("Failed")])
+    agent = Agent(1)
+    reason = run_turn(agent, script, recorder=recorder)
+    assert isinstance(reason, Failed)
+    # flush 拦回声；失败路径 release 候选 → live 收到 text('thought')，历史是 Assistant。
+    assert recorder.texts == 1
+    assert recorder.last_text == "thought"
+    kinds = [type(r.part).__name__ for r in agent.records]
+    assert kinds == ["Input", "Reasoning", "Assistant", "TurnEnd"]
+    assert agent.records[2].part == Assistant("thought")
+
+
+def test_reasoning_echo_report_replaces_candidate_silently() -> None:
+    """回声候选被更好的报告替换时不补发：同响应报告优先，历史保留草稿。"""
+    recorder = Recorder()
+    script = ScriptModel(
+        [Response("thought", reasoning="thought"), Response("report", tool_calls=(_complete(),))]
+    )
+    agent = Agent(1)
+    reason = run_turn(agent, script, text="finish", recorder=recorder)
+    assert isinstance(reason, Completed)
+    assert recorder.texts == 0
+    assert recorder.finals == 1
+    finals = [r.part for r in agent.records if isinstance(r.part, Final)]
+    assert finals == [Final("report")]
+
+
+def test_reasoning_echo_suppression_only_fires_within_same_attempt() -> None:
+    """抑制只在同一次尝试内生效：第二尝试的同形正文照常落盘并被定稿。"""
+    recorder = Recorder()
+    script = ScriptModel(
+        [Response("thought", reasoning="thought"), Response("thought", tool_calls=(_complete(),))]
+    )
+    agent = Agent(1)
+    reason = run_turn(agent, script, text="finish", recorder=recorder)
+    assert isinstance(reason, Completed)
+    # 第一尝试正文 == 自己的思考被抑制（落 Assistant）；第二尝试有可见正文 → 候选
+    # （此刻是第一草稿）被静默替换，同文正文直接走 Final 定稿。
+    assert recorder.texts == 0
+    assert recorder.finals == 1
+    finals = [r.part for r in agent.records if isinstance(r.part, Final)]
+    assert finals == [Final("thought")]
+    assistants = [r.part for r in agent.records if isinstance(r.part, Assistant)]
+    assert assistants == [Assistant("thought")]
+
+
 def test_run_model_failure_appends_turn_end() -> None:
     """模型失败也写 turn_end；只保留 input 与 turn_end 两条记录。"""
     agent = Agent(1)

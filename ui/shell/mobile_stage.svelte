@@ -41,7 +41,8 @@
 		activeItemId: string
 		onSelectDomain: (id: string) => void
 		onNavigate: (id: string) => void
-		pageArea: Snippet<[openSidebar: () => void]>
+		// 页面不需要再开侧栏（导航入口已上移到 header），不再传参。
+		pageArea: Snippet<[]>
 		dockVisible: boolean
 	} = $props()
 
@@ -436,7 +437,7 @@
 		</aside>
 
 	<div class="mobile-main" data-pane="main" inert={navSettled || detailSettled || undefined}>
-		{@render pageArea(openNav)}
+		{@render pageArea()}
 	</div>
 
 	<aside

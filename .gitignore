@@ -20,3 +20,7 @@ src/.deps/
 .mypy_cache/
 .recovery/
 media/
+
+# 实机验证截图与本地运行产物，不上库。
+shots/
+models.db

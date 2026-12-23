@@ -1,5 +1,5 @@
 <script lang="ts">
-	// 输入区：错误提示、输入框、模型菜单与配置入口。
+	// 输入区：排队消息列表、错误提示、输入框与模型菜单；目录/上下文入口已上移到页头。
 	// 输入框本身是无业务语义的 kit 组件，这里只负责页面级组合。
 	import { Icon } from '$ui/icon/index.js'
 	import { IconButton } from '$kit/icon-button/index.js'

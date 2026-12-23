@@ -234,12 +234,12 @@
 	}
 </script>
 
-<!-- 顶栏第二行的目录选择器：在目录内选择后确认即回到草稿态；结构与 composer 时代的 chip 一致。 -->
 <!-- 顶栏右侧的上下文用量环：数据与旧 composer 行同源。 -->
 {#snippet contextHeaderChip()}
 	<ContextMeter usage={contextUsage} maxTokens={contextMax} />
 {/snippet}
 
+<!-- 顶栏第二行的目录选择器：在目录内选择后确认即回到草稿态；结构与 composer 时代的 chip 一致。 -->
 {#snippet dirHeaderChip()}
 	<PopButton
 		triggerClass="max-w-[12rem] min-w-0 justify-start px-0 text-xs font-normal leading-none hover:text-foreground"

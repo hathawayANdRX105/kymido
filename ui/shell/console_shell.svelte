@@ -409,7 +409,7 @@
 			onNavigate={go}
 			dockVisible={mainPaneScroll.intent.dockVisible}
 		>
-			{#snippet pageArea(openSidebar)}
+			{#snippet pageArea()}
 				<header
 					class={cn(
 						'site-header',
@@ -428,31 +428,33 @@
 								{headerMeta.title}
 							</span>
 							{#if headerMeta.leading}
-									<div class="mt-px flex min-w-0 items-center text-xs leading-none text-muted-foreground">{@render headerMeta.leading()}</div>
-								{:else if headerMeta.subtitle}
-									<span
-										class="truncate font-mono text-[0.6875rem] text-muted-foreground"
-										title={headerMeta.subtitleTitle ?? headerMeta.subtitle}
-										data-testid="page-header-subtitle"
-									>
-										{headerMeta.subtitle}
-									</span>
-								{/if}
-							</div>
-							<div class="flex shrink-0 items-center gap-1">
-								{#if headerMeta.trailing}{@render headerMeta.trailing()}{/if}
-								<button
-									type="button"
-									class="flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-									onclick={() => navMenu.show()}
-									aria-label={t('dock.aria')}
-									title={t('dock.aria')}
-									data-testid="header-nav-btn"
+								<div class="mt-px flex min-w-0 items-center text-xs leading-none text-muted-foreground">
+									{@render headerMeta.leading()}
+								</div>
+							{:else if headerMeta.subtitle}
+								<span
+									class="truncate font-mono text-[0.6875rem] text-muted-foreground"
+									title={headerMeta.subtitleTitle ?? headerMeta.subtitle}
+									data-testid="page-header-subtitle"
 								>
-									<Icon name="more-horizontal" size={16} />
-								</button>
-							</div>
-						{:else if showItemTitle && activeTitle}
+									{headerMeta.subtitle}
+								</span>
+							{/if}
+						</div>
+						<div class="flex shrink-0 items-center gap-1">
+							{#if headerMeta.trailing}{@render headerMeta.trailing()}{/if}
+							<button
+								type="button"
+								class="flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+								onclick={() => navMenu.show()}
+								aria-label={t('dock.aria')}
+								title={t('dock.aria')}
+								data-testid="header-nav-btn"
+							>
+								<Icon name="more-horizontal" size={16} />
+							</button>
+						</div>
+					{:else if showItemTitle && activeTitle}
 						<div class="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold">
 							<Icon name="hash" size={16} class="text-muted-foreground shrink-0" />
 							<span class="truncate">{activeTitle}</span>
@@ -521,7 +523,11 @@
 									<span class="truncate text-sm font-medium text-foreground">
 										{$pageHeader.title}
 									</span>
-									{#if $pageHeader.subtitle}
+									{#if $pageHeader.leading}
+										<div class="mt-px flex min-w-0 items-center text-xs leading-none text-muted-foreground">
+											{@render $pageHeader.leading()}
+										</div>
+									{:else if $pageHeader.subtitle}
 										<span
 											class="truncate font-mono text-[0.6875rem] text-muted-foreground"
 											title={$pageHeader.subtitleTitle ?? $pageHeader.subtitle}
@@ -530,6 +536,9 @@
 											{$pageHeader.subtitle}
 										</span>
 									{/if}
+								</div>
+								<div class="flex shrink-0 items-center gap-1">
+									{#if $pageHeader.trailing}{@render $pageHeader.trailing()}{/if}
 								</div>
 							{:else if showItemTitle && activeTitle}
 								<div class="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold">

@@ -626,7 +626,7 @@
 		</span>
 	</Button>
 	<Sheet.Root bind:open={() => open && !detailOpen, setMenuOpen}>
-		<Sheet.Content side="bottom" showCloseButton={false} class="data-[side=bottom]:h-[70.7dvh] gap-0 p-0">
+		<Sheet.Content side="bottom" showCloseButton={false} bottomHeight="70.7dvh" class="gap-0 p-0">
 			<div class="flex min-h-0 flex-1 flex-col">{@render comboMenuBody()}</div>
 		</Sheet.Content>
 	</Sheet.Root>
