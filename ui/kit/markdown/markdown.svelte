@@ -122,14 +122,21 @@
 		line-height: 1.7;
 	}
 	.markdown :global(.markdown-block-title) {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.25em;
 		min-width: 0;
 		overflow: hidden;
 		color: var(--muted-foreground);
 		font-family: var(--ui-font-mono);
 		font-size: inherit;
+		cursor: pointer;
+	}
+	.markdown :global(.markdown-block-label) {
+		min-width: 0;
+		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-		cursor: pointer;
 	}
 	.markdown :global(.markdown-block-title:not(:disabled):hover) {
 		color: var(--foreground);
@@ -143,22 +150,31 @@
 		font-size: inherit;
 		cursor: pointer;
 	}
+	.markdown :global(.markdown-block-copy) {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+		min-width: 1.5rem;
+		min-height: 1.5rem;
+		color: var(--muted-foreground);
+		cursor: pointer;
+	}
 	.markdown :global(.markdown-block-copy:hover) {
 		color: var(--foreground);
 	}
-	/* 底部展开条：折叠时是透明→底色的渐变罩，展开后只剩文字。 */
+	/* 底部展开条：折叠时是透明→底色的渐变罩，展开后只剩居中的图标。 */
 	.markdown :global(.markdown-block-more) {
 		position: absolute;
 		inset-inline: 0;
 		bottom: 0;
 		display: flex;
-		align-items: flex-end;
+		align-items: center;
 		justify-content: center;
-		height: 3.5rem;
-		padding-bottom: 0.3rem;
+		width: 100%;
+		height: 3rem;
 		background: linear-gradient(to top, var(--card) 25%, transparent);
 		color: var(--muted-foreground);
-		font-size: 0.75rem;
 		cursor: pointer;
 	}
 	.markdown :global(.markdown-block.is-expanded .markdown-block-more) {
@@ -176,7 +192,8 @@
 	}
 	.markdown :global(pre) {
 		max-width: 100%;
-		overflow: auto;
+		/* 折叠时不滚动；展开后只允许横向滚动，纵向交给页面。 */
+		overflow: hidden;
 		border: 1px solid var(--border);
 		border-radius: var(--radius);
 		background: var(--card);
@@ -185,6 +202,11 @@
 		overflow-wrap: normal;
 		scrollbar-width: thin;
 		scrollbar-color: color-mix(in oklch, var(--foreground) 18%, transparent) transparent;
+	}
+	.markdown :global(.markdown-block.is-expanded pre),
+	.markdown :global(.markdown-block.is-expanded .markdown-table) {
+		overflow-x: auto;
+		overflow-y: hidden;
 	}
 	.markdown :global(.markdown-block pre) {
 		border: 0;
@@ -202,14 +224,18 @@
 	}
 	.markdown :global(.markdown-table) {
 		max-width: 100%;
-		overflow: auto;
+		overflow: hidden;
 		scrollbar-width: thin;
 		scrollbar-color: color-mix(in oklch, var(--foreground) 18%, transparent) transparent;
 	}
 	.markdown :global(thead th) {
 		position: sticky;
-		top: 0;
+		/* 上移 1px 盖住表头与面板头之间的缝隙。 */
+		top: -1px;
 		z-index: 1;
+		/* collapse 模式下 sticky 单元格的边框不跟随，用内阴影画底线。 */
+		border-top: 0;
+		box-shadow: inset 0 -1px 0 var(--border);
 	}
 	.markdown :global(:where(th, td)) {
 		border: 1px solid var(--border);

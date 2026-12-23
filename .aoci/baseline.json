@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-12-23T00:11:06Z",
-  "updated_at": "2026-12-23T08:12:21Z",
+  "updated_at": "2026-12-23T08:59:07Z",
   "files": {
     ".agent/skill/python-pro/SKILL.md": {
       "role": "index",
@@ -1662,15 +1662,15 @@
     },
     "ui/i18n/locales/en.json": {
       "role": "index",
-      "sha256": "4a8aac4be746cc7a9fa1b654edb2acd4910db9e05b8a9b0a92fe2907f854fc71",
-      "size": 51752,
-      "normalized_sha256": "4a8aac4be746cc7a9fa1b654edb2acd4910db9e05b8a9b0a92fe2907f854fc71"
+      "sha256": "5c5b4ba4897fea4ce4af15e2a375318aafc537c2bcd9227638b24919b1e0fa06",
+      "size": 51706,
+      "normalized_sha256": "5c5b4ba4897fea4ce4af15e2a375318aafc537c2bcd9227638b24919b1e0fa06"
     },
     "ui/i18n/locales/zh.json": {
       "role": "index",
-      "sha256": "ad41ac09aff4d60a05ca9e7f4b84e61e0f734ad87e4a4e3d31691c606451225d",
-      "size": 50986,
-      "normalized_sha256": "ad41ac09aff4d60a05ca9e7f4b84e61e0f734ad87e4a4e3d31691c606451225d"
+      "sha256": "b82e4e2c1e8e1857efb01494532e1fb89a138eba529af6e90c9f3812ee3a20d1",
+      "size": 50937,
+      "normalized_sha256": "b82e4e2c1e8e1857efb01494532e1fb89a138eba529af6e90c9f3812ee3a20d1"
     },
     "ui/i18n/resources_test.ts": {
       "role": "index",
@@ -3648,15 +3648,15 @@
     },
     "ui/kit/markdown/markdown.svelte": {
       "role": "index",
-      "sha256": "64b2a0299b3fd88cd16fb58167cd1abbba9f87b04a5699fda6620775eeda012e",
-      "size": 6485,
-      "normalized_sha256": "64b2a0299b3fd88cd16fb58167cd1abbba9f87b04a5699fda6620775eeda012e"
+      "sha256": "0725f2d711b847b02f1b390f7693ecb2607dbb1f3db36cdd1547e7baac38af2d",
+      "size": 7303,
+      "normalized_sha256": "0725f2d711b847b02f1b390f7693ecb2607dbb1f3db36cdd1547e7baac38af2d"
     },
     "ui/kit/markdown/markdown_block.svelte": {
       "role": "index",
-      "sha256": "713a1464fa3fcd98051f08c50304260afece18812a3d927baca3802ed6b8653f",
-      "size": 2974,
-      "normalized_sha256": "713a1464fa3fcd98051f08c50304260afece18812a3d927baca3802ed6b8653f"
+      "sha256": "051a8a7ceb657f6554a550e494481bb4ef397ee54114e70ad1614a9b2d635430",
+      "size": 4369,
+      "normalized_sha256": "051a8a7ceb657f6554a550e494481bb4ef397ee54114e70ad1614a9b2d635430"
     },
     "ui/kit/markdown/markdown_test.ts": {
       "role": "index",
@@ -5070,9 +5070,9 @@
     },
     "ui/shell/mobile_stage.svelte": {
       "role": "index",
-      "sha256": "f5408ba4d14ec95970ebf35857e0fb9f5a37ed7c456d0e10c4beada611b7bafe",
-      "size": 19490,
-      "normalized_sha256": "f5408ba4d14ec95970ebf35857e0fb9f5a37ed7c456d0e10c4beada611b7bafe"
+      "sha256": "50c85309160b308a618c4634ba3102c40f07946c79b5645f5ef131fab7671c78",
+      "size": 20458,
+      "normalized_sha256": "50c85309160b308a618c4634ba3102c40f07946c79b5645f5ef131fab7671c78"
     },
     "ui/shell/motion_swap.svelte": {
       "role": "index",
