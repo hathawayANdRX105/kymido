@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-12-23T00:11:06Z",
-  "updated_at": "2026-12-23T18:03:47Z",
+  "updated_at": "2026-12-23T18:17:57Z",
   "files": {
     ".agent/skill/python-pro/SKILL.md": {
       "role": "index",
@@ -155,9 +155,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "e98141aef7518d0a12450ccc1376fd75c6c85221be1ae84e6b0bab8e938d225c",
-      "size": 181168,
-      "normalized_sha256": "e98141aef7518d0a12450ccc1376fd75c6c85221be1ae84e6b0bab8e938d225c"
+      "sha256": "0e29b6e7d4f4753d464775c1af4ca9d7105ad563e7d6e87ab90f50651ab304d6",
+      "size": 180995,
+      "normalized_sha256": "0e29b6e7d4f4753d464775c1af4ca9d7105ad563e7d6e87ab90f50651ab304d6"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -3954,9 +3954,9 @@
     },
     "ui/kit/sheet/sheet_content.svelte": {
       "role": "index",
-      "sha256": "b63065b9702ac1dfdd25b9dc5fcc052a1efad2feb316e44ad80a38481ab0b205",
-      "size": 3087,
-      "normalized_sha256": "b63065b9702ac1dfdd25b9dc5fcc052a1efad2feb316e44ad80a38481ab0b205"
+      "sha256": "e74cde9aae51355d561f4e57af7c5c3fd76be67a5f7bc3516cfbd501ce481fac",
+      "size": 3079,
+      "normalized_sha256": "e74cde9aae51355d561f4e57af7c5c3fd76be67a5f7bc3516cfbd501ce481fac"
     },
     "ui/kit/sheet/sheet_description.svelte": {
       "role": "index",
@@ -4518,9 +4518,9 @@
     },
     "ui/pages/harness-chat/dir_pop_button.svelte": {
       "role": "index",
-      "sha256": "ab477c6d55aefec5823f55ec7c62401ba01caf8cf8a982f95db5d416b5e9d06b",
-      "size": 1494,
-      "normalized_sha256": "ab477c6d55aefec5823f55ec7c62401ba01caf8cf8a982f95db5d416b5e9d06b"
+      "sha256": "c34f44a399563f78a76ef0a793fcc1db948892bf6bc4f01502f16ade7d66a1ac",
+      "size": 1518,
+      "normalized_sha256": "c34f44a399563f78a76ef0a793fcc1db948892bf6bc4f01502f16ade7d66a1ac"
     },
     "ui/pages/harness-chat/effort_slider.svelte": {
       "role": "index",
@@ -4566,9 +4566,9 @@
     },
     "ui/pages/harness-chat/model_combo.svelte": {
       "role": "index",
-      "sha256": "034a60ee27611ecacc309551f9954a22cd838548d9dc02687e8ad4fc0392b1a7",
-      "size": 25817,
-      "normalized_sha256": "034a60ee27611ecacc309551f9954a22cd838548d9dc02687e8ad4fc0392b1a7"
+      "sha256": "47c9f0ca501c84d2acd144646209853a28957c7e9d0bc3b9a3ef31778105540c",
+      "size": 25640,
+      "normalized_sha256": "47c9f0ca501c84d2acd144646209853a28957c7e9d0bc3b9a3ef31778105540c"
     },
     "ui/pages/harness-chat/model_state.svelte.ts": {
       "role": "index",
