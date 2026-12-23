@@ -39,7 +39,7 @@
 			</button>
 		{/snippet}
 	</Sheet.Trigger>
-	<Sheet.Content side="bottom" class="gap-0 p-0">
+	<Sheet.Content side="bottom" showCloseButton={false} class="gap-0 p-0">
 		<Sheet.Header class="border-b px-4 pb-2.5 pt-6">
 			<Sheet.Title class="text-sm font-medium">{t('harness.sessions.create.pick_dir')}</Sheet.Title>
 		</Sheet.Header>
