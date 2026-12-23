@@ -176,6 +176,8 @@
 			? effectiveThinking(model.efforts, harnessModelState.selected.thinking)
 			: (efforts[efforts.length - 1] ?? DEFAULT_THINKING)
 		harnessModelState.select(key, model.model, thinking)
+		searching = false
+		query = ''
 	}
 
 	// 关闭时丢弃未完成的拖拽与悬浮滑轨。
@@ -206,6 +208,8 @@
 		if (next === tab) return
 		tab = next
 		effortOpen = false
+		searching = false
+		query = ''
 	}
 
 	// 横向拖拽：在内容区上按下，方向锁定后跟手移动；竖向手势让给原生滚动。
@@ -404,9 +408,9 @@
 </script>
 
 {#snippet comboMenuBody()}
-			<MotionSwap token={open ? 1 : 0} preset="rise" duration={220} distance={6} class="flex flex-col">
-			<!-- 顶部行：tab 栏 + 当前 tab 的操作（模型 tab：思考程度按钮；渠道/combo tab：新建加号）。 -->
-			<div class="grid h-10 shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1 border-b border-border/70 px-2">
+			<MotionSwap token={open ? 1 : 0} preset="rise" duration={220} distance={6} class="flex min-h-0 flex-1 flex-col">
+			<!-- 顶部行：tab 栏 + 当前 tab 的操作（模型 tab：思考程度/搜索按钮；渠道/combo tab：新建加号）。 -->
+			<div class="grid h-12 shrink-0 grid-cols-[minmax(0,1fr)_auto] items-end gap-1 border-b border-border/70 px-2 pb-1 pt-2">
 				<div class="grid grid-flow-col auto-cols-max justify-start gap-1" role="tablist" aria-label={t('harness.models.title')}>
 					{#each MODEL_TABS as entry (entry)}
 						<button
@@ -423,7 +427,17 @@
 					{/each}
 				</div>
 				{#if tab === 'models'}
-					{#if current}
+					<div class="flex items-center gap-1">
+						<button
+							type="button"
+							class="grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+							aria-label={t('harness.models.search')}
+							title={t('harness.models.search')}
+							onclick={() => (searching = true)}
+						>
+							<Icon name="search" size={15} />
+						</button>
+						{#if current}
 						<button
 							type="button"
 							data-effort-trigger
@@ -438,7 +452,8 @@
 							<Icon name="brain" size={13} />
 							<span>{t(`harness.models.thinking_level.${effortLevel}`)}</span>
 						</button>
-					{/if}
+						{/if}
+					</div>
 				{:else if addAction}
 					<button
 						type="button"
@@ -454,7 +469,7 @@
 			<!-- 悬浮步进滑轨：点击思考程度按钮展开，点击外部或切换 tab 时收起。 -->
 			{#if effortOpen && tab === 'models' && current}
 				<div
-					class="absolute right-2 top-11 z-20 w-[16rem] rounded-lg border border-border bg-popover p-3 shadow-lg"
+					class="absolute right-2 top-14 z-20 w-[16rem] rounded-lg border border-border bg-popover p-3 shadow-lg"
 					data-effort-panel
 				>
 					<EffortSlider
@@ -469,7 +484,7 @@
 			<div
 				bind:this={viewportElement}
 				role="presentation"
-				class="relative h-[19rem] touch-pan-y overflow-hidden {dragging ? 'select-none' : ''}"
+				class="relative min-h-0 flex-1 touch-pan-y overflow-hidden {dragging ? 'select-none' : ''}"
 				onpointerdown={onViewportPointerDown}
 				onpointermove={onViewportPointerMove}
 				onpointerup={(event) => finishTabDrag(event, false)}
@@ -488,46 +503,36 @@
 						aria-label={t('harness.models.tab.models')}
 						inert={tab !== 'models' ? true : undefined}
 					>
-						<div class="px-2.5 py-2">
-							{#if searching}
-								<div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-									<Input
-										bind:value={query}
-										placeholder={t('harness.models.search')}
-										class="h-7 text-xs"
-										wrapperClass="min-w-0"
-										autofocus
-										onkeydown={(event: KeyboardEvent) => {
-											if (event.key !== 'Escape') return
-											searching = false
-											query = ''
-										}}
-									/>
-									<button
-										type="button"
-										class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-accent"
-										onclick={() => {
-											searching = false
-											query = ''
-										}}
-										title={t('harness.models.config.cancel')}
-										aria-label={t('harness.models.config.cancel')}
-									>
-										<Icon name="x" size={13} />
-									</button>
-								</div>
-							{:else}
+						<!-- 搜索展开时置顶一行输入条；否则只留卡片列表。 -->
+						{#if searching}
+							<div class="flex items-center gap-2 px-2.5 pb-1 pt-2">
+								<Input
+									bind:value={query}
+									placeholder={t('harness.models.search')}
+									class="h-7 text-xs"
+									wrapperClass="min-w-0 flex-1"
+									autofocus
+									onkeydown={(event: KeyboardEvent) => {
+										if (event.key !== 'Escape') return
+										searching = false
+										query = ''
+									}}
+								/>
 								<button
 									type="button"
-									class="grid h-7 w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-2 rounded-md border border-border/70 bg-background/40 px-2 text-left text-xs text-muted-foreground hover:bg-accent/60"
-									onclick={() => (searching = true)}
+									class="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent"
+									onclick={() => {
+										searching = false
+										query = ''
+									}}
+									title={t('harness.models.config.cancel')}
+									aria-label={t('harness.models.config.cancel')}
 								>
-									<Icon name="search" size={13} />
-									<span class="truncate">{t('harness.models.search')}</span>
+									<Icon name="x" size={13} />
 								</button>
-							{/if}
-						</div>
-						<div class="min-h-0 touch-pan-y overflow-y-auto px-2 pb-2">
+							</div>
+						{/if}
+						<div class="min-h-0 touch-pan-y overflow-y-auto px-2 pb-2 {searching ? '' : 'pt-2'}">
 							<div class="grid grid-cols-2 gap-2">
 								{#each filteredCards as card (card.id)}
 									<button
@@ -621,7 +626,7 @@
 		</span>
 	</Button>
 	<Sheet.Root bind:open={() => open && !detailOpen, setMenuOpen}>
-		<Sheet.Content side="bottom" showCloseButton={false} class="gap-0 p-0">
+		<Sheet.Content side="bottom" showCloseButton={false} class="data-[side=bottom]:h-[70.7dvh] gap-0 p-0">
 			<div class="flex min-h-0 flex-1 flex-col">{@render comboMenuBody()}</div>
 		</Sheet.Content>
 	</Sheet.Root>
