@@ -481,6 +481,44 @@ test "SSE：tool_calls 按 index 拼碎片" {
     try std.testing.expectEqualStrings("{}", r.tool_calls[1].arguments);
 }
 
+test "SSE：稀疏非 0 基 index，全空槽被压缩（minimax-m4/deepseek 实测形状）" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+
+    const r = try feedSse(a, null, &.{
+        "data: {\"choices\":[{\"delta\":{\"content\":\"好\"}}]}",
+        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":2,\"id\":\"call_01\",\"type\":\"function\",\"function\":{\"name\":\"complete_task\",\"arguments\":\"\"}}]}}]}",
+        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":2,\"type\":\"function\",\"function\":{\"arguments\":\"\"}}]}}]}",
+        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":2,\"type\":\"function\",\"function\":{\"arguments\":\"{}\"}}]}}]}",
+        "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}",
+        "data: [DONE]",
+    });
+
+    try std.testing.expectEqual(@as(usize, 1), r.tool_calls.len);
+    try std.testing.expectEqualStrings("call_01", r.tool_calls[0].id);
+    try std.testing.expectEqualStrings("complete_task", r.tool_calls[0].name);
+    try std.testing.expectEqualStrings("{}", r.tool_calls[0].arguments);
+    try std.testing.expectEqualStrings("好", r.text);
+}
+
+test "SSE：乱序 index 与空槽穿插，仍按序提交真实调用" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+
+    const r = try feedSse(a, null, &.{
+        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":2,\"id\":\"c3\",\"function\":{\"name\":\"complete_task\",\"arguments\":\"{}\"}}]}}]}",
+        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"function\":{\"name\":\"bash\",\"arguments\":\"{\\\"cmd\\\":1}\"}}]}}]}",
+        "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}",
+        "data: [DONE]",
+    });
+
+    try std.testing.expectEqual(@as(usize, 2), r.tool_calls.len);
+    try std.testing.expectEqualStrings("bash", r.tool_calls[0].name);
+    try std.testing.expectEqualStrings("complete_task", r.tool_calls[1].name);
+}
+
 test "SSE：只有 usage 的收尾块没有 choices，跳过" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();

@@ -163,6 +163,20 @@ pub const Accumulator = struct {
         if (!std.mem.eql(u8, reason, "stop") and !std.mem.eql(u8, reason, "tool_calls")) {
             return error.Failed;
         }
+        // 稀疏 index 容错：部分上游（实测 minimax-m4 / deepseek-flash）的 tool_call
+        // delta index 非 0 基（如 complete_task 固定 index=2），按 index 预建槽会留下
+        // id/name/arguments 全空的槽位。提交前压缩掉全空槽，只保留真实调用；
+        // 半空槽（有 id 没 name 之类）仍是坏帧，保持报错。
+        var kept: usize = 0;
+        for (self.calls.items) |builder| {
+            const empty = builder.id.items.len == 0 and builder.name.items.len == 0 and builder.arguments.items.len == 0;
+            if (!empty) {
+                self.calls.items[kept] = builder;
+                kept += 1;
+            }
+        }
+        self.calls.shrinkRetainingCapacity(kept);
+
         if (std.mem.eql(u8, reason, "tool_calls") != (self.calls.items.len != 0)) return error.Failed;
         for (self.calls.items) |builder| {
             if (builder.id.items.len == 0 or builder.name.items.len == 0) return error.Failed;
