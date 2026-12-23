@@ -2,9 +2,6 @@ target/
 node_modules
 __pycache__/
 *.pyc
-zig-out/
-.zig-cache/
-.zig/
 .codegraph/
 .svelte-check/
 dist/
@@ -16,10 +13,9 @@ logs/
 !.env.example
 .DS_Store
 .idea/
-.vscode/
-zig-pkg
+.vscode
 .tmp/
 .pi/
-pkgs/.deps/
+src/.deps/
 .mypy_cache/
 .recovery/

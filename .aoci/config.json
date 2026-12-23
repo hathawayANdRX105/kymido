@@ -44,7 +44,7 @@
   "line_ending_tolerance": true,
   "cognition_refresh_threshold": 30,
   "overview_delivery": {
-    "chunk_tokens": 4000
+    "chunk_tokens": 7000
   },
   "managed_scope": {
     "version": "managed-scope-policy/v2",
@@ -281,9 +281,9 @@
         "action": "observe",
         "pattern": "apps/**",
         "pattern_kind": "glob",
-        "reason": "Native and web shells are observed in the backend index and authored in a later pass",
+        "reason": "Native and web shells are observed in the backend index",
         "source": "user",
-        "created_by": "human",
+        "created_by": "pi",
         "order": 0,
         "enabled": true
       },
@@ -294,40 +294,7 @@
         "pattern_kind": "glob",
         "reason": "Codegraph database",
         "source": "user",
-        "created_by": "human",
-        "order": 0,
-        "enabled": true
-      },
-      {
-        "rule_id": "dist-exclude",
-        "action": "exclude",
-        "pattern": "dist/**",
-        "pattern_kind": "glob",
-        "reason": "Built frontend assets",
-        "source": "user",
-        "created_by": "human",
-        "order": 0,
-        "enabled": true
-      },
-      {
-        "rule_id": "kymido-data-exclude",
-        "action": "exclude",
-        "pattern": ".kymido/**",
-        "pattern_kind": "glob",
-        "reason": "Local database and runtime data",
-        "source": "user",
-        "created_by": "human",
-        "order": 0,
-        "enabled": true
-      },
-      {
-        "rule_id": "node-modules-exclude",
-        "action": "exclude",
-        "pattern": "node_modules/**",
-        "pattern_kind": "glob",
-        "reason": "Installed JS dependencies",
-        "source": "user",
-        "created_by": "human",
+        "created_by": "pi",
         "order": 0,
         "enabled": true
       },
@@ -338,51 +305,7 @@
         "pattern_kind": "glob",
         "reason": "Temporary work files",
         "source": "user",
-        "created_by": "human",
-        "order": 0,
-        "enabled": true
-      },
-      {
-        "rule_id": "ui-observe",
-        "action": "observe",
-        "pattern": "ui-svelte/**",
-        "pattern_kind": "glob",
-        "reason": "Svelte console is observed in the backend index and authored in a later pass",
-        "source": "user",
-        "created_by": "human",
-        "order": 0,
-        "enabled": true
-      },
-      {
-        "rule_id": "zig-cache-exclude",
-        "action": "exclude",
-        "pattern": ".zig-cache/**",
-        "pattern_kind": "glob",
-        "reason": "Build cache",
-        "source": "user",
-        "created_by": "human",
-        "order": 0,
-        "enabled": true
-      },
-      {
-        "rule_id": "zig-out-exclude",
-        "action": "exclude",
-        "pattern": "zig-out/**",
-        "pattern_kind": "glob",
-        "reason": "Build output",
-        "source": "user",
-        "created_by": "human",
-        "order": 0,
-        "enabled": true
-      },
-      {
-        "rule_id": "zig-pkg-exclude",
-        "action": "exclude",
-        "pattern": "zig-pkg/**",
-        "pattern_kind": "glob",
-        "reason": "Vendored Zig packages",
-        "source": "user",
-        "created_by": "human",
+        "created_by": "pi",
         "order": 0,
         "enabled": true
       },
@@ -391,9 +314,9 @@
         "action": "index",
         "pattern": "tests/**",
         "pattern_kind": "glob",
-        "reason": "The backend concurrency test and its shared fixtures are part of the project test contract",
+        "reason": "Root test helpers and fixtures belong to the project test contract",
         "source": "user",
-        "created_by": "human",
+        "created_by": "pi",
         "order": 500,
         "enabled": true
       }
