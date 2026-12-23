@@ -1,0 +1,151 @@
+"""上游渠道 HTTP 探测与模型列表拉取（仅管理面自用，不涉及数据面转发）。"""
+
+from __future__ import annotations
+
+import json
+import time
+import urllib.error
+import urllib.request
+from dataclasses import dataclass
+from typing import Any
+
+from g1_model_request.protocol.ir import Protocol
+from g1_model_request.protocol.registry import protocol_for_channel_type
+from g1_model_request.upstream import (
+    append_auth_and_custom_headers,
+    build_models_url,
+    build_probe_url,
+    headers_from_settings,
+)
+
+DEFAULT_TIMEOUT_SECONDS = 15.0
+
+
+@dataclass(frozen=True, slots=True)
+class FetchResult:
+    """拉取模型列表的结果：models 为空且 http_status 非空表示上游返回了非 2xx。"""
+
+    models: tuple[str, ...]
+    http_status: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ProbeResult:
+    """一次探活的结果：ok 为 2xx，否则记录状态码、耗时与截断后的错误体。"""
+
+    ok: bool
+    status_code: int
+    latency_ms: int
+    error_msg: str
+    model: str
+
+
+def _http(method: str, url: str, headers: dict[str, str], payload: bytes | None, timeout: float) -> tuple[int, bytes]:
+    request = urllib.request.Request(url, data=payload, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return response.status, response.read()
+    except urllib.error.HTTPError as exc:
+        try:
+            body = exc.read()
+        except Exception:  # noqa: BLE001
+            body = b""
+        return exc.code, body
+
+
+def parse_models_response(proto: Protocol, body: bytes) -> list[str]:
+    """解析 /models 响应：OpenAI 取 data[].id，Gemini 取 models[].name 并去掉 models/ 前缀。"""
+    try:
+        parsed = json.loads(body.decode("utf-8", "replace"))
+    except ValueError as exc:
+        raise ValueError("invalid upstream models response") from exc
+    if not isinstance(parsed, dict):
+        raise ValueError("invalid upstream models response")
+    obj = parsed
+    if proto is Protocol.GEMINI:
+        names = [str(item["name"]).removeprefix("models/") for item in _as_dict_items(obj.get("models")) if isinstance(item.get("name"), str)]
+        return [name for name in names if name]
+    items = obj.get("data") if "data" in obj else obj.get("models")
+    return [candidate for candidate in (_model_id(item) for item in _as_dict_items(items)) if candidate]
+
+
+def _as_dict_items(value: object) -> list[dict[str, Any]]:
+    if isinstance(value, list):
+        return [item for item in value if isinstance(item, dict)]
+    return []
+
+
+def _model_id(item: Any) -> str:
+    match item:
+        case str() as text:
+            return text
+        case dict():
+            value = item.get("id", item.get("name"))
+            return value if isinstance(value, str) else ""
+        case _:
+            return ""
+
+
+def fetch_models(
+    channel_type: str,
+    base_url: str,
+    api_key: str,
+    custom_headers: list[tuple[str, str]],
+    *,
+    timeout: float = DEFAULT_TIMEOUT_SECONDS,
+) -> FetchResult:
+    """GET /models 拉取上游模型列表；非 2xx 返回空列表加 http_status。"""
+    proto = protocol_for_channel_type(channel_type)
+    url = build_models_url(base_url, proto)
+    headers = append_auth_and_custom_headers(proto, api_key, custom_headers, include_content_type=False)
+    status, body = _http("GET", url, headers, None, timeout)
+    if not 200 <= status < 300:
+        return FetchResult((), status)
+    return FetchResult(tuple(parse_models_response(proto, body)))
+
+
+def build_probe_payload(proto: Protocol, model: str) -> bytes:
+    """构造最小 LLM 请求体（max_tokens=1），形状按协议族区分。"""
+    match proto:
+        case Protocol.GEMINI:
+            payload: dict[str, Any] = {"contents": [{"parts": [{"text": "hi"}]}], "generationConfig": {"maxOutputTokens": 1}}
+        case Protocol.RESPONSES:
+            payload = {"model": model, "input": "hi", "max_output_tokens": 1}
+        case _:
+            payload = {"model": model, "max_tokens": 1, "messages": [{"role": "user", "content": "hi"}]}
+    return json.dumps(payload, separators=(",", ":")).encode("utf-8")
+
+
+def _sanitize_snippet(body: bytes) -> str:
+    """把上游错误体截到 240 字节并只保留可打印 ASCII。"""
+    snippet = body[:240]
+    text = "".join(chr(b) for b in snippet if 0x20 <= b < 0x7F)
+    return text + ("..." if len(body) > len(snippet) else "")
+
+
+def probe_channel(
+    channel_type: str,
+    base_url: str,
+    api_key: str,
+    model: str,
+    custom_headers: list[tuple[str, str]],
+    *,
+    timeout: float = DEFAULT_TIMEOUT_SECONDS,
+) -> ProbeResult:
+    """向上游发一次最小 LLM 请求；2xx 视为 ok，其余记 HTTP 状态与截断的错误体。"""
+    start_ms = int(time.monotonic() * 1000)
+    proto = protocol_for_channel_type(channel_type)
+    try:
+        url = build_probe_url(base_url, proto, model)
+        headers = append_auth_and_custom_headers(proto, api_key, custom_headers, include_content_type=True)
+        payload = build_probe_payload(proto, model)
+    except Exception as exc:  # noqa: BLE001
+        return ProbeResult(False, 0, 0, exc.__class__.__name__, model)
+    try:
+        status, body = _http("POST", url, headers, payload, timeout)
+    except Exception as exc:  # noqa: BLE001 - 网络错误统一为失败结果
+        return ProbeResult(False, 0, max(0, int(time.monotonic() * 1000) - start_ms), exc.__class__.__name__, model)
+    latency = max(0, int(time.monotonic() * 1000) - start_ms)
+    if 200 <= status < 300:
+        return ProbeResult(True, status, latency, "", model)
+    return ProbeResult(False, status, latency, f"HTTP {status}: {_sanitize_snippet(body)}", model)

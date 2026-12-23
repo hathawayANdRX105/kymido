@@ -13,6 +13,7 @@
 	import { slide } from 'svelte/transition'
 	import { formatKey, t } from '$i18n/index.svelte.js'
 	import { Icon } from '$ui/icon/index.js'
+	import { Spinner } from '$ui/icon/animated/spinner/index.js'
 	import { Button } from '$kit/button/index.js'
 	import { Input } from '$kit/input/index.js'
 	import * as Sidebar from '$kit/sidebar/index.js'
@@ -243,13 +244,18 @@
 						{/snippet}
 					</ActionIcon>
 
-					<!-- 分叉：占位，后续实现 -->
+					<!-- 分叉：在当前 head 处复制成新会话 -->
 					<ActionIcon
 						class="h-7 flex-1 justify-center"
-						disabled
-						action={() => {}}
+						action={async () => {
+							await harnessSessionState.fork(session.session_id)
+							ontoggle()
+						}}
 						ariaLabel={t('harness.sessions.actions.fork')}
 					>
+						{#snippet loading()}
+							<Spinner size={14} class="animate-spin" />
+						{/snippet}
 						{#snippet idle()}
 							<Icon name="split" size={14} />
 						{/snippet}

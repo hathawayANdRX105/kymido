@@ -22,33 +22,53 @@ import { t } from '$i18n/index.svelte.js'
 interface SessionRunState {
 	messages: ChatMessage[]
 	running: boolean
-	avgTps: number
-	tpsSamples: number[]
 	error: string | null
 	abort: AbortController | null
 	loadSeq: number
 	loading: boolean
 	loaded: boolean
+	/// 进行中的历史加载；并发的 load 等待同一次请求，不提前返回。
+	pendingLoad: Promise<void> | null
+	/// 已加载过的分支快照：key 是 checkout 目标 seq 或分支最后一条用户消息 seq。
+	branches: Map<number, ChatMessage[]>
 }
 
 function emptyRunState(): SessionRunState {
 	return {
 		messages: [],
 		running: false,
-		avgTps: 0,
-		tpsSamples: [],
 		error: null,
 		loading: false,
 		abort: null,
 		loadSeq: 0,
 		loaded: false,
+		pendingLoad: null,
+		branches: new Map(),
 	}
+}
+
+function lastUserSeq(messages: ChatMessage[]): number | null {
+	for (let index = messages.length - 1; index >= 0; index -= 1) {
+		const message = messages[index]
+		if (message?.role === 'user') return message.seq ?? null
+	}
+	return null
+}
+
+function sameVersion(a: ChatMessage['version'], b: ChatMessage['version']): boolean {
+	if (a === b) return true
+	if (!a || !b) return false
+	return (
+		a.index === b.index &&
+		a.count === b.count &&
+		(a.prevSeq ?? null) === (b.prevSeq ?? null) &&
+		(a.nextSeq ?? null) === (b.nextSeq ?? null)
+	)
 }
 
 export class HarnessChatStore {
 	messages = $state<ChatMessage[]>([])
 	running = $state(false)
-	avgTps = $state(0)
 	loading = $state(false)
 	error = $state<string | null>(null)
 	activeSessionId: string | null = null
@@ -106,9 +126,21 @@ export class HarnessChatStore {
 		const state = this.getOrCreateState(sessionId)
 		this.messages = state.messages
 		this.running = state.running
-		this.avgTps = state.avgTps
 		this.error = state.error
 		this.loading = state.loading
+	}
+
+	/** 把当前消息快照登记到分支缓存；只按目标分支 seq 与最后一条用户消息 seq 建索引。 */
+	private cacheBranch(state: SessionRunState, branchSeq?: number): void {
+		const snapshot = state.messages
+		if (branchSeq != null) state.branches.set(branchSeq, snapshot)
+		const lastSeq = lastUserSeq(snapshot)
+		if (lastSeq != null) state.branches.set(lastSeq, snapshot)
+	}
+
+	/** 已缓存的分支快照；没有缓存时返回 null。 */
+	branchSnapshot(sessionId: string, seq: number): ChatMessage[] | null {
+		return this.sessions.get(sessionId)?.branches.get(seq) ?? null
 	}
 
 	/** 切换到新建草稿态：不取消任何后台运行中的会话，只把当前视图清空。 */
@@ -126,8 +158,23 @@ export class HarnessChatStore {
 		const state = this.getOrCreateState(sessionId)
 		this.syncVisible(sessionId)
 
-		if (state.running || state.loaded || state.loading) return
+		if (state.running || state.loaded) return
+		if (state.loading) {
+			// 并发 load 等待同一次历史请求；调用方需要历史就绪时不会提前返回。
+			await state.pendingLoad
+			return
+		}
 
+		const task = this.performLoad(sessionId, state)
+		state.pendingLoad = task
+		try {
+			await task
+		} finally {
+			if (state.pendingLoad === task) state.pendingLoad = null
+		}
+	}
+
+	private async performLoad(sessionId: string, state: SessionRunState): Promise<void> {
 		const seq = ++state.loadSeq
 		state.loading = true
 		this.syncVisible(sessionId)
@@ -137,6 +184,7 @@ export class HarnessChatStore {
 			if (!state.running) {
 				state.messages = messagesFromHistory(history)
 				state.loaded = true
+				this.cacheBranch(state)
 			}
 		} catch (error) {
 			if (seq !== state.loadSeq) return
@@ -146,6 +194,100 @@ export class HarnessChatStore {
 				state.loading = false
 				this.syncVisible(sessionId)
 			}
+		}
+	}
+
+	/** 本地丢弃指定用户消息及其之后的消息；用于编辑后重新发送，避免整段历史重载。 */
+	truncateFrom(sessionId: string, messageId: string): boolean {
+		const state = this.sessions.get(sessionId)
+		if (!state) return false
+		const index = state.messages.findIndex((message) => message.id === messageId)
+		if (index < 0) return false
+		// 旧路径将被改写，已缓存的分支快照与在途的元数据同步都不再可信。
+		state.branches.clear()
+		state.loadSeq += 1
+		state.messages = state.messages.slice(0, index)
+		this.syncVisible(sessionId)
+		return true
+	}
+
+	/** 展示指定 seq 所属分支：命中缓存时直接替换消息，否则静默重拉历史并登记缓存。 */
+	async showBranch(sessionId: string, seq: number): Promise<void> {
+		const state = this.getOrCreateState(sessionId)
+		const cached = state.branches.get(seq)
+		if (cached) {
+			if (state.running) return
+			// 让进行中的旧历史请求失效，避免迟到响应覆盖缓存快照。
+			state.loadSeq += 1
+			state.messages = cached
+			state.loaded = true
+			state.loading = false
+			this.syncVisible(sessionId)
+			return
+		}
+		await this.refresh(sessionId, seq)
+	}
+
+	/** 静默重拉历史并重建消息，用于分支切换；不切换 loading 骨架。 */
+	async refresh(sessionId: string, branchSeq?: number): Promise<void> {
+		const state = this.getOrCreateState(sessionId)
+		const seq = ++state.loadSeq
+		try {
+			const history = await this.fetchHistory(sessionId)
+			if (seq !== state.loadSeq) return
+			if (!state.running) {
+				state.messages = messagesFromHistory(history)
+				state.loaded = true
+				this.cacheBranch(state, branchSeq)
+			}
+			// 刷新接管了更早的历史加载；无论是否有新消息都必须结束骨架态。
+			state.loading = false
+			this.syncVisible(sessionId)
+		} catch (error) {
+			if (seq !== state.loadSeq) return
+			state.loading = false
+			state.error = error instanceof Error ? error.message : String(error)
+			this.syncVisible(sessionId)
+		}
+	}
+
+	/** 从历史补齐已有用户消息的 seq/parentSeq/version，不重建助手消息。 */
+	async syncMetadata(sessionId: string): Promise<void> {
+		const state = this.getOrCreateState(sessionId)
+		const seq = state.loadSeq
+		try {
+			const history = await this.fetchHistory(sessionId)
+			// 期间发生过分支切换、刷新或发送时，这份历史已不是当前视图对应的分支。
+			if (seq !== state.loadSeq || state.running) return
+			const inputs = history.filter((entry) => entry.kind === 'input')
+			let index = 0
+			let userCount = 0
+			state.messages = state.messages.map((message) => {
+				if (message.role !== 'user') return message
+				userCount += 1
+				const entry = inputs[index]
+				index += 1
+				if (!entry) return message
+				const entrySeq = entry.seq
+				const parentSeq = entry.parentSeq ?? null
+				const version = entry.version ?? undefined
+				if (
+					message.seq === entrySeq &&
+					(message.parentSeq ?? null) === parentSeq &&
+					sameVersion(message.version, version)
+				) {
+					return message
+				}
+				return { ...message, seq: entrySeq, parentSeq, version }
+			})
+			const lastSeq = lastUserSeq(state.messages)
+			if (lastSeq != null && lastSeq === inputs.at(-1)?.seq && userCount === inputs.length) {
+				// 本地消息与历史一一对应时才把当前快照登记为分支缓存。
+				this.cacheBranch(state)
+			}
+			this.syncVisible(sessionId)
+		} catch {
+			// 元数据补齐失败不影响对话本身。
 		}
 	}
 
@@ -167,17 +309,20 @@ export class HarnessChatStore {
 		this.activeSessionId = sessionId
 		const transport = this.getOrCreateTransport(sessionId, cwd)
 		const assistant = createAssistantMessage()
+		// 新回合会成为新的叶子，旧的叶子索引不再指向原分支快照。
+		state.branches.clear()
 		state.messages = [...state.messages, createUserMessage(input), assistant]
 		state.error = null
 		state.running = true
 		state.loaded = true
+		// 发送使进行中的历史加载失效；必须同时结束 loading，否则骨架会永久停留。
+		state.loading = false
 		++state.loadSeq
 		this.syncVisible(sessionId)
 		const generation = this.generation
 
 		const controller = new AbortController()
 		state.abort = controller
-		const startedAt = performance.now()
 
 		let finalReason = 'failed'
 		try {
@@ -191,7 +336,8 @@ export class HarnessChatStore {
 				finalReason = 'final_missing'
 				this.finish(sessionId, assistant.id, 'final_missing', undefined, elapsedMs)
 			} else if (reason === 'failed') {
-				this.fail(sessionId, assistant.id, t('chat.turn_failed'), elapsedMs)
+				// 后端已经推了 error 事件时优先显示它的具体原因，否则用通用文案。
+				this.fail(sessionId, assistant.id, reply?.error || t('chat.turn_failed'), elapsedMs)
 			} else {
 				const status: ChatStatus =
 					reason === 'cancelled'
@@ -215,14 +361,6 @@ export class HarnessChatStore {
 			}
 		} finally {
 			if (state.abort === controller) state.abort = null
-			const elapsed = (performance.now() - startedAt) / 1000
-			const reply = state.messages.find((message) => message.id === assistant.id)
-			const tokens = Math.ceil((reply?.text.length ?? 0) / 4)
-			if (tokens > 0 && elapsed > 0.3) {
-				state.tpsSamples.push(tokens / elapsed)
-				state.avgTps =
-					state.tpsSamples.reduce((sum, value) => sum + value, 0) / state.tpsSamples.length
-			}
 			state.running = false
 			this.syncVisible(sessionId)
 			if (generation === this.generation) onComplete?.(finalReason)
@@ -260,6 +398,7 @@ export class HarnessChatStore {
 		this.activeSessionId = null
 		this.messages = []
 		this.running = false
+		this.loading = false
 		this.error = null
 	}
 	private apply(sessionId: string, id: string, event: ChatStreamEvent): void {

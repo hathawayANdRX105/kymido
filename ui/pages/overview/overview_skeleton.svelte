@@ -1,6 +1,6 @@
 <script lang="ts">
-	// 总览页骨架：页头（标题 + 描述 + 日期/刷新）+ 四张指标卡 + 消耗趋势图表面板。
-	import { Skeleton, SkeletonChart, SkeletonStats } from '$kit/skeleton/index.js'
+	// 总览页骨架：页头（标题 + 描述 + 日期/刷新）+ 三张指标卡。
+	import { Skeleton, SkeletonStats } from '$kit/skeleton/index.js'
 </script>
 
 <div class="page-skeleton-content space-y-4">
@@ -14,6 +14,5 @@
 			<Skeleton class="h-9 w-24" />
 		</div>
 	</div>
-	<SkeletonStats cards={4} />
-	<SkeletonChart />
+	<SkeletonStats cards={3} />
 </div>

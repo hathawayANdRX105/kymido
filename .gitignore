@@ -2,9 +2,6 @@ target/
 node_modules
 __pycache__/
 *.pyc
-zig-out/
-.zig-cache/
-.zig/
 .codegraph/
 .svelte-check/
 dist/
@@ -16,7 +13,14 @@ logs/
 !.env.example
 .DS_Store
 .idea/
-.vscode/
-zig-pkg
+.vscode
 .tmp/
 .pi/
+src/.deps/
+.mypy_cache/
+.recovery/
+media/
+
+# 实机验证截图与本地运行产物，不上库。
+shots/
+models.db

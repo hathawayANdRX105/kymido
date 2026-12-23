@@ -43,4 +43,9 @@ describe('Harness 模型当前选择', () => {
 
 		expect(state.current).toEqual({ channel: firstAvailable, model })
 	})
+
+	it('默认思考程度是 max', () => {
+		const state = new HarnessModelState()
+		expect(state.selected.thinking).toBe('max')
+	})
 })

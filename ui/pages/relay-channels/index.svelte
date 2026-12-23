@@ -131,6 +131,7 @@
 		monitors={store.monitors}
 		onsubmit={save}
 		onprobe={(channelKey, model) => store.probe(channelKey, model)}
+		onprobedraft={(body) => store.probeDraft(body)}
 	/>
 </div>
 </SkeletonScope>

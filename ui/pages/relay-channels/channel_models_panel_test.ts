@@ -143,6 +143,11 @@ describe('调度模型分区', () => {
 		expect(seam.iconButtons).toHaveLength(0)
 	})
 
+	it('模型卡片摘要展示默认参数：上下文 1m、含图片、思考 max', () => {
+		const html = renderPanel({ selectedModels: ['gpt-kept'] })
+		expect(html).toContain('1m · text · image · max')
+	})
+
 	it('全删清空列表，拉取后清理只保留上游返回的模型', async () => {
 		renderPanel({ selectedModels: ['gpt-kept', 'gpt-missing'] })
 		findBtn(t('relay.channels.form.models_delete_all'))!.onclick?.()

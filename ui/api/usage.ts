@@ -1,7 +1,4 @@
-// 用量端点 —— 适配本地服务的行形状。
-//
-// `quota` 已经是内部单位（500_000 = $1），这里直接透传，
-// 不再从美元费用字段换算。
+// 用量端点 —— 适配本地服务的行形状（只记录 token 与耗时，不做消费计算）。
 
 import { api } from './client.js'
 import { itemsFromWire, type Wire } from './kymido_compat.js'
@@ -11,7 +8,6 @@ export interface UsageTrendRowDto {
 	bucket: string
 	model_name: string
 	tokens: number
-	quota: number
 	calls: number
 	latency_ms: number
 	first_token_ms: number
@@ -27,7 +23,6 @@ export interface UsageTrendRowDto {
 export interface UsageTopRowDto {
 	name: string
 	tokens: number
-	quota: number
 	calls: number
 	previous_tokens: number
 }
@@ -44,7 +39,6 @@ export function usageTopRowFromWire(raw: Wire): UsageTopRowDto {
 	return {
 		name: text(raw.name),
 		tokens: finite(raw.tokens),
-		quota: finite(raw.quota),
 		calls: finite(raw.calls),
 		previous_tokens: finite(raw.previous_tokens),
 	}
@@ -57,7 +51,6 @@ function trendRowFromWire(raw: Wire): UsageTrendRowDto {
 		// 未归因序列一致。
 		model_name: text(raw.model_name),
 		tokens: finite(raw.tokens),
-		quota: finite(raw.quota),
 		calls: finite(raw.calls),
 		latency_ms: finite(raw.latency_ms),
 		first_token_ms: finite(raw.first_token_ms),
@@ -70,7 +63,7 @@ function trendRowFromWire(raw: Wire): UsageTrendRowDto {
 }
 
 /**
- * GET /api/log/top?by=user —— 给定时间窗内有消耗的去重用户。
+ * GET /api/log/top?by=user —— 给定时间窗内有请求的去重用户。
  * 服务端返回裸数组；`itemsFromWire` 同时兼容 `{items}` 信封。
  */
 export async function listTopUsers(
@@ -108,7 +101,6 @@ export interface ChannelStatDto {
 	tokens: number
 	prompt_tokens: number
 	cached_tokens: number
-	quota: number
 	calls: number
 	/** `use_time_ms` 之和（非均值）；除以 `calls` 得到平均延迟。 */
 	latency_ms: number
@@ -124,7 +116,6 @@ export async function listChannelStats(): Promise<ChannelStatDto[]> {
 		tokens: finite(row.tokens),
 		prompt_tokens: finite(row.prompt_tokens),
 		cached_tokens: finite(row.cached_tokens),
-		quota: finite(row.quota),
 		calls: finite(row.calls),
 		latency_ms: finite(row.latency_ms),
 		first_token_ms: finite(row.first_token_ms),

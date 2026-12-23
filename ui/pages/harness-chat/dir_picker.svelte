@@ -1,21 +1,21 @@
 <script lang="ts">
-	// 目录树浮层：从 $HOME 起步仅显示子目录（无文件），每个目录后带折叠/展开三角图标，
-	// 顶部只保留简洁标题，底部提供确定按钮切换当前工作目录。
-	// 由输入区的目录 chip 触发，形态与模型选择下拉一致（Popover，不是弹窗）。
+	// 目录树主体：从 $HOME 起步仅显示子目录（无文件），每个目录后带折叠/展开箭头，
+	// 底部提供确定按钮切换当前工作目录。自身不带浮层外壳，由目录 chip 以底部
+	// 抽屉（Sheet）承载；数据语义与旧的 Popover 形态一致。
 	import { onMount } from 'svelte'
 	import { t } from '$i18n/index.svelte.js'
 	import { harnessDirs, type HarnessDirEntry } from '$api'
 	import { Button } from '$kit/button/index.js'
-	import * as Popover from '$kit/popover/index.js'
 	import { Icon } from '$ui/icon/index.js'
 	import { cn } from '$helper/utils.js'
 
 	let {
-		open = $bindable(false),
+		close,
 		initialPath = '',
 		onConfirm,
 	}: {
-		open: boolean
+		/** 选择确认后由主体通知外壳关闭抽屉。 */
+		close: () => void
 		initialPath?: string
 		onConfirm: (path: string) => void
 	} = $props()
@@ -29,7 +29,7 @@
 	let expanded = $state<Record<string, boolean>>({})
 	let loadingPath = $state<Record<string, boolean>>({})
 
-	// Popover 关闭即卸载内容；每次打开重新挂载并加载根目录。
+	// 抽屉关闭即卸载内容；每次打开重新挂载并加载根目录。
 	onMount(() => {
 		void loadRoot()
 	})
@@ -71,7 +71,7 @@
 	function confirmSelection(): void {
 		if (!selectedPath) return
 		onConfirm(selectedPath)
-		open = false
+		close()
 	}
 
 	const rootEntries = $derived(homePath ? (childrenByPath[homePath] ?? []) : [])
@@ -97,7 +97,6 @@
 				data-testid="harness-dir-node"
 				data-path={entry.path}
 			>
-				<Icon name="folder" size={16} class="shrink-0 text-muted-foreground" />
 				<span class="min-w-0 flex-1 truncate">{entry.name}</span>
 				{#if entry.has_children}
 					<Icon
@@ -117,65 +116,52 @@
 	{/each}
 {/snippet}
 
-<Popover.Content
-	side="top"
-	align="start"
-	sideOffset={6}
-	class="w-[24rem] max-w-[calc(100vw-2rem)] gap-0 overflow-hidden p-0"
-	data-testid="harness-dir-dialog"
->
-	<div class="border-b border-border px-3 py-2.5">
-		<span class="text-sm font-medium">{t('harness.sessions.create.pick_dir')}</span>
-	</div>
-
-	<div class="max-h-80 min-h-48 min-w-0 overflow-y-auto p-2" data-testid="harness-dir-tree">
-		{#if loadingRoot}
-			<div class="flex items-center justify-center gap-2 py-12 text-xs text-muted-foreground">
-				<Icon name="loader-circle" size={14} class="animate-spin" />
-				<span>{t('harness.sessions.create.loading_dirs')}</span>
-			</div>
-		{:else if errorText}
-			<div class="px-3 py-6 text-center text-xs text-destructive">{errorText}</div>
-		{:else if homePath}
-			<button
-				type="button"
-				class={cn(
-					'flex w-full items-center gap-2 rounded-md p-2 text-left text-sm transition-colors',
-					selectedPath === homePath
-						? 'bg-accent text-accent-foreground font-medium'
-						: 'text-foreground/85 hover:bg-accent/50',
-				)}
-				onclick={() => void toggleDir(homePath, true)}
-				data-testid="harness-dir-root"
-			>
-				<Icon name="folder" size={16} class="shrink-0 text-muted-foreground" />
-				<span class="min-w-0 flex-1 truncate font-mono">{homePath}</span>
-				<Icon
-					name={expanded[homePath] ? 'chevron-down' : 'chevron-right'}
-					size={16}
-					class="shrink-0 text-muted-foreground"
-				/>
-			</button>
-			{#if expanded[homePath]}
-				<div class="mt-2 flex flex-col gap-2">
-					{@render renderTree(rootEntries, 1)}
-				</div>
-			{/if}
-		{/if}
-	</div>
-
-	<div class="flex min-w-0 items-center justify-between gap-3 border-t border-border px-3 py-2.5">
-		<span class="min-w-0 flex-1 truncate font-mono text-[0.7rem] text-muted-foreground">
-			{selectedPath}
-		</span>
-		<Button
-			class="shrink-0"
-			size="sm"
-			disabled={!selectedPath}
-			onclick={confirmSelection}
-			data-testid="harness-create-confirm"
+<div class="min-h-0 min-w-0 flex-1 overflow-y-auto p-2" data-testid="harness-dir-tree">
+	{#if loadingRoot}
+		<div class="flex items-center justify-center gap-2 py-12 text-xs text-muted-foreground">
+			<Icon name="loader-circle" size={14} class="animate-spin" />
+			<span>{t('harness.sessions.create.loading_dirs')}</span>
+		</div>
+	{:else if errorText}
+		<div class="px-3 py-6 text-center text-xs text-destructive">{errorText}</div>
+	{:else if homePath}
+		<button
+			type="button"
+			class={cn(
+				'flex w-full items-center gap-2 rounded-md p-2 text-left text-sm transition-colors',
+				selectedPath === homePath
+					? 'bg-accent text-accent-foreground font-medium'
+					: 'text-foreground/85 hover:bg-accent/50',
+			)}
+			onclick={() => void toggleDir(homePath, true)}
+			data-testid="harness-dir-root"
 		>
-			{t('common.confirm')}
-		</Button>
-	</div>
-</Popover.Content>
+			<span class="min-w-0 flex-1 truncate font-mono">{homePath}</span>
+			<Icon
+				name={expanded[homePath] ? 'chevron-down' : 'chevron-right'}
+				size={16}
+				class="shrink-0 text-muted-foreground"
+			/>
+		</button>
+		{#if expanded[homePath]}
+			<div class="mt-2 flex flex-col gap-2">
+				{@render renderTree(rootEntries, 1)}
+			</div>
+		{/if}
+	{/if}
+</div>
+
+<div class="flex min-w-0 shrink-0 items-center justify-between gap-3 border-t border-border px-3 py-2.5">
+	<span class="min-w-0 flex-1 truncate font-mono text-[0.7rem] text-muted-foreground">
+		{selectedPath}
+	</span>
+	<Button
+		class="shrink-0"
+		size="sm"
+		disabled={!selectedPath}
+		onclick={confirmSelection}
+		data-testid="harness-create-confirm"
+	>
+		{t('common.confirm')}
+	</Button>
+</div>

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# dev.sh — `just dev` 的实体：构建 sqlite 后端并启动，注入随机展示数据，再启 dev 前端。
-# 每次启动一个独立会话：server/harness 数据库、构建输出和端口锁都在会话目录里，
+# dev.sh — `just dev` 的实体：启动 Python 后端，注入随机展示数据，再启 dev 前端。
+# 每次启动一个独立会话：server/harness 数据库和端口锁都在会话目录里，
 # 并行会话不会互相删库或抢端口。KYMIDO_DEV_SESSION 复用固定会话。
 # 启动必须同时包含前后端。
 set -euo pipefail
@@ -22,9 +22,10 @@ fi
 DB_DIR="${SESSION_ROOT}/server"
 DB_FILE="${DB_DIR}/models.db"
 HARNESS_DIR="${SESSION_ROOT}/harness"
-BUILD_PREFIX="${SESSION_ROOT}/zig-out"
-BACKEND_BIN="${BUILD_PREFIX}/bin/kymido-mobile"
 BACKEND_LOG="${SESSION_ROOT}/backend.log"
+# 从仓库根运行：默认 web_root（apps/mobile/web/dist）与默认数据目录都相对仓库根。
+export PYTHONPATH="${REPO_ROOT}/apps:${REPO_ROOT}/src:${REPO_ROOT}/src/.deps${PYTHONPATH:+:${PYTHONPATH}}"
+export PYTHONDONTWRITEBYTECODE=1
 # 一个数据根目录：管理面在 server/，harness 在 harness/（两个独立的库）。
 export KYMIDO_DATA_DIR="${SESSION_ROOT}"
 export KYMIDO_HARNESS_ENABLED="${KYMIDO_HARNESS_ENABLED:-true}"
@@ -55,9 +56,7 @@ pick_free_port() { # $1=优先端口（可选）；结果写入 REPLY
     return 1
 }
 
-echo "[dev] building backend (sqlite) ..."
-zig build -Dengine=sqlite -Dapp=mobile --prefix "${BUILD_PREFIX}"
-
+echo "[dev] preparing python backend ..."
 if [ "${KYMIDO_DEV_RESET:-1}" = "1" ]; then
     # 只清空本会话的库；每次启动仍是全新随机展示数据。
     rm -f "${DB_FILE}" "${DB_FILE}-wal" "${DB_FILE}-shm"
@@ -76,7 +75,7 @@ start_backend() {
         BACKEND_PORT="${REPLY}"
         export KYMIDO_LISTEN="127.0.0.1:${BACKEND_PORT}"
         echo "[dev] starting single-process backend (http ${KYMIDO_LISTEN}) ..."
-        "${BACKEND_BIN}" >"${BACKEND_LOG}" 2>&1 &
+        python3 -m mobile.main >"${BACKEND_LOG}" 2>&1 &
         BACKEND_PID=$!
         ready=0
         for _ in $(seq 1 60); do
@@ -125,7 +124,7 @@ if [ "${KYMIDO_DEV_WATCH:-1}" = "1" ]; then
     if ! kill -0 "${BACKEND_PID}" 2>/dev/null; then
       echo "[dev] backend pid ${BACKEND_PID} exited at $(date +%T); restarting on port ${BACKEND_PORT} ..." >&2
       export KYMIDO_LISTEN="127.0.0.1:${BACKEND_PORT}"
-      "${BACKEND_BIN}" >>"${BACKEND_LOG}" 2>&1 &
+      python3 -m mobile.main >>"${BACKEND_LOG}" 2>&1 &
       BACKEND_PID=$!
       restarted=0
       for _ in $(seq 1 60); do
@@ -147,4 +146,4 @@ if [ "${KYMIDO_DEV_WATCH:-1}" = "1" ]; then
 ) &
   WATCH_PID=$!
 fi
-cd "${REPO_ROOT}/apps/mobile/web" && VITE_API_TARGET="http://127.0.0.1:${BACKEND_PORT}" pnpm dev --port "${FRONTEND_PORT}" --strictPort
+cd "${REPO_ROOT}/apps/mobile/web" && VITE_API_TARGET="http://127.0.0.1:${BACKEND_PORT}" pnpm dev --port "${FRONTEND_PORT}" --strictPort --host "${KYMIDO_DEV_HOST:-127.0.0.1}"

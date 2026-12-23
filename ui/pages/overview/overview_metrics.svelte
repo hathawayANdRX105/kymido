@@ -1,5 +1,5 @@
 <script lang="ts">
-	// 总览指标行。四个面板都遵循同一套文案结构（统一规则，
+	// 总览指标行。每个面板都遵循同一套文案结构（统一规则，
 	// 新增面板时也要保持）：
 	//   第 1 行（标签）   — 只写简称，绝不写时间段；
 	//   最后一行（说明）   — 覆盖范围内数字所跨的周期。
@@ -7,18 +7,13 @@
 	// 自身不携带任何绝对时间。
 	import { MetricCard } from '$kit/metric-card/index.js'
 	import { formatKey, t } from '$i18n/index.svelte.js'
-	import { formatCount, formatUsdCompact } from '$helper/format.js'
+	import { formatCount } from '$helper/format.js'
 	import type { OverviewView } from './view_model.js'
 
 	let { view }: { view: OverviewView } = $props()
 
 	const period = $derived(view.window)
 
-	const quotaHeadline = $derived(
-		period.quotaDelta
-			? formatKey('relay.overview.footer.vs_previous', { delta: period.quotaDelta.text })
-			: formatKey('relay.overview.footer.no_baseline'),
-	)
 	const callsHeadline = $derived(
 		period.callsDelta
 			? formatKey('relay.overview.footer.vs_previous', { delta: period.callsDelta.text })
@@ -40,14 +35,7 @@
 	)
 </script>
 
-<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-	<MetricCard
-		label={t('relay.overview.metric.quota')}
-		value={formatUsdCompact(period.quota)}
-		trend={period.quotaDelta ?? undefined}
-		headline={quotaHeadline}
-		note={formatKey('relay.overview.footer.window_quota', { days: period.days })}
-	/>
+<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
 	<MetricCard
 		label={t('relay.overview.metric.calls')}
 		value={formatCount(period.calls)}

@@ -1,13 +1,12 @@
-// 会话滚动的跟随状态机：运行中贴住直播底部；用户接管后停止，空闲 10s 再恢复跟随。
+// 会话滚动的跟随状态机：运行中贴住直播底部；用户接管后保持接管，不再自动回到底部。
 // 跟随状态按会话保存/恢复：切到别的会话再回来，不会把上一条会话的位置当成当前会话。
 // 回合结束且该会话没有被聚焦时，把这一轮的用户消息恢复到视口顶部，而不是停在模型回复中间。
+// 锚点是一次性的：位置只随新内容锚点变化，不会被定时器反复拉到底部。
 // 组件只把 DOM 节点传进来，观察器、动画与跟随状态都由本类持有。
 import { cubicOut } from 'svelte/easing'
 import { tick } from 'svelte'
 
-const bottomThreshold = 96
-/** 用户最后一次滚动/触摸/按键之后，静置多久恢复自动跟随。 */
-const idleFollowMs = 10_000
+const bottomThreshold = 24
 
 export interface TranscriptScrollInput {
 	/** 主面板滚动容器。 */
@@ -38,8 +37,6 @@ export class TranscriptScroll {
 	private anchored = false
 	/** 页面可见且窗口有焦点，才认为用户正在看这个会话。 */
 	private watching = isWatching()
-	private lastIntentAt = 0
-	private idleTimer: (() => void) | null = null
 	private frame: number | null = null
 	private chaseFrame: number | null = null
 	private restoring = false
@@ -81,7 +78,6 @@ export class TranscriptScroll {
 			resizeObserver.disconnect()
 			mutationObserver.disconnect()
 			this.content = null
-			this.clearIdle()
 			this.cancelScroll()
 			this.endRestore()
 		}
@@ -120,7 +116,6 @@ export class TranscriptScroll {
 		this.followKey = followKey
 		this.beginRestore()
 		this.restoreTop = null
-		this.clearIdle()
 		this.cancelScroll()
 		const saved = this.sessions.get(followKey)
 		this.wasLive = live
@@ -163,18 +158,15 @@ export class TranscriptScroll {
 		if (live) {
 			this.wasLive = true
 			this.collapseWork = false
-			// 发送后先把用户消息钉在顶部，不跟随；静置 10s 再交给自动跟随。
+			// 发送后把用户消息钉在顶部，作为一次锚点；内容增长只保持这个锚点。
 			this.pinned = false
 			this.userTookOver = false
 			this.anchored = true
 			this.applyAnchor()
-			this.lastIntentAt = Date.now()
-			this.scheduleIdle()
 			return
 		}
 		if (!this.wasLive) return
 		this.wasLive = false
-		this.clearIdle()
 		this.anchored = false
 		if (this.watching) {
 			if (!this.userTookOver) void tick().then(() => this.scrollToBottom(true))
@@ -344,27 +336,6 @@ export class TranscriptScroll {
 		}
 	}
 
-	private scheduleIdle(): void {
-		this.clearIdle()
-		const wait = Math.max(0, idleFollowMs - (Date.now() - this.lastIntentAt))
-		const handle = setTimeout(() => {
-			this.idleTimer = null
-			if (Date.now() - this.lastIntentAt < idleFollowMs) return
-			// 静置足够久：恢复跟随并平滑贴到底部。
-			this.pinned = true
-			this.userTookOver = false
-			this.anchored = false
-			this.scrollToBottom(true)
-		}, wait)
-		this.idleTimer = () => clearTimeout(handle)
-	}
-
-	private clearIdle(): void {
-		if (!this.idleTimer) return
-		this.idleTimer()
-		this.idleTimer = null
-	}
-
 	/** 会话切换后的短窗口：忽略旧会话遗留的 scroll 事件，避免把 pinned 又拉回底部。 */
 	private beginRestore(): void {
 		this.endRestore()
@@ -398,11 +369,10 @@ export class TranscriptScroll {
 		this.cancelScroll()
 	}
 
-	/** 任何主动滚动/触摸/按键都视为用户接管：停止跟随，重新开始 10s 静置计时。 */
+	/** 任何主动滚动/触摸/按键都视为用户接管：停止跟随，直到用户重新回到底部。 */
 	private onUserIntent = (): void => {
+		// 当前事件早于浏览器 scroll 事件，先记住离开状态，不能用尚未更新的旧位置恢复跟随。
 		this.stopFollowing()
-		this.lastIntentAt = Date.now()
-		this.scheduleIdle()
 	}
 
 	private onPointerDown = (event: PointerEvent): void => {
@@ -412,14 +382,13 @@ export class TranscriptScroll {
 
 	/**
 	 * 点中内容里的折叠触发器（思考链标题、步骤行）：停止追底跟随，点击位置保持不动，
-	 * 展开的内容在原处向下延伸。与用户接管同一套状态，只是不恢复 10s 静置跟随。
+	 * 展开的内容在原处向下延伸。
 	 */
 	private onCollapsibleClick = (event: MouseEvent): void => {
 		const target = event.target as { closest?: (selector: string) => unknown } | null
 		if (!target || typeof target.closest !== 'function') return
 		if (!target.closest('[data-slot="collapsible-trigger"]')) return
 		this.stopFollowing()
-		this.clearIdle()
 	}
 
 	private onKeydown = (event: KeyboardEvent): void => {
@@ -432,11 +401,9 @@ export class TranscriptScroll {
 		if (!viewport) return
 		const maxScroll = viewport.scrollHeight - viewport.clientHeight
 		const distance = maxScroll - viewport.scrollTop
-		// 只负责“回到贴底就恢复跟随”；向上离开由用户意图事件判定，避免和程序化滚动打架。
-		if (distance < bottomThreshold) {
-			this.pinned = true
-			this.userTookOver = false
-		}
+		// 用户接管后，即使触摸起点在底部，也先视为离开；回到真正的贴底区才恢复跟随。
+		if (this.userTookOver && distance >= bottomThreshold) this.userTookOver = false
+		if (!this.userTookOver && distance < bottomThreshold) this.pinned = true
 	}
 }
 

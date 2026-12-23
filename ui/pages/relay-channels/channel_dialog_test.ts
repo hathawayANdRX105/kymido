@@ -123,6 +123,14 @@ vi.mock('$kit/badge/index.js', () => ({
 
 const sampleRow = buildChannelRows([catalogWire.nullableChannel], {})[0]!
 
+// 模型参数默认值（上下文 1m / 输出 64k / 思考 max / 输入含图片）。
+const defaultModelConfig = {
+	context_window: 1000000,
+	output_max: 64000,
+	efforts: ['max'],
+	capabilities: ['text', 'vision'],
+}
+
 beforeEach(() => {
 	seam.forms.length = 0
 	seam.inputs.clear()
@@ -199,7 +207,7 @@ describe('渠道抽屉的纯配置提交', () => {
 			name: 'Example',
 			channel_type: 'openai',
 			base_url: 'https://upstream.example.test',
-			models: [{ alias: 'gpt-test', upstream: 'provider-model' }],
+			models: [{ alias: 'gpt-test', upstream: 'provider-model', ...defaultModelConfig }],
 			test_model: '',
 			remark: '',
 			settings: { headers: { 'User-Agent': 'kymido/1.0' } },
@@ -230,7 +238,7 @@ describe('渠道抽屉的纯配置提交', () => {
 			name: '12abc',
 			channel_type: 'openai',
 			base_url: 'https://upstream.example.test',
-			models: [{ alias: '001.5-model', upstream: '001.5-model' }],
+			models: [{ alias: '001.5-model', upstream: '001.5-model', ...defaultModelConfig }],
 			test_model: '',
 			remark: '',
 			settings: {},

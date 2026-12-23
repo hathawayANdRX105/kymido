@@ -397,7 +397,7 @@
         "context_range_invalid": "Context window must be an integer between 0 and 1100000, or empty to clear.",
         "pricing_invalid": "Prices must be finite, non-negative numbers.",
         "section_identity": "Identity",
-        "section_pricing": "Pricing"
+        "section_pricing": "Endpoint"
       },
       "notice": {
         "saved": "Saved",
@@ -630,6 +630,10 @@
         "fetch_models": "Fetch models",
         "fetching_models": "Fetching...",
         "fetch_models_empty": "No models returned by upstream",
+        "fetched_models": "Upstream models",
+        "fetched_filter": "Filter model names…",
+        "fetched_add_filtered": "Add all",
+        "fetched_empty": "No matching models",
         "headers": "Headers",
         "headers_hint": "Which custom headers should be sent upstream?",
         "header_preset": "Apply preset",
@@ -1243,7 +1247,9 @@
     "prev": "Previous",
     "save": "Save",
     "total": "items",
-    "scroll_navigation": "Section navigation"
+    "scroll_navigation": "Section navigation",
+    "expand": "Show more",
+    "collapse": "Show less"
   },
   "users": {
     "notice": {
@@ -1360,7 +1366,8 @@
         "cancel": "Cancel",
         "model_count": "x{count}",
         "icon": "Channel icon",
-        "add_channel": "Add channel"
+        "add_channel": "Add channel",
+        "add_combo": "Add combo"
       }
     }
   },
@@ -1369,6 +1376,7 @@
       "thinking": "Thinking",
       "reasoning_active": "Thinking",
       "reasoning_done": "Thought",
+      "error": "Error",
       "stopped": "Stopped",
       "max_iters": "Reached the turn limit without a final answer.",
       "copy": "Copy",
@@ -1392,7 +1400,10 @@
         "send": "Send",
         "running": "Running"
       },
-      "final_missing": "The turn ended without a final answer."
+      "final_missing": "The turn ended without a final answer.",
+      "edit": "Edit",
+      "previous_version": "Previous version",
+      "next_version": "Next version"
     },
     "icon_picker": {
       "search": "Search icons",
@@ -1415,6 +1426,13 @@
       "save": "Save",
       "saved": "Saved",
       "refresh": "Refresh"
+    },
+    "markdown": {
+      "copy": "Copy",
+      "copied": "Copied",
+      "toggle": "Expand or collapse",
+      "as_table": "Show as table",
+      "as_list": "Show as list"
     }
   }
 }

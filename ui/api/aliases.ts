@@ -41,7 +41,7 @@ export interface ModelAliasDto {
 	model_type: string
 	base_url: string
 	llm_icon: string | null
-	/** Zig 别名行的上游模型 id；与 provider 的 base URL 不同。 */
+	/** 别名行的上游模型 id；与 provider 的 base URL 不同。 */
 	upstream?: string
 	masked_key: string
 	capabilities: unknown
@@ -52,9 +52,6 @@ export interface ModelAliasDto {
 	is_vision: boolean
 	is_tool: boolean
 	status: number
-	input_per_1k: number
-	output_per_1k: number
-	multiplier: number
 	context_window: number | null
 	routing?: AliasRouting | null
 	created_at: string
@@ -75,9 +72,6 @@ export interface AliasUpdateRequest {
 	max_tokens?: number
 	is_vision?: boolean
 	is_tool?: boolean
-	input_per_1k?: number
-	output_per_1k?: number
-	multiplier?: number
 	context_window?: number | null
 	status?: number
 	upstream?: string
@@ -88,7 +82,7 @@ export interface AliasUpdateRequest {
 export interface AliasCreateRequest {
 	name: string
 	description?: string
-	/** Zig 接受的上游模型 id；与 provider 的 base URL 不同。 */
+	/** 后端接受的上游模型 id；与 provider 的 base URL 不同。 */
 	upstream?: string
 	owner?: string
 	api_key?: string
@@ -101,9 +95,6 @@ export interface AliasCreateRequest {
 	max_tokens?: number
 	is_vision?: boolean
 	is_tool?: boolean
-	input_per_1k?: number
-	output_per_1k?: number
-	multiplier?: number
 	context_window?: number | null
 	status?: number
 	routing?: AliasRouting

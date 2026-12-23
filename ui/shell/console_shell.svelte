@@ -17,12 +17,12 @@
 	import * as Sidebar from '$kit/sidebar/index.js'
 	import { IsMobile } from '$kit/sidebar/hooks/is_mobile.svelte.js'
 	import { Separator } from '$kit/separator/index.js'
-	import { Icon } from '$ui/icon/index.js'
-	import { IconButton } from '$kit/icon-button/index.js'
+	import { Icon, NavigationIcon } from '$ui/icon/index.js'
 	import IconRail from './icon_rail.svelte'
 	import MobileStage from './mobile_stage.svelte'
 	import DomainSidebar from './domain_sidebar.svelte'
 	import NavMenu from './nav_menu.svelte'
+	import { navMenu } from './nav_menu.svelte.js'
 	import { PageActionState, providePageActions } from './page_actions.svelte.js'
 	import { createPageHeaderStore, providePageHeader } from './page_header.js'
 	import { DetailState, provideDetail } from './detail.svelte.js'
@@ -409,36 +409,40 @@
 			onNavigate={go}
 			dockVisible={mainPaneScroll.intent.dockVisible}
 		>
-			{#snippet pageArea(openSidebar)}
+			{#snippet pageArea()}
 				<header
-					class={cn('site-header', (showItemTitle || $pageHeader) && 'item-title-header')}
+					class={cn(
+						'site-header',
+						(showItemTitle || $pageHeader) && 'item-title-header',
+						$pageHeader?.leading && 'two-row',
+					)}
 					style:opacity={headerPresence.current}
 					style:transform={`translate3d(0, ${(1 - headerPresence.current) * -8}px, 0)`}
 					inert={!headerVisible || undefined}
 					aria-hidden={!headerVisible}
 				>
-					<IconButton
-						size="sm"
-						class="text-muted-foreground"
-						onclick={openSidebar}
-						aria-label={t('sidebar.toggle')}
-					>
-						<Icon name="panel-left" size={16} />
-					</IconButton>
 					{#if $pageHeader}
-						<div class="flex min-w-0 flex-1 flex-col leading-tight">
-							<span class="truncate text-sm font-medium text-foreground">
-								{$pageHeader.title}
+						{@const headerMeta = $pageHeader}
+						<div class="flex min-w-0 flex-1 flex-col justify-center">
+							<span class="truncate text-sm font-medium leading-none text-foreground">
+								{headerMeta.title}
 							</span>
-							{#if $pageHeader.subtitle}
+							{#if headerMeta.leading}
+								<div class="mt-px flex min-w-0 items-center text-xs leading-none text-muted-foreground">
+									{@render headerMeta.leading()}
+								</div>
+							{:else if headerMeta.subtitle}
 								<span
 									class="truncate font-mono text-[0.6875rem] text-muted-foreground"
-									title={$pageHeader.subtitleTitle ?? $pageHeader.subtitle}
+									title={headerMeta.subtitleTitle ?? headerMeta.subtitle}
 									data-testid="page-header-subtitle"
 								>
-									{$pageHeader.subtitle}
+									{headerMeta.subtitle}
 								</span>
 							{/if}
+						</div>
+						<div class="flex shrink-0 items-center gap-1">
+							{#if headerMeta.trailing}{@render headerMeta.trailing()}{/if}
 						</div>
 					{:else if showItemTitle && activeTitle}
 						<div class="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold">
@@ -446,9 +450,27 @@
 							<span class="truncate">{activeTitle}</span>
 						</div>
 					{/if}
+					<!-- 导航按钮无条件渲染：harness 隐藏 dock 后它是唯一导航入口，
+					     不能依赖页面已 set header（无会话瞬态两者皆无）。 -->
+					<button
+						type="button"
+						class="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+						onclick={() => navMenu.show()}
+						aria-label={t('dock.aria')}
+						title={t('dock.aria')}
+						data-testid="header-nav-btn"
+					>
+						<Icon name="more-horizontal" size={16} />
+					</button>
 				</header>
 				<section class="app-panel">
-					<div id="panel-scroll" class="app-panel-body" class:no-dock={activeDomain?.id === 'harness'} {@attach mainPaneScroll.attachViewport}>
+					<div
+						id="panel-scroll"
+						class="app-panel-body"
+						class:no-dock={activeDomain?.id === 'harness'}
+						class:leading-header={!!$pageHeader?.leading}
+						{@attach mainPaneScroll.attachViewport}
+					>
 						{@render pageBody()}
 					</div>
 				</section>
@@ -503,7 +525,11 @@
 									<span class="truncate text-sm font-medium text-foreground">
 										{$pageHeader.title}
 									</span>
-									{#if $pageHeader.subtitle}
+									{#if $pageHeader.leading}
+										<div class="mt-px flex min-w-0 items-center text-xs leading-none text-muted-foreground">
+											{@render $pageHeader.leading()}
+										</div>
+									{:else if $pageHeader.subtitle}
 										<span
 											class="truncate font-mono text-[0.6875rem] text-muted-foreground"
 											title={$pageHeader.subtitleTitle ?? $pageHeader.subtitle}
@@ -512,6 +538,9 @@
 											{$pageHeader.subtitle}
 										</span>
 									{/if}
+								</div>
+								<div class="flex shrink-0 items-center gap-1">
+									{#if $pageHeader.trailing}{@render $pageHeader.trailing()}{/if}
 								</div>
 							{:else if showItemTitle && activeTitle}
 								<div class="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold">
@@ -643,6 +672,17 @@
 		background-image: none;
 		background-color: var(--background);
 		border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+	}
+	/* 页面声明 leading 内容（如目录选择器）时顶栏扩成两行：标题一行、入口一行。
+	 * 高度与滚动区让位都走同一变量，过渡时不会露缝。 */
+	.site-header.two-row {
+		height: calc(var(--header-height) * 2 - 0.25rem);
+		padding-block: 0.5rem;
+		transition: height 180ms ease;
+	}
+	.app-panel-body.leading-header {
+		padding-top: calc(var(--header-height) * 2 - 0.125rem);
+		transition: padding-top 180ms ease;
 	}
 	.site-header > :global(*) {
 		pointer-events: auto;

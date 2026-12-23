@@ -7,28 +7,33 @@
 	import { Icon } from '$ui/icon/index.js'
 	import { Input } from '$kit/input/index.js'
 	import * as Popover from '$kit/popover/index.js'
+	import * as Sheet from '$kit/sheet/index.js'
 	import { t } from '$i18n/index.svelte.js'
 	import { IsMobile } from '$kit/sidebar/hooks/is_mobile.svelte.js'
 	import type {
+		AliasCreateRequest,
 		AliasUpdateRequest,
 		ChannelCreateRequest,
 		ChannelDto,
 		ChannelUpdateRequest,
+		ThinkingLevel,
 	} from '$api'
 	import { harnessModelState } from './model_state.svelte.js'
-	import { effectiveThinking, sortEfforts } from './view_model.js'
+	import { DEFAULT_THINKING, effectiveThinking, effortsForModel } from './view_model.js'
 	import MotionSwap from '$shell/motion_swap.svelte'
 	import { decideSwipeAxis } from '$shell/swipe_axis.js'
-	import { MODEL_TABS, resolveTabTarget, tabDragOffset, type ModelTab } from './model_tabs.js'
+	import { MODEL_TABS, addActionForTab, resolveTabTarget, tabDragOffset, type ModelTab } from './model_tabs.js'
 	import { compactBaseUrl, truncateLabel } from './channel_url.js'
 	import { buildModelCards, type ModelCard } from './model_cards.js'
 	import ChannelDialog from '$ui/pages/relay-channels/channel_dialog.svelte'
 	import { ChannelsStore } from '$ui/pages/relay-channels/hooks.svelte.js'
 	import { useDetail } from '$shell/detail.svelte.js'
 	import AliasDialog from '$ui/pages/relay-aliases/alias_dialog.svelte'
+	import AliasCreateDialog from '$ui/pages/relay-aliases/alias_create_dialog.svelte'
 	import AliasDeleteDialog from '$ui/pages/relay-aliases/alias_delete_dialog.svelte'
 	import { AliasesStore } from '$ui/pages/relay-aliases/hooks.svelte.js'
 	import type { AliasRow } from '$ui/pages/relay-aliases/view_model.js'
+	import EffortSlider from './effort_slider.svelte'
 
 	// 状态：弹层开关、搜索、触发按钮引用与 tab 拖拽状态。
 	let open = $state(false)
@@ -50,8 +55,6 @@
 	let query = $state('')
 	const isMobileQuery = new IsMobile()
 	const isMobile = $derived(isMobileQuery.current)
-	/// 下拉菜单锚定在触发按钮上，输入框变高时位置也不会漂移。
-	let triggerElement = $state<HTMLElement | null>(null)
 
 	// tab 与横向拖拽：三页并排成一条轨道，松手后吸附到当前页或相邻页。
 	let tab = $state<ModelTab>('models')
@@ -85,8 +88,9 @@
 		return channelStorePromise
 	}
 
-	// combo 详情：复用别名页的 AliasDialog / AliasDeleteDialog 与 AliasesStore。
+	// combo 详情：复用别名页的 AliasDialog / AliasCreateDialog / AliasDeleteDialog 与 AliasesStore。
 	let aliasDialog = $state<ReturnType<typeof AliasDialog>>()
+	let aliasCreateDialog = $state<ReturnType<typeof AliasCreateDialog>>()
 	let aliasDeleteDialog = $state<ReturnType<typeof AliasDeleteDialog>>()
 	const aliasStore = new AliasesStore()
 	let aliasStorePromise: Promise<void> | null = null
@@ -94,18 +98,6 @@
 		aliasStorePromise ??= aliasStore.load()
 		return aliasStorePromise
 	}
-
-	/// 移动端横向居中：用视口中心作虚拟锚点，纵向仍贴住按钮。
-	const menuAnchor = $derived.by(() => {
-		const trigger = triggerElement
-		if (!trigger || !isMobile) return trigger
-		return {
-			getBoundingClientRect: () => {
-				const rect = trigger.getBoundingClientRect()
-				return new DOMRect(window.innerWidth / 2, rect.top, 0, rect.height)
-			},
-		}
-	})
 
 	// 生命周期：首次挂载时确保模型数据已加载。
 	onMount(() => {
@@ -127,6 +119,33 @@
 	})
 	const current = $derived(harnessModelState.current)
 
+	// 思考程度：按钮 + 悬浮步进滑轨（可选档位不含 ultra，默认 max；拖动先本地预览，松手提交）。
+	let effortOpen = $state(false)
+	const effortLevels = $derived(effortsForModel(current?.model.efforts ?? []))
+	let effortPreview = $state<ThinkingLevel | null>(null)
+	const effortLevel = $derived(
+		effortPreview ?? effectiveThinking(current?.model.efforts ?? [], harnessModelState.selected.thinking),
+	)
+
+	function commitEffort(level: ThinkingLevel): void {
+		effortPreview = null
+		if (!current) return
+		harnessModelState.select(current.channel.key, current.model.model, level)
+	}
+
+	// 点击悬浮滑轨与按钮以外的地方时收起。
+	$effect(() => {
+		if (!effortOpen) return
+		const onPointerDown = (event: PointerEvent) => {
+			const target = event.target
+			if (!(target instanceof Element)) return
+			if (target.closest('[data-effort-panel]') || target.closest('[data-effort-trigger]')) return
+			effortOpen = false
+		}
+		document.addEventListener('pointerdown', onPointerDown, true)
+		return () => document.removeEventListener('pointerdown', onPointerDown, true)
+	})
+
 	function isSelected(card: ModelCard): boolean {
 		if (!card.source) return false
 		return (
@@ -138,29 +157,33 @@
 	function pick(card: ModelCard): void {
 		if (!card.source) return
 		const { key, model } = card.source
-		const efforts = sortEfforts(model.efforts)
+		const efforts = effortsForModel(model.efforts)
 		const thinking = isSelected(card)
-			? effectiveThinking(efforts, harnessModelState.selected.thinking)
-			: (efforts[efforts.length - 1] ?? 'off')
+			? effectiveThinking(model.efforts, harnessModelState.selected.thinking)
+			: (efforts[efforts.length - 1] ?? DEFAULT_THINKING)
 		harnessModelState.select(key, model.model, thinking)
+		searching = false
+		query = ''
 	}
 
-	// 关闭时丢弃未完成的拖拽。
+	// 关闭时丢弃未完成的拖拽与悬浮滑轨。
 	$effect(() => {
 		if (!open) {
 			tabDrag = null
 			dragging = false
 			dragOffset = 0
+			effortOpen = false
 		}
 	})
 
-	// 点击输入框时收起菜单：输入框不在浮层内，聚焦即视为离开菜单。
+	// 点击页面级输入框（composer）时收起菜单：浮层内的搜索框自持焦点，不视为离开。
 	$effect(() => {
 		if (!open) return
 		const onPointerDown = (event: PointerEvent) => {
 			const target = event.target
 			if (!(target instanceof Element)) return
 			if (target.closest('[data-slot="popover-content"]')) return
+			if (target.closest('[data-slot="sheet-content"]')) return
 			if (target.closest('textarea, input')) open = false
 		}
 		document.addEventListener('pointerdown', onPointerDown, true)
@@ -171,6 +194,9 @@
 	function selectTab(next: ModelTab): void {
 		if (next === tab) return
 		tab = next
+		effortOpen = false
+		searching = false
+		query = ''
 	}
 
 	// 横向拖拽：在内容区上按下，方向锁定后跟手移动；竖向手势让给原生滚动。
@@ -311,6 +337,30 @@
 		if (row) channelDialog?.show(row)
 	}
 
+	// 新建渠道：tab 栏的加号在当前 tab 为「渠道」时打开渠道创建弹窗。
+	async function openCreateChannel(): Promise<void> {
+		await ensureChannelStore()
+		channelDialog?.show(null)
+	}
+
+	// 新建 combo：别名创建弹窗；upstream 缺省用别名自身（后端要求非空）。
+	async function createCombo(body: AliasCreateRequest): Promise<void> {
+		await aliasStore.create({ ...body, upstream: body.upstream || body.name })
+		await harnessModelState.refresh()
+	}
+
+	// tab 栏右侧的加号：不同 tab 对应不同的新建入口（模型 tab 只做聚合，没有新建）。
+	const addAction = $derived.by((): { label: string; run: () => void } | null => {
+		const kind = addActionForTab(tab)
+		if (kind === 'channel') {
+			return { label: t('harness.models.config.add_channel'), run: () => void openCreateChannel() }
+		}
+		if (kind === 'combo') {
+			return { label: t('harness.models.config.add_combo'), run: () => aliasCreateDialog?.show() }
+		}
+		return null
+	})
+
 	async function saveChannel(
 		key: string | null,
 		body: ChannelCreateRequest | ChannelUpdateRequest,
@@ -341,38 +391,13 @@
 
 	/// 卡片通用外壳：一列两行的 grid 卡片（不用 flex），宽度随内容；内边距 4px。
 	const cardClass =
-		'grid max-w-full min-w-0 justify-self-start content-start gap-0.5 rounded border border-border/70 bg-background/40 p-1 text-left'
+		'grid w-full min-w-0 content-start gap-0.5 rounded border border-border/70 bg-background/40 p-1 text-left'
 </script>
 
-<Popover.Root bind:open={() => open && !detailOpen, setMenuOpen}>
-	<Popover.Trigger>
-		<!-- 触发按钮：显示当前模型名与思考档位徽标。 -->
-		{#snippet child({ props })}
-			<Button
-				{...props}
-				bind:ref={triggerElement}
-				variant="ghost"
-				size="sm"
-				class="h-7 max-w-[15rem] gap-1.5 rounded-lg px-2 text-xs font-normal text-muted-foreground hover:text-foreground"
-				title={t('harness.models.title')}
-			>
-				<span class="truncate">
-					{current?.model.alias || current?.model.model || t('harness.models.title')}
-				</span>
-				<span
-					class="shrink-0 rounded-full border border-border/60 bg-muted/40 px-1.5 py-0.5 text-[0.58rem] leading-none tracking-wide text-muted-foreground"
-				>
-					{t(`harness.models.thinking_level.${harnessModelState.selected.thinking}`)}
-				</span>
-			</Button>
-		{/snippet}
-	</Popover.Trigger>
-
-	<!-- 弹层内容：tab 栏 + 三页可拖拽的卡片轨道。 -->
-	<Popover.Content side="top" align={isMobile ? 'center' : 'end'} sideOffset={8} collisionPadding={8} customAnchor={menuAnchor} class="relative w-[27rem] max-w-[calc(100vw-2rem)] p-0">
-		<MotionSwap token={open ? 1 : 0} preset="rise" duration={220} distance={6} class="flex flex-col">
-			<!-- 顶部行：tab 栏。 -->
-			<div class="grid h-10 shrink-0 grid-cols-[minmax(0,1fr)] items-center border-b border-border/70 px-2">
+{#snippet comboMenuBody()}
+			<MotionSwap token={open ? 1 : 0} preset="rise" duration={220} distance={6} class="flex min-h-0 flex-1 flex-col">
+			<!-- 顶部行：tab 栏 + 当前 tab 的操作（模型 tab：思考程度/搜索按钮；渠道/combo tab：新建加号）。 -->
+			<div class="grid h-12 shrink-0 grid-cols-[minmax(0,1fr)_auto] items-end gap-1 border-b border-border/70 px-2 pb-1 pt-2">
 				<div class="grid grid-flow-col auto-cols-max justify-start gap-1" role="tablist" aria-label={t('harness.models.title')}>
 					{#each MODEL_TABS as entry (entry)}
 						<button
@@ -388,12 +413,65 @@
 						</button>
 					{/each}
 				</div>
+				{#if tab === 'models'}
+					<div class="flex items-center gap-1">
+						<button
+							type="button"
+							class="grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+							aria-label={t('harness.models.search')}
+							title={t('harness.models.search')}
+							onclick={() => (searching = true)}
+						>
+							<Icon name="search" size={15} />
+						</button>
+						{#if current}
+						<button
+							type="button"
+							data-effort-trigger
+							class="grid h-7 grid-flow-col auto-cols-max items-center gap-1 rounded-md border border-border/70 bg-background/40 px-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground {effortOpen
+								? 'border-foreground/25 bg-accent/60 text-foreground'
+								: ''}"
+							aria-label={t('harness.models.effort.title')}
+							title={t('harness.models.effort.title')}
+							aria-expanded={effortOpen}
+							onclick={() => (effortOpen = !effortOpen)}
+						>
+							<Icon name="brain" size={13} />
+							<span>{t(`harness.models.thinking_level.${effortLevel}`)}</span>
+						</button>
+						{/if}
+					</div>
+				{:else if addAction}
+					<button
+						type="button"
+						class="grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+						aria-label={addAction.label}
+						title={addAction.label}
+						onclick={addAction.run}
+					>
+						<Icon name="plus" size={15} />
+					</button>
+				{/if}
 			</div>
+			<!-- 悬浮步进滑轨：点击思考程度按钮展开，点击外部或切换 tab 时收起。 -->
+			{#if effortOpen && tab === 'models' && current}
+				<div
+					class="absolute right-2 top-14 z-20 w-[16rem] rounded-lg border border-border bg-popover p-3 shadow-lg"
+					data-effort-panel
+				>
+					<EffortSlider
+						levels={effortLevels}
+						value={effortLevel}
+						onpreview={(level) => (effortPreview = level)}
+						onchange={commitEffort}
+					/>
+				</div>
+			{/if}
 			<!-- 视口：三页并排在轨道上；横向拖动切 tab，竖向让给卡片列表滚动。 -->
 			<div
 				bind:this={viewportElement}
 				role="presentation"
-				class="relative h-[19rem] touch-pan-y overflow-hidden {dragging ? 'select-none' : ''}"
+				class="relative min-h-0 flex-1 touch-pan-y overflow-hidden {dragging ? 'select-none' : ''}"
 				onpointerdown={onViewportPointerDown}
 				onpointermove={onViewportPointerMove}
 				onpointerup={(event) => finishTabDrag(event, false)}
@@ -412,47 +490,37 @@
 						aria-label={t('harness.models.tab.models')}
 						inert={tab !== 'models' ? true : undefined}
 					>
-						<div class="px-2.5 py-2">
-							{#if searching}
-								<div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-									<Input
-										bind:value={query}
-										placeholder={t('harness.models.search')}
-										class="h-7 text-xs"
-										wrapperClass="min-w-0"
-										autofocus
-										onkeydown={(event: KeyboardEvent) => {
-											if (event.key !== 'Escape') return
-											searching = false
-											query = ''
-										}}
-									/>
-									<button
-										type="button"
-										class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-accent"
-										onclick={() => {
-											searching = false
-											query = ''
-										}}
-										title={t('harness.models.config.cancel')}
-										aria-label={t('harness.models.config.cancel')}
-									>
-										<Icon name="x" size={13} />
-									</button>
-								</div>
-							{:else}
+						<!-- 搜索展开时置顶一行输入条；否则只留卡片列表。 -->
+						{#if searching}
+							<div class="flex items-center gap-2 px-2.5 pb-1 pt-2">
+								<Input
+									bind:value={query}
+									placeholder={t('harness.models.search')}
+									class="h-7 text-xs"
+									wrapperClass="min-w-0 flex-1"
+									autofocus
+									onkeydown={(event: KeyboardEvent) => {
+										if (event.key !== 'Escape') return
+										searching = false
+										query = ''
+									}}
+								/>
 								<button
 									type="button"
-									class="grid h-7 w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-2 rounded-md border border-border/70 bg-background/40 px-2 text-left text-xs text-muted-foreground hover:bg-accent/60"
-									onclick={() => (searching = true)}
+									class="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent"
+									onclick={() => {
+										searching = false
+										query = ''
+									}}
+									title={t('harness.models.config.cancel')}
+									aria-label={t('harness.models.config.cancel')}
 								>
-									<Icon name="search" size={13} />
-									<span class="truncate">{t('harness.models.search')}</span>
+									<Icon name="x" size={13} />
 								</button>
-							{/if}
-						</div>
-						<div class="min-h-0 touch-pan-y overflow-y-auto px-2 pb-2">
-							<div class="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] justify-start gap-2">
+							</div>
+						{/if}
+						<div class="min-h-0 touch-pan-y overflow-y-auto px-2 pb-2 {searching ? '' : 'pt-2'}">
+							<div class="grid grid-cols-2 gap-2">
 								{#each filteredCards as card (card.id)}
 									<button
 										type="button"
@@ -481,7 +549,7 @@
 						aria-label={t('harness.models.tab.channels')}
 						inert={tab !== 'channels' ? true : undefined}
 					>
-						<div class="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] justify-start gap-2">
+						<div class="grid grid-cols-2 gap-2">
 							{#each harnessModelState.configuredChannels as channel (channel.key)}
 								<button
 									type="button"
@@ -507,11 +575,11 @@
 						aria-label={t('harness.models.tab.combo')}
 						inert={tab !== 'combo' ? true : undefined}
 					>
-						<div class="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] justify-start gap-2">
+						<div class="grid grid-cols-2 gap-2">
 							{#each comboCards as card (card.id)}
 								<button
 									type="button"
-									class="grid max-w-full min-w-0 justify-self-start content-center rounded border border-border/70 bg-background/40 p-1 text-left transition-colors hover:bg-accent/60"
+									class="grid w-full min-w-0 content-center rounded border border-border/70 bg-background/40 p-1 text-left transition-colors hover:bg-accent/60"
 									onclick={() => void openCombo(card)}
 								>
 									<span class="truncate text-xs text-foreground">{card.name}</span>
@@ -524,8 +592,46 @@
 				</div>
 			</div>
 		</MotionSwap>
-	</Popover.Content>
-</Popover.Root>
+{/snippet}
+
+{#snippet modelTrigger(props: Record<string, unknown>)}
+	<Button
+		{...props}
+		variant="ghost"
+		size="sm"
+		class="h-7 max-w-[15rem] gap-1.5 rounded-lg px-2 text-xs font-normal text-muted-foreground hover:text-foreground"
+		title={t('harness.models.title')}
+	>
+		<span class="truncate">
+			{current?.model.alias || current?.model.model || t('harness.models.title')}
+		</span>
+		<span
+			class="shrink-0 rounded-full border border-border/60 bg-muted/40 px-1.5 py-0.5 text-[0.58rem] leading-none tracking-wide text-muted-foreground"
+		>
+			{t(`harness.models.thinking_level.${harnessModelState.selected.thinking}`)}
+		</span>
+	</Button>
+{/snippet}
+{#if isMobile}
+	{@render modelTrigger({ onclick: () => setMenuOpen(true) })}
+	<Sheet.Root bind:open={() => open && !detailOpen, setMenuOpen}>
+		<Sheet.Content side="bottom" showCloseButton={false} bottomHeight="70.7dvh" close={() => (open = false)} class="gap-0 p-0">
+			<Sheet.Title class="sr-only">{t('harness.models.title')}</Sheet.Title>
+			<div class="flex min-h-0 flex-1 flex-col">{@render comboMenuBody()}</div>
+		</Sheet.Content>
+	</Sheet.Root>
+{:else}
+	<Popover.Root bind:open={() => open && !detailOpen, setMenuOpen}>
+		<Popover.Trigger>
+			{#snippet child({ props })}
+				{@render modelTrigger(props)}
+			{/snippet}
+		</Popover.Trigger>
+		<Popover.Content side="top" align="end" sideOffset={8} collisionPadding={8} class="relative w-[27rem] max-w-[calc(100vw-2rem)] p-0">
+			{@render comboMenuBody()}
+		</Popover.Content>
+	</Popover.Root>
+{/if}
 
 <ChannelDialog
 	bind:this={channelDialog}
@@ -534,6 +640,7 @@
 	monitors={channelStore.monitors}
 	onsubmit={saveChannel}
 	onprobe={(key, model) => channelStore.probe(key, model)}
+	onprobedraft={(body) => channelStore.probeDraft(body)}
 />
 
 <AliasDialog
@@ -542,6 +649,8 @@
 	onsubmit={saveAlias}
 	ondelete={(row) => aliasDeleteDialog?.show(row)}
 />
+
+<AliasCreateDialog bind:this={aliasCreateDialog} onsubmit={createCombo} />
 
 <AliasDeleteDialog bind:this={aliasDeleteDialog} onconfirm={removeAlias} />
 

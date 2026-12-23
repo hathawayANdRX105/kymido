@@ -59,7 +59,6 @@ describe('渠道页投影', () => {
 				tokens: 6000,
 				prompt_tokens: 4000,
 				cached_tokens: 1000,
-				quota: 0,
 				calls: 2,
 				latency_ms: 3000,
 				first_token_ms: 300,

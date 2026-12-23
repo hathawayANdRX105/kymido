@@ -1,14 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import type { HarnessHistoryMessage, HarnessSessionSummary, ThinkingLevel } from '$api'
 import {
+	DEFAULT_THINKING,
 	applyStreamEvent,
 	createAssistantMessage,
 	createUserMessage,
 	effectiveThinking,
+	effortsForModel,
+	effortsFromConfig,
 	estimateUsage,
 	finishMessage,
 	formatSessionAge,
 	messagesFromHistory,
+	modelConfigFields,
+	selectableThinkingLevels,
 	sessionRowStatus,
 	sortEfforts,
 	splitSessionsByDirectory,
@@ -195,6 +200,30 @@ describe('聊天流有序 parts', () => {
 		])
 	})
 
+	it('用户消息保留 seq、父节点与分支版本，供编辑和版本翻页使用', () => {
+		const messages = messagesFromHistory([
+			{ seq: 1, kind: 'input', text: '第一问', parentSeq: null },
+			{ seq: 2, kind: 'final', text: '回答一' },
+			{ seq: 3, kind: 'turn_end', text: '', stopReason: 'end_turn' },
+			{
+				seq: 5,
+				kind: 'input',
+				text: '第二问（新分支）',
+				parentSeq: 2,
+				version: { index: 1, count: 2, prevSeq: 4, nextSeq: null },
+			},
+		])
+		expect(messages[0]).toMatchObject({ role: 'user', seq: 1, parentSeq: null })
+		expect(messages[0]?.version).toBeUndefined()
+		expect(messages[1]?.role).toBe('assistant')
+		expect(messages[2]).toMatchObject({
+			role: 'user',
+			seq: 5,
+			parentSeq: 2,
+			version: { index: 1, count: 2, prevSeq: 4, nextSeq: null },
+		})
+	})
+
 	it('最终报告独立分类，历史回放恢复成功与缺失终态', () => {
 		const history: HarnessHistoryMessage[] = [
 			{ seq: 1, turnId: 1, kind: 'input', text: '完成工作' },
@@ -245,8 +274,43 @@ describe('思考程度收敛', () => {
 		])
 	})
 
-	it('不支持 effort 的模型收敛为 off', () => {
-		expect(effectiveThinking([], 'high')).toBe('off')
+	it('未声明 effort 的模型允许全部可选档位，不含 ultra', () => {
+		expect(selectableThinkingLevels).toEqual(['off', 'low', 'medium', 'high', 'xhigh', 'max'])
+		expect(effortsForModel([])).toEqual(selectableThinkingLevels)
+		expect(effectiveThinking([], 'high')).toBe('high')
+		expect(DEFAULT_THINKING).toBe('max')
+	})
+
+	it('声明的档位剔除 ultra，未知或 ultra 收敛到最高可选档 max', () => {
+		expect(effortsForModel(['low', 'ultra', 'max'])).toEqual(['low', 'max'])
+		expect(effectiveThinking([], 'ultra')).toBe('max')
+		expect(effectiveThinking(['low', 'ultra'], 'ultra')).toBe('low')
+	})
+
+	it('渠道模型条目里的参数映射到模型视图（含上下文、输出、推理强度、图片能力）', () => {
+		expect(effortsFromConfig(['low', 'max', 'ultra', 'bogus'])).toEqual(['low', 'max'])
+		expect(effortsFromConfig([])).toEqual([])
+		expect(
+			modelConfigFields({
+				alias: 'm',
+				upstream: 'u',
+				context_window: 1000000,
+				output_max: 64000,
+				efforts: ['max'],
+				capabilities: ['text', 'vision'],
+			}),
+		).toEqual({
+			context_window: 1000000,
+			output_max: 64000,
+			efforts: ['max'],
+			supports_vision: true,
+		})
+		expect(modelConfigFields('m')).toEqual({
+			context_window: 0,
+			output_max: 0,
+			efforts: [],
+			supports_vision: false,
+		})
 	})
 
 	it('受支持的当前档位保持不变', () => {

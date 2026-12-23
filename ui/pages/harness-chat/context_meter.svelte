@@ -22,15 +22,6 @@
 	)
 	const percent = $derived(maxTokens > 0 ? Math.min(100, (usedTokens / maxTokens) * 100) : 0)
 	const dashOffset = $derived(circumference * (1 - percent / 100))
-	const percentLabel = $derived(
-		usedTokens === 0
-			? '0%'
-			: percent < 0.1
-				? '<0.1%'
-				: percent < 1
-					? `${percent.toFixed(1)}%`
-					: `${Math.round(percent)}%`,
-	)
 	const rows = $derived([
 		{ label: t('harness.context.input'), value: usage.inputTokens },
 		{ label: t('harness.context.output'), value: usage.outputTokens },
@@ -46,8 +37,9 @@
 			<button
 				{...props}
 				type="button"
-				class="flex h-6 items-center gap-1.5 rounded-full px-1.5 text-[0.62rem] font-medium text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground"
+				class="flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground"
 				aria-label={t('harness.context.title')}
+				title={t('harness.context.title')}
 			>
 				<svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
 					<circle
@@ -72,7 +64,6 @@
 						style="transform-origin: center; transform: rotate(-90deg);"
 					/>
 				</svg>
-				<span class="font-mono tabular-nums">{percentLabel}</span>
 			</button>
 		{/snippet}
 	</Popover.Trigger>

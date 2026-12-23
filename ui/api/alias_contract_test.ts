@@ -42,9 +42,6 @@ const aliasWire = {
 	max_tokens: 128_000,
 	is_vision: true,
 	is_tool: true,
-	input_per_1k: 1.5,
-	output_per_1k: 2.5,
-	multiplier: 1.2,
 	context_window: 128_000,
 	status: 1,
 	created_at: '2026-11-21T00:00:00Z',
@@ -52,7 +49,7 @@ const aliasWire = {
 }
 
 describe('alias write and read contract', () => {
-	it('creates an alias without stripping owner, credentials, access or pricing fields', async () => {
+	it('creates an alias without stripping owner, credentials or access fields', async () => {
 		const body = {
 			name: aliasWire.name,
 			description: aliasWire.description,
@@ -67,9 +64,6 @@ describe('alias write and read contract', () => {
 			max_tokens: aliasWire.max_tokens,
 			is_vision: aliasWire.is_vision,
 			is_tool: aliasWire.is_tool,
-			input_per_1k: aliasWire.input_per_1k,
-			output_per_1k: aliasWire.output_per_1k,
-			multiplier: aliasWire.multiplier,
 			context_window: aliasWire.context_window,
 			status: aliasWire.status,
 			upstream: aliasWire.upstream,
@@ -101,9 +95,6 @@ describe('alias write and read contract', () => {
 			max_tokens: 64_000,
 			is_vision: false,
 			is_tool: true,
-			input_per_1k: 2,
-			output_per_1k: 3,
-			multiplier: 1.5,
 			context_window: 64_000,
 			status: 0,
 			upstream: 'gpt-new-upstream',

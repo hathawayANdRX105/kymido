@@ -1,6 +1,6 @@
-// Kymido 线上协议适配层。Zig 服务只保存了 Ferrite
+// Kymido 线上协议适配层。后端只保存了 Ferrite
 // 控制台字段的一个较小子集；这些辅助函数把它的响应投影为
-// UI 的 DTO，并把 UI 的请求体转换回 Zig DTO 接受的字段。
+// UI 的 DTO，并把 UI 的请求体转换回后端 DTO 接受的字段。
 
 import { ApiError } from './client.js'
 import type { ModelAliasDto } from './aliases.js'
@@ -52,9 +52,6 @@ export function aliasFromWire(raw: Wire): ModelAliasDto {
 		is_vision: boolean(raw.is_vision),
 		is_tool: boolean(raw.is_tool),
 		status: number(raw.status, 1),
-		input_per_1k: number(raw.input_per_1k),
-		output_per_1k: number(raw.output_per_1k),
-		multiplier: number(raw.multiplier, 1),
 		context_window: raw.context_window == null ? null : number(raw.context_window),
 		routing: (raw.routing as ModelAliasDto['routing']) ?? null,
 		created_at: text(raw.created_at),
@@ -76,9 +73,6 @@ const ALIAS_FIELDS = [
 	'max_tokens',
 	'is_vision',
 	'is_tool',
-	'input_per_1k',
-	'output_per_1k',
-	'multiplier',
 	'context_window',
 	'status',
 	'upstream',

@@ -3,11 +3,16 @@
 // 避免其它域页面残留上一个页面的顶栏信息。
 import { createContext } from 'svelte'
 import { writable, type Writable } from 'svelte/store'
+import type { Snippet } from 'svelte'
 
 export type PageHeaderMeta = {
 	title: string
 	subtitle?: string | null
 	subtitleTitle?: string | null
+	/** 页面提供的顶栏左侧内容（如目录选择器），与标题同一行渲染。 */
+	leading?: Snippet
+	/** 页面提供的顶栏右侧内容（如上下文环），与导航按钮同一行渲染。 */
+	trailing?: Snippet
 }
 export type PageHeaderStore = Writable<PageHeaderMeta | null>
 
