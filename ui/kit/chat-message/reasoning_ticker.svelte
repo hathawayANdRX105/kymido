@@ -6,7 +6,11 @@
 	import { blur } from 'svelte/transition'
 	import BlurLine from './blur_line.svelte'
 
-	let { text, active }: { text: string; active: boolean } = $props()
+	let {
+		text,
+		active,
+		duration = 500,
+	}: { text: string; active: boolean; duration?: number } = $props()
 
 	let measurer = $state<HTMLElement | null>(null)
 	let line = $state('')
@@ -84,7 +88,7 @@
 				bind:this={measurer}
 			>{text}</span>
 			<span class="block h-full min-w-0">
-				<BlurLine text={line || '…'} keyValue={lineStart} />
+				<BlurLine text={line || '…'} keyValue={lineStart} {duration} />
 			</span>
 		</span>
 	{:else}
@@ -94,7 +98,7 @@
 			{#key tokens}
 				<span
 					class="col-start-1 row-start-1"
-					transition:blur={{ duration: 300, easing: cubicOut }}>{tokens}</span
+					transition:blur={{ duration: Math.min(duration, 300), easing: cubicOut }}>{tokens}</span
 				>
 			{/key}
 		</span>
