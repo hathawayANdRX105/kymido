@@ -102,36 +102,77 @@
 		font-family: var(--ui-font-mono);
 		font-size: 0.85em;
 	}
-	/* 折叠容器：内边距与限高在容器里，pre/table 自己只负责滚动与表格语义。 */
+	/* 折叠面板：头部行（格式 + 复制）、底部分段滚动的主体与底部展开条。 */
 	.markdown :global(.markdown-block) {
 		position: relative;
 		margin-block: 1em;
-	}
-	.markdown :global(.markdown-block pre),
-	.markdown :global(.markdown-block table) {
-		margin-block: 0;
-	}
-	.markdown :global(.markdown-block:not(.is-expanded) pre),
-	.markdown :global(.markdown-block:not(.is-expanded) table) {
-		/* 长代码块（目录树等）与宽表格默认限高，展开后完整显示。 */
-		max-height: 18rem;
-	}
-	.markdown :global(.markdown-block-toggle) {
-		display: block;
-		margin-inline: auto;
-		margin-top: 0.25em;
-		padding: 0.1em 0.6em;
+		overflow: hidden;
 		border: 1px solid var(--border);
-		border-radius: 9999px;
+		border-radius: var(--radius);
 		background: var(--card);
-		color: var(--muted-foreground);
+	}
+	.markdown :global(.markdown-block-head) {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5em;
+		padding: 0.2em 0.6em;
+		border-bottom: 1px solid var(--border);
 		font-size: 0.75rem;
-		line-height: 1.6;
+		line-height: 1.7;
+	}
+	.markdown :global(.markdown-block-title) {
+		min-width: 0;
+		overflow: hidden;
+		color: var(--muted-foreground);
+		font-family: var(--ui-font-mono);
+		font-size: inherit;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 		cursor: pointer;
 	}
-	.markdown :global(.markdown-block-toggle:hover) {
+	.markdown :global(.markdown-block-title:not(:disabled):hover) {
 		color: var(--foreground);
-		border-color: var(--line-hover);
+	}
+	.markdown :global(.markdown-block-title:disabled) {
+		cursor: default;
+	}
+	.markdown :global(.markdown-block-copy) {
+		flex-shrink: 0;
+		color: var(--muted-foreground);
+		font-size: inherit;
+		cursor: pointer;
+	}
+	.markdown :global(.markdown-block-copy:hover) {
+		color: var(--foreground);
+	}
+	/* 底部展开条：折叠时是透明→底色的渐变罩，展开后只剩文字。 */
+	.markdown :global(.markdown-block-more) {
+		position: absolute;
+		inset-inline: 0;
+		bottom: 0;
+		display: flex;
+		align-items: flex-end;
+		justify-content: center;
+		height: 3.5rem;
+		padding-bottom: 0.3rem;
+		background: linear-gradient(to top, var(--card) 25%, transparent);
+		color: var(--muted-foreground);
+		font-size: 0.75rem;
+		cursor: pointer;
+	}
+	.markdown :global(.markdown-block.is-expanded .markdown-block-more) {
+		position: static;
+		height: auto;
+		padding-block: 0.25rem;
+		background: none;
+	}
+	.markdown :global(.markdown-block-more:hover) {
+		color: var(--foreground);
+	}
+	.markdown :global(.markdown-block pre),
+	.markdown :global(.markdown-block .markdown-table) {
+		margin-block: 0;
 	}
 	.markdown :global(pre) {
 		max-width: 100%;
@@ -145,17 +186,23 @@
 		scrollbar-width: thin;
 		scrollbar-color: color-mix(in oklch, var(--foreground) 18%, transparent) transparent;
 	}
+	.markdown :global(.markdown-block pre) {
+		border: 0;
+		border-radius: 0;
+	}
 	.markdown :global(pre code) {
 		background: none;
 		padding: 0;
 		font-size: 0.85em;
 	}
 	.markdown :global(table) {
-		display: block;
 		max-width: 100%;
-		overflow: auto;
 		border-collapse: collapse;
 		font-size: 0.9em;
+	}
+	.markdown :global(.markdown-table) {
+		max-width: 100%;
+		overflow: auto;
 		scrollbar-width: thin;
 		scrollbar-color: color-mix(in oklch, var(--foreground) 18%, transparent) transparent;
 	}
@@ -190,13 +237,17 @@
 	.markdown :global(hr) {
 		border-top: 1px solid var(--border);
 	}
-	/* 手机宽度：收紧内边距，让长内容更早换行（字号保持可读）。 */
+	/* 手机宽度：收紧内边距，表格按列均分宽度并换行，不再单行横向拉长。 */
 	@media (max-width: 639px) {
 		.markdown :global(pre) {
 			padding: 0.75em;
 		}
-		.markdown :global(:where(th, td)) {
+		.markdown :global(.markdown-block table) {
+			width: 100%;
+			table-layout: fixed;
+		}		.markdown :global(:where(th, td)) {
 			padding: 0.35em 0.55em;
+			overflow-wrap: anywhere;
 		}
 	}
 </style>

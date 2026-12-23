@@ -1423,6 +1423,13 @@
       "save": "Save",
       "saved": "Saved",
       "refresh": "Refresh"
+    },
+    "markdown": {
+      "code": "Code",
+      "table": "Table",
+      "copy": "Copy",
+      "copied": "Copied",
+      "toggle": "Expand or collapse"
     }
   }
 }
