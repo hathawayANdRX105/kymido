@@ -1377,6 +1377,7 @@
       "chain": "工作记录",
       "think_count": "思考 {n}",
       "tool_count": "工具 {n}",
+      "tool_failed_count": "失败 {n}",
       "tool": {
         "running": "运行中",
         "completed": "完成",

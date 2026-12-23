@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ChatMessage, ChatReasoningPart, ChatToolPart } from './types.js'
-import { chainPhaseOf, isAwaitingModel, isChainPartActive } from './chain_phase.js'
+import { chainCountsOf, chainPhaseOf, isAwaitingModel, isChainPartActive } from './chain_phase.js'
 
 const BASE: ChatMessage = {
 	id: 'm1',
@@ -93,5 +93,30 @@ describe('点阵阶段映射', () => {
 
 		// 非 streaming 一律不活跃
 		expect(isChainPartActive(message([active], 'done'), active)).toBe(false)
+	})
+})
+
+describe('头部统计', () => {
+	it('只计思考与工具；失败的工具单独累计', () => {
+		const m = message([
+			reasoning('r1'),
+			reasoning('r2'),
+			tool('t1', 'completed'),
+			tool('t2', 'failed'),
+			tool('t3', 'failed'),
+			tool('t4', 'running'),
+			{ id: 'x1', type: 'text', text: '正文', attemptId: 1 },
+		], 'done')
+
+		expect(chainCountsOf(m)).toEqual({ reasoning: 2, tools: 4, failedTools: 2 })
+	})
+
+	it('空消息与无失败工具的消息计数为零', () => {
+		expect(chainCountsOf(message([], 'done'))).toEqual({ reasoning: 0, tools: 0, failedTools: 0 })
+		expect(chainCountsOf(message([tool('t1', 'completed')], 'done'))).toEqual({
+			reasoning: 0,
+			tools: 1,
+			failedTools: 0,
+		})
 	})
 })

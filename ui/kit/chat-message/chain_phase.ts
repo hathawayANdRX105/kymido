@@ -36,6 +36,28 @@ export function chainPhaseOf(message: ChatMessage): ChainPhase {
 	return last.attemptId !== undefined ? 'running' : 'blocked'
 }
 
+/** 工作记录头部的统计数：思考块、工具调用、失败的工具调用。 */
+export interface ChainCounts {
+	reasoning: number
+	tools: number
+	failedTools: number
+}
+
+/** 按消息片段统计：思考块与工具调用各按到达顺序计数，失败的工具单独累计。 */
+export function chainCountsOf(message: ChatMessage): ChainCounts {
+	let reasoning = 0
+	let tools = 0
+	let failedTools = 0
+	for (const part of message.parts) {
+		if (part.type === 'reasoning') reasoning += 1
+		else if (part.type === 'tool') {
+			tools += 1
+			if (part.tool.status === 'failed') failedTools += 1
+		}
+	}
+	return { reasoning, tools, failedTools }
+}
+
 /** 第二行摘要里的条目是否仍是“进行中”：必须是最新片段，且仍属于当前尝试（工具则仍在运行）。 */
 export function isChainPartActive(message: ChatMessage, part: ChainPart): boolean {
 	if (message.status !== 'streaming') return false

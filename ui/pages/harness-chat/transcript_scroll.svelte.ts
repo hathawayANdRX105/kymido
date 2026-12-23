@@ -58,6 +58,7 @@ export class TranscriptScroll {
 		viewport.addEventListener('wheel', this.onUserIntent, { passive: true })
 		viewport.addEventListener('touchmove', this.onUserIntent, { passive: true })
 		viewport.addEventListener('pointerdown', this.onPointerDown)
+		viewport.addEventListener('click', this.onCollapsibleClick)
 		viewport.addEventListener('keydown', this.onKeydown)
 		document.addEventListener('visibilitychange', this.syncWatching)
 		window.addEventListener('focus', this.syncWatching)
@@ -72,6 +73,7 @@ export class TranscriptScroll {
 			viewport.removeEventListener('wheel', this.onUserIntent)
 			viewport.removeEventListener('touchmove', this.onUserIntent)
 			viewport.removeEventListener('pointerdown', this.onPointerDown)
+			viewport.removeEventListener('click', this.onCollapsibleClick)
 			viewport.removeEventListener('keydown', this.onKeydown)
 			document.removeEventListener('visibilitychange', this.syncWatching)
 			window.removeEventListener('focus', this.syncWatching)
@@ -386,21 +388,38 @@ export class TranscriptScroll {
 		if (!was && this.watching && this.pinned) void tick().then(() => this.scrollToBottom(true))
 	}
 
-	/** 任何主动滚动/触摸/按键都视为用户接管：停止跟随，重新开始 10s 静置计时。 */
-	private onUserIntent = (): void => {
+	/** 用户接管：停止跟随，后续增长不再追底。 */
+	private stopFollowing = (): void => {
 		this.pinned = false
 		this.userTookOver = true
 		this.anchored = false
 		this.restoreTop = null
 		this.endRestore()
-		this.lastIntentAt = Date.now()
 		this.cancelScroll()
+	}
+
+	/** 任何主动滚动/触摸/按键都视为用户接管：停止跟随，重新开始 10s 静置计时。 */
+	private onUserIntent = (): void => {
+		this.stopFollowing()
+		this.lastIntentAt = Date.now()
 		this.scheduleIdle()
 	}
 
 	private onPointerDown = (event: PointerEvent): void => {
 		// 只有点中滚动容器本身（滚动条或空白）才算接管；点消息内容不算。
 		if (event.target === this.input.viewport()) this.onUserIntent()
+	}
+
+	/**
+	 * 点中内容里的折叠触发器（思考链标题、步骤行）：停止追底跟随，点击位置保持不动，
+	 * 展开的内容在原处向下延伸。与用户接管同一套状态，只是不恢复 10s 静置跟随。
+	 */
+	private onCollapsibleClick = (event: MouseEvent): void => {
+		const target = event.target as { closest?: (selector: string) => unknown } | null
+		if (!target || typeof target.closest !== 'function') return
+		if (!target.closest('[data-slot="collapsible-trigger"]')) return
+		this.stopFollowing()
+		this.clearIdle()
 	}
 
 	private onKeydown = (event: KeyboardEvent): void => {

@@ -1377,6 +1377,7 @@
       "chain": "Work log",
       "think_count": "Think {n}",
       "tool_count": "Tool {n}",
+      "tool_failed_count": "Failed {n}",
       "tool": {
         "running": "Running",
         "completed": "Completed",

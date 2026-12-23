@@ -8,7 +8,7 @@
 		ChainOfThoughtHeader,
 	} from '$kit/chain-of-thought/index.js'
 	import { ThinkingMatrix } from '$kit/dot-matrix/index.js'
-	import { Icon } from '$ui/icon/index.js'
+	import { Icon, type IconName } from '$ui/icon/index.js'
 	import { t, formatKey } from '$i18n/index.svelte.js'
 	import ChainEntry from './chain_entry.svelte'
 	import ChainSummary from './chain_summary.svelte'
@@ -16,14 +16,14 @@
 	import { MessageTrayState } from './message_tray_state.svelte.js'
 	import RollingNumber from './rolling_number.svelte'
 	import TextPart from './text_part.svelte'
-	import { chainPhaseOf, isAwaitingModel, isChainPartActive, type ChainPart } from './chain_phase.js'
-	import type {
-		ChatMessage,
-		ChatFinalPart,
-		ChatReasoningPart,
-		ChatTextPart,
-		ChatToolPart,
-	} from './types.js'
+	import {
+		chainCountsOf,
+		chainPhaseOf,
+		isAwaitingModel,
+		isChainPartActive,
+		type ChainPart,
+	} from './chain_phase.js'
+	import type { ChatMessage, ChatFinalPart } from './types.js'
 
 	let {
 		message,
@@ -99,13 +99,40 @@
 		return stalled ? 'blocked' : 'running'
 	})
 
-	// 工作过程统计：思考块与工具调用各按到达顺序计数。
-	const reasoningCount = $derived(
-		message.parts.filter((part): part is ChatReasoningPart => part.type === 'reasoning').length,
-	)
-	const toolCount = $derived(
-		message.parts.filter((part): part is ChatToolPart => part.type === 'tool').length,
-	)
+	// 工作过程统计：思考块与工具调用各按到达顺序计数；失败的工具调用单独累计。
+	const counts = $derived(chainCountsOf(message))
+
+	// 行 1 的统计项：图标与数值一组，组与组之间用折叠列表同款圆点（·）隔开。
+	type StatItem = { key: string; icon: IconName; value: number; label: string; tone?: string }
+	const stats = $derived.by(() => {
+		const items: StatItem[] = []
+		if (counts.reasoning > 0) {
+			items.push({
+				key: 'reasoning',
+				icon: 'brain',
+				value: counts.reasoning,
+				label: formatKey('kit.chat.think_count', { n: counts.reasoning }),
+			})
+		}
+		if (counts.tools > 0) {
+			items.push({
+				key: 'tool',
+				icon: 'wrench',
+				value: counts.tools,
+				label: formatKey('kit.chat.tool_count', { n: counts.tools }),
+			})
+		}
+		if (counts.failedTools > 0) {
+			items.push({
+				key: 'tool-failed',
+				icon: 'alert-circle',
+				value: counts.failedTools,
+				label: formatKey('kit.chat.tool_failed_count', { n: counts.failedTools }),
+				tone: 'text-destructive',
+			})
+		}
+		return items
+	})
 
 	// 展开列表里的条目是否仍在进行中（与第二行摘要同一口径）。
 	function stepStatus(part: ChainPart): 'complete' | 'active' {
@@ -143,12 +170,12 @@
 	{#if chainParts.length > 0 || message.status === 'streaming'}
 		<ChainOfThought open={chainOpen} onOpenChange={onChainOpenChange}>
 			<!-- 头部：两行结构，整块都是折叠触发器，字号与展开列表一致。
-				行 1（信息行）：点阵（仅运行中）+ 思考数 + 工具数 + 耗时。
+				行 1（信息行）：点阵（仅运行中）+ 思考数 + 工具数 + 失败工具数 + 耗时。
 				行 2（进度行）：仅运行中显示最新进度；结束后只剩行 1。 -->
 			<ChainOfThoughtHeader>
 				<span class="flex min-w-0 flex-1 flex-col gap-1 text-left text-sm">
-					<!-- 行 1：点阵（仅运行中）+ 思考数 + 工具数 + 耗时 -->
-					<span class="flex min-w-0 items-center gap-3 leading-5">
+					<!-- 行 1：点阵（仅运行中）+ 统计项（圆点间隔）+ 耗时 -->
+					<span class="flex min-w-0 items-center gap-2 leading-5">
 						{#if message.status === 'streaming'}
 							<ThinkingMatrix
 								phase={matrixPhase}
@@ -158,24 +185,23 @@
 								speed={1.1}
 							/>
 						{/if}
-						{#if reasoningCount > 0}
+						{#each stats as stat, index (stat.key)}
+							{#if index > 0}
+								<span class="shrink-0" aria-hidden="true">·</span>
+							{/if}
 							<span class="flex shrink-0 items-center gap-1" data-chain-stats>
-								<Icon name="brain" size={16} class="size-4 text-muted-foreground/80" />
+								<Icon
+									name={stat.icon}
+									size={16}
+									class="size-4 {stat.tone ?? 'text-muted-foreground/80'}"
+								/>
 								<RollingNumber
-									value={reasoningCount}
-									label={formatKey('kit.chat.think_count', { n: reasoningCount })}
+									value={stat.value}
+									label={stat.label}
+									class={stat.tone}
 								/>
 							</span>
-						{/if}
-						{#if toolCount > 0}
-							<span class="flex shrink-0 items-center gap-1" data-chain-stats>
-								<Icon name="wrench" size={16} class="size-4 text-muted-foreground/80" />
-								<RollingNumber
-									value={toolCount}
-									label={formatKey('kit.chat.tool_count', { n: toolCount })}
-								/>
-							</span>
-						{/if}
+						{/each}
 						{#if elapsedLabel}
 							<span class="ml-auto shrink-0 whitespace-nowrap tabular-nums">{elapsedLabel}</span>
 						{/if}
