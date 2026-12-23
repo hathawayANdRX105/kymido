@@ -422,12 +422,12 @@
 				>
 					{#if $pageHeader}
 						{@const headerMeta = $pageHeader}
-						<div class="flex min-w-0 flex-1 flex-col justify-center leading-tight">
-							<span class="truncate text-sm font-medium text-foreground">
+						<div class="flex min-w-0 flex-1 flex-col justify-center">
+							<span class="truncate text-sm font-medium leading-none text-foreground">
 								{headerMeta.title}
 							</span>
 							{#if headerMeta.leading}
-								<div class="mt-1 flex min-w-0 items-center text-xs text-muted-foreground">{@render headerMeta.leading()}</div>
+								<div class="mt-px flex min-w-0 items-center text-xs leading-none text-muted-foreground">{@render headerMeta.leading()}</div>
 							{:else if headerMeta.subtitle}
 								<span
 									class="truncate font-mono text-[0.6875rem] text-muted-foreground"
@@ -656,7 +656,7 @@
 		transition: height 180ms ease;
 	}
 	.app-panel-body.leading-header {
-		padding-top: calc(var(--header-height) * 2 + 0.125rem);
+		padding-top: calc(var(--header-height) * 2 - 0.125rem);
 		transition: padding-top 180ms ease;
 	}
 	.site-header > :global(*) {

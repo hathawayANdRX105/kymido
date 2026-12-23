@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-12-23T00:11:06Z",
-  "updated_at": "2026-12-23T16:33:39Z",
+  "updated_at": "2026-12-23T17:06:49Z",
   "files": {
     ".agent/skill/python-pro/SKILL.md": {
       "role": "index",
@@ -155,9 +155,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "04513ccab54921d38a57f6edc513601d5a5e5aef6bbefcce56dff12573cf3ae0",
+      "sha256": "086782459bc472eabdc546f23bf6973a909c898fe327687bd7cd6cf53630a7f3",
       "size": 180903,
-      "normalized_sha256": "04513ccab54921d38a57f6edc513601d5a5e5aef6bbefcce56dff12573cf3ae0"
+      "normalized_sha256": "086782459bc472eabdc546f23bf6973a909c898fe327687bd7cd6cf53630a7f3"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -4548,9 +4548,9 @@
     },
     "ui/pages/harness-chat/index.svelte": {
       "role": "index",
-      "sha256": "12ac4ca0ba097d536f2ba61fa7f2e160a77e89bf250955ce1b2eca8867ea05f1",
-      "size": 11475,
-      "normalized_sha256": "12ac4ca0ba097d536f2ba61fa7f2e160a77e89bf250955ce1b2eca8867ea05f1"
+      "sha256": "cc24f30e8578b3a81b978497828ea2bc9924058701dc36c50a91cfd0851b8db6",
+      "size": 11484,
+      "normalized_sha256": "cc24f30e8578b3a81b978497828ea2bc9924058701dc36c50a91cfd0851b8db6"
     },
     "ui/pages/harness-chat/model_cards.ts": {
       "role": "index",
@@ -5010,9 +5010,9 @@
     },
     "ui/shell/console_shell.svelte": {
       "role": "index",
-      "sha256": "e431a9fc61200c99eaad0b438b34dce9ed657f047b3b4b094bd59ee93094a04a",
-      "size": 27033,
-      "normalized_sha256": "e431a9fc61200c99eaad0b438b34dce9ed657f047b3b4b094bd59ee93094a04a"
+      "sha256": "ae69df149aeefbe44c9f2804985dd34de28f648eca7e86bc5c97a10c218f9e04",
+      "size": 27046,
+      "normalized_sha256": "ae69df149aeefbe44c9f2804985dd34de28f648eca7e86bc5c97a10c218f9e04"
     },
     "ui/shell/detail.svelte.ts": {
       "role": "index",
