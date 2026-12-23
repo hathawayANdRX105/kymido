@@ -63,7 +63,7 @@
 	let copied = $state(false)
 	// 表格默认是列表卡片视图，可切换成表格。
 	let view = $state<'list' | 'table'>('list')
-	const height = tweened(COLLAPSED, { duration: 280, easing: cubicOut })
+	const height = tweened(COLLAPSED, { duration: 420, easing: cubicOut })
 
 	// 内容尺寸变化时（流式输出、字体加载）重新判断是否溢出；展开期间不测量，避免与补间互相触发。
 	$effect(() => {
@@ -194,7 +194,7 @@
 			<Icon
 				name="chevron-down"
 				size={14}
-				class="transition-transform duration-300 ease-out {expanded ? 'rotate-180' : ''}"
+				class="transition-transform duration-500 ease-out {expanded ? 'rotate-180' : ''}"
 			/>
 		</button>
 	{/if}

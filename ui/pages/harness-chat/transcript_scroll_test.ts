@@ -80,6 +80,70 @@ function fakeContent(viewport: HTMLElement): HTMLElement {
 	return { querySelectorAll: () => [user, assistant] } as unknown as HTMLElement
 }
 
+interface ScrollTestHarness {
+	viewport: HTMLElement
+	touch: () => void
+	emitScroll: () => void
+	grow: (height: number) => void
+}
+
+/** 只驱动真实 attach 注册的监听器，模拟浏览器“触摸先于 scroll”的事件顺序。 */
+function scrollHarness(): ScrollTestHarness {
+	stubBrowser()
+	const listeners = new Map<string, () => void>()
+	let resize: (() => void) | null = null
+	vi.stubGlobal(
+		'ResizeObserver',
+		class {
+			constructor(callback: () => void) {
+				resize = callback
+			}
+			observe() {}
+			disconnect() {}
+		},
+	)
+	const viewport = scrollViewport(700)
+	viewport.addEventListener = (name: string, listener: EventListener) => {
+		listeners.set(name, listener as () => void)
+	}
+	const scroll = new TranscriptScroll({ viewport: () => viewport })
+	scroll.attach(fakeContent(viewport), viewport)
+	return {
+		viewport,
+		touch: () => listeners.get('touchmove')?.(),
+		emitScroll: () => listeners.get('scroll')?.(),
+		grow: (height) => {
+			Object.defineProperty(viewport, 'scrollHeight', { value: height, configurable: true, writable: true })
+			resize?.()
+		},
+	}
+}
+
+describe('底部手势接管', () => {
+	it('从底部开始上滑时不被旧位置重新吸住', () => {
+		const { viewport, touch, emitScroll } = scrollHarness()
+		touch()
+		viewport.scrollTop = 690
+		emitScroll()
+		touch()
+		viewport.scrollTop = 650
+		emitScroll()
+		expect(viewport.scrollTop).toBe(650)
+	})
+
+	it('离开底部区域后重新回到底部才恢复跟随', async () => {
+		const { viewport, touch, emitScroll, grow } = scrollHarness()
+		touch()
+		viewport.scrollTop = 600
+		emitScroll()
+		viewport.scrollTop = 695
+		emitScroll()
+		grow(1_050)
+		await tick()
+		expect(viewport.scrollTop).toBe(750)
+	})
+})
+
 function stubBrowser(): void {
 	vi.stubGlobal('document', {
 		visibilityState: 'visible',

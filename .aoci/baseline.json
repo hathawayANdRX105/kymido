@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-12-23T00:11:06Z",
-  "updated_at": "2026-12-23T12:02:27Z",
+  "updated_at": "2026-12-23T12:51:46Z",
   "files": {
     ".agent/skill/python-pro/SKILL.md": {
       "role": "index",
@@ -155,9 +155,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "65dea985dd0a62be88403742f210f4f1970db751b54b2e093bce73f95f63f9af",
-      "size": 180651,
-      "normalized_sha256": "65dea985dd0a62be88403742f210f4f1970db751b54b2e093bce73f95f63f9af"
+      "sha256": "42094964c9832ce24c360dbd6ee431ca14dc1dbd0268d63ed21fb576cd33204c",
+      "size": 180713,
+      "normalized_sha256": "42094964c9832ce24c360dbd6ee431ca14dc1dbd0268d63ed21fb576cd33204c"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -3654,9 +3654,9 @@
     },
     "ui/kit/markdown/markdown_block.svelte": {
       "role": "index",
-      "sha256": "c78a21de7e510e9544dd4a4a8c70a894276889a4e09ae0750a55446bad9439db",
+      "sha256": "63c9497e5d8a2967c69054c96b48d637027d5e9f488fb6d0434946b3703c2563",
       "size": 6286,
-      "normalized_sha256": "c78a21de7e510e9544dd4a4a8c70a894276889a4e09ae0750a55446bad9439db"
+      "normalized_sha256": "63c9497e5d8a2967c69054c96b48d637027d5e9f488fb6d0434946b3703c2563"
     },
     "ui/kit/markdown/markdown_test.ts": {
       "role": "index",
@@ -4632,15 +4632,15 @@
     },
     "ui/pages/harness-chat/transcript_scroll.svelte.ts": {
       "role": "index",
-      "sha256": "1e456fbcba77b8a345ca02ba058f6a8d6b689ab6acd3b8e1cf7b3cf6b66c3a55",
-      "size": 13829,
-      "normalized_sha256": "1e456fbcba77b8a345ca02ba058f6a8d6b689ab6acd3b8e1cf7b3cf6b66c3a55"
+      "sha256": "2716810ace0f2a73b3f150911cf3f683cb8b10ac41363f4c62d997ed3028e56b",
+      "size": 14008,
+      "normalized_sha256": "2716810ace0f2a73b3f150911cf3f683cb8b10ac41363f4c62d997ed3028e56b"
     },
     "ui/pages/harness-chat/transcript_scroll_test.ts": {
       "role": "index",
-      "sha256": "a0c07a420d6fd344bc433800f26796f48f47e262cf9c7beafd14fb5fbb77ed30",
-      "size": 4081,
-      "normalized_sha256": "a0c07a420d6fd344bc433800f26796f48f47e262cf9c7beafd14fb5fbb77ed30"
+      "sha256": "0bc4635c9e775629121c2a6226598c51f55ca4336078911df7b85702e477c302",
+      "size": 5796,
+      "normalized_sha256": "0bc4635c9e775629121c2a6226598c51f55ca4336078911df7b85702e477c302"
     },
     "ui/pages/harness-chat/transcript_transition.svelte.ts": {
       "role": "index",

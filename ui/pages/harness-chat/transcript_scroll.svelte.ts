@@ -6,7 +6,7 @@
 import { cubicOut } from 'svelte/easing'
 import { tick } from 'svelte'
 
-const bottomThreshold = 96
+const bottomThreshold = 24
 
 export interface TranscriptScrollInput {
 	/** 主面板滚动容器。 */
@@ -359,6 +359,7 @@ export class TranscriptScroll {
 
 	/** 任何主动滚动/触摸/按键都视为用户接管：停止跟随，直到用户重新回到底部。 */
 	private onUserIntent = (): void => {
+		// 当前事件早于浏览器 scroll 事件，先记住离开状态，不能用尚未更新的旧位置恢复跟随。
 		this.pinned = false
 		this.userTookOver = true
 		this.anchored = false
@@ -382,11 +383,9 @@ export class TranscriptScroll {
 		if (!viewport) return
 		const maxScroll = viewport.scrollHeight - viewport.clientHeight
 		const distance = maxScroll - viewport.scrollTop
-		// 只负责“回到贴底就恢复跟随”；向上离开由用户意图事件判定，避免和程序化滚动打架。
-		if (distance < bottomThreshold) {
-			this.pinned = true
-			this.userTookOver = false
-		}
+		// 用户接管后，即使触摸起点在底部，也先视为离开；回到真正的贴底区才恢复跟随。
+		if (this.userTookOver && distance >= bottomThreshold) this.userTookOver = false
+		if (!this.userTookOver && distance < bottomThreshold) this.pinned = true
 	}
 }
 
