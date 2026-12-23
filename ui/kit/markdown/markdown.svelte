@@ -123,11 +123,16 @@
 		line-height: 1.7;
 	}
 	.markdown :global(.markdown-block-title) {
+		display: inline-flex;
+		flex: 1;
+		align-items: center;
+		justify-content: flex-start;
 		min-width: 0;
 		overflow: hidden;
 		color: var(--muted-foreground);
 		font-family: var(--ui-font-mono);
 		font-size: inherit;
+		text-align: left;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 		cursor: pointer;

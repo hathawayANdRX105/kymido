@@ -46,12 +46,12 @@ describe('会话完成时的滚动', () => {
 		expect(scroll.collapseWork).toBe(false)
 	})
 
-	it('回合结束时清理静置跟随计时器', () => {
+	it('回合开始与结束都不再安排静置跟随计时器', () => {
 		vi.useFakeTimers()
 		try {
 			const scroll = new TranscriptScroll({ viewport: () => fakeViewport() })
 			scroll.onLiveChange(true)
-			expect(vi.getTimerCount()).toBeGreaterThan(0)
+			expect(vi.getTimerCount()).toBe(0)
 			scroll.onLiveChange(false)
 			expect(vi.getTimerCount()).toBe(0)
 		} finally {

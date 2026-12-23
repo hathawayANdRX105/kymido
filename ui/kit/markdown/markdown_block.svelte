@@ -134,7 +134,7 @@
 	}
 
 	const label = $derived.by(() => {
-		if (kind === 'table') return 'table'
+		if (kind === 'table') return view === 'list' ? 'list' : 'table'
 		if (!language) return 'text'
 		return LANGUAGE_NAMES[language.toLowerCase()] ?? language.toLowerCase()
 	})
@@ -154,7 +154,7 @@
 					title={view === 'list' ? t('kit.markdown.as_table') : t('kit.markdown.as_list')}
 					onclick={toggleView}
 				>
-					<Icon name={view === 'list' ? 'layout-grid' : 'file-text'} size={13} />
+					<Icon name={view === 'list' ? 'stack-2' : 'layout-grid'} size={13} />
 				</button>
 			{/if}
 			<button
