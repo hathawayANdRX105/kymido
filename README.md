@@ -38,9 +38,10 @@
 ```
 ui/                        前端共享层（kit / theme / shell / router / pages / api / i18n…）
 apps/mobile/web/         前端应用（Vite + Svelte，构建输出 apps/mobile/web/dist）
-src/tests/               Python 测试（pytest，按顶层模块分子目录：tests/<模块名>/test_<模块>.py）
+tests/                   全部测试：Python（pytest，按顶层模块分子目录：tests/<模块名>/test_<模块>.py）与前端测试辅助文件
 src/.deps/               Python 依赖（pip --target 安装，不入库）
 scripts/seed_dev.sh      本地演示数据注入
+pyproject.toml / ty.toml  pytest 与 ty 的配置（根目录）
 justfile                   日常命令（run / dev / test / py-test / py-check / py-deps / web-check / web-test / web-build）
 .github/workflows/ci.yml CI（python job：pytest + ty check；frontend job）
 ```
@@ -82,8 +83,8 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src:src/.deps python3 -m mobile.main
 
 ## 测试
 ```sh
-just py-test                 # cd src && PYTHONDONTWRITEBYTECODE=1 python3 -m pytest tests/
-just py-check                 # cd src && .deps/bin/ty check --extra-search-path .deps
+just py-test                 # PYTHONDONTWRITEBYTECODE=1 python3 -m pytest tests/
+just py-check                 # src/.deps/bin/ty check --extra-search-path src/.deps
 ```
 
 前端：
@@ -102,8 +103,8 @@ CI（`.github/workflows/ci.yml`）包含 `python` job（Python 3.14：pytest + t
 - 注释用中文、标识符用英文；注释只写实现与维护者需要的信息。
 - `__init__.py` 只做 re-export；自有代码不使用 `__all__`。
 - `match` 只用于 3 个及以上分支，1–2 个分支用 `if`（由
-  `src/tests/g0_core/test_g0_core_layout.py` 守护）。
-- 测试放在 `src/tests/<顶层模块名>/test_<模块>.py`，每个测试函数必须有 docstring；
+  `tests/g0_core/test_g0_core_layout.py` 守护）。
+- 测试放在 `tests/<顶层模块名>/test_<模块>.py`，每个测试函数必须有 docstring；
   公共类/函数/方法必须有 docstring。
 - 前端在 `apps/mobile/web`（Vite + Svelte；共享源码在 `ui/`）。本地 dev 的
   `ui/shell/dev_session.ts` 会写入占位 Bearer `local-dev`。

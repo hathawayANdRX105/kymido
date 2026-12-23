@@ -4,7 +4,7 @@
 default:
     @just --list
 
-# ── Python 后端（src/） ──────────────────────────────────
+# ── Python 后端（src/ + 根 tests/） ─────────────────────
 
 # 安装/同步 Python 依赖到 src/.deps。
 py-deps:
@@ -12,15 +12,15 @@ py-deps:
 
 # 类型检查（Astral ty，二进制在 src/.deps/bin/ty）。
 py-check:
-    cd src && .deps/bin/ty check --extra-search-path .deps
+    src/.deps/bin/ty check --extra-search-path src/.deps
 
 # 运行全部后端测试（可附加 pytest 参数）。
 py-test *args:
-    cd src && PYTHONDONTWRITEBYTECODE=1 python3 -m pytest tests/ {{args}}
+    PYTHONDONTWRITEBYTECODE=1 python3 -m pytest tests/ {{args}}
 
 # 同 py-test：默认测试命令。
 test *args:
-    cd src && PYTHONDONTWRITEBYTECODE=1 python3 -m pytest tests/ {{args}}
+    PYTHONDONTWRITEBYTECODE=1 python3 -m pytest tests/ {{args}}
 
 # 本地运行单进程 Python 后端（监听地址可用 KYMIDO_LISTEN 覆盖）。
 run *args:

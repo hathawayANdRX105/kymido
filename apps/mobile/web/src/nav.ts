@@ -12,7 +12,9 @@ import { presetsDomain } from '$ui/pages/presets/nav.js'
 export async function loadNavData(): Promise<void> {}
 
 export function navDomains(harnessEnabled = true): NavDomain[] {
+	// 第一个域即默认落地页：Harness chat 是主页，其余域按日常使用顺序排列。
 	return [
+		...(harnessEnabled ? [harnessDomain()] : []),
 		{
 			id: 'insights',
 			labelKey: 'relay.nav.group.insights',
@@ -26,7 +28,6 @@ export function navDomains(harnessEnabled = true): NavDomain[] {
 			],
 			defaultItem: null,
 		},
-		...(harnessEnabled ? [harnessDomain()] : []),
 		{
 			id: 'admin',
 			labelKey: 'relay.nav.group.admin',

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from g3_router import ADMIN_ROUTES, HARNESS_ROUTES
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
+REPO_ROOT = Path(__file__).resolve().parents[2]
 UI_API_DIR = REPO_ROOT / "ui" / "api"
 
 _PATH_LITERAL = re.compile(r"(['\"`])(/api/[^'\"`\s]*)\1")

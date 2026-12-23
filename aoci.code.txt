@@ -7,6 +7,8 @@ AGENTS.md[SG8S]: F:Defines the AOCI repository-cognition integration block: inde
 LICENSE[SG7S]: F:Contains the PolyForm Noncommercial License 1.0.0 that governs use of the software | R:- | A:- | S:Allows noncommercial use only; commercial use requires a separate license from the licensor, and redistributors must pass on these terms and any Required Notice
 README.md[SG8S]: F:Documents the Python backend under src/: layered modules, mobile.main single-process entry, routes, just and pytest commands, frontend and license | R:code:justfile,code:src/mobile/main.py,code:LICENSE | A:- | S:Says src/ top-level dirs are modules with one re-export __init__.py; mobile is the only wiring point; /v1* data routes are PUBLIC; license is PolyForm Noncommercial 1.0.0
 justfile[XV6T]: F:Defines daily recipes for the Python backend, tests, type check, local run and dev session plus frontend check, test and build | R:code:src/mobile/main.py,code:apps/mobile/mobile.sh | A:py-deps,py-test,py-check,run,dev,web-build | S:All Python recipes set PYTHONDONTWRITEBYTECODE=1; test aliases py-test (pytest under src/); dev delegates to apps/mobile/mobile.sh
+pyproject.toml[FV4T]: F:Declares the kymido-py project (Python >=3.14) and pytest configuration: testpaths, importlib import mode, pythonpath . and .deps | R:- | A:- | S:pytest runs with --import-mode=importlib --strict and -p no:cacheprovider; pythonpath includes . and .deps so tests import modules and dependencies from src/
+ty.toml[FV4T]: F:Configures the ty type checker for Python 3.14 with the src top-level module directories as source | R:- | A:- | S:Dependencies live in .deps, so ty must be run with --extra-search-path .deps
 
 ===/<repository>/.agent/skill/python-pro/===
 SKILL.md[XQ3T]: F:Defines the python-pro subagent skill for Python runtime, packaging, typing, testing and framework work | R:- | A:- | S:Smallest safe fix first; no broad style rewrites
@@ -224,12 +226,7 @@ stream.py[DM7S]: F:Projects one embedded turn into an NDJSON async generator, ru
 views.py[DR7S]: F:Projects harness records into HTTP views: session rows (camelCase wire shape), history messages with parentSeq/version, workspaces and directory listings | R:code:src/g2_harness_runtime/runtime.py,code:src/g3_router/event.py,code:src/g1_harness_storage/tree.py | A:git_root,session_row,sessions,history,directories,workspaces | S:History skips Summary records; input entries carry parentSeq and version {index,count,prevSeq,nextSeq}; turn_end entries carry stopReason/error/elapsedMs; session keys are camelCase
 
 ===/<repository>/src/mobile/===
-__init__.py[CG3T]: F:Marks the mobile package that holds the single-process entry point | R:code:src/mobile/main.py | A:- | S:-
 main.py[AG9M]: F:Single-process product assembly: config, databases, migrations, routes, auth stub, shared Forwarder, model factory injection and server startup | R:code:src/g3_router/admin_routes.py,code:src/g3_router/harness_routes.py,code:src/g3_router/data_routes.py,code:src/g1_model_request/forward.py,code:src/g2_harness_runtime/runtime.py,code:src/g3_migration/migrate.py | A:build_app,_build_harness_runtime,_usage_recorder,_open_models_db,run,main | S:python -m mobile.main is the only entry; requires KYMIDO_JWT_SECRET; /v1* data routes are PUBLIC; harness uses factory(ForwarderBackend(forwarder)) with a shared Forwarder reading load_catalog(models_db); usage records go to models.db usage_logs with user_key local
-
-===/<repository>/src/===
-pyproject.toml[FV4T]: F:Declares the kymido-py project (Python >=3.14) and pytest configuration: testpaths, importlib import mode, pythonpath . and .deps | R:- | A:- | S:pytest runs with --import-mode=importlib --strict and -p no:cacheprovider; pythonpath includes . and .deps so tests import modules and dependencies from src/
-ty.toml[FV4T]: F:Configures the ty type checker for Python 3.14 with the src top-level module directories as source | R:- | A:- | S:Dependencies live in .deps, so ty must be run with --extra-search-path .deps
 
 ===/<repository>/tests/===
 browser-storage.ts[TU5T]: F:In-memory Storage and EventTarget test doubles for browser-storage tests, including cross-tab notification behavior | R:- | A:MemoryStorage,MemoryWindow | S:Credentials in this helper are explicit fake values; storage writes and cross-tab notification remain separate
@@ -956,3 +953,57 @@ swipe_axis_test.ts[TU3T]: F:Tests the swipe axis decision: horizontal bias, vert
 ===/<repository>/ui/theme/===
 index.svelte.ts[EE4T]: F:Switches the theme preset through the data-theme attribute and keeps the user override in local storage | R:- | A:- | S:It writes only data-theme and never the dark class, because the class would detach the preset from Tailwind's dark variant
 tokens.css[FV9L]: F:Defines console theme and layout tokens under the shared shadcn variable contract | R:code:ui/theme/index.svelte.ts | A:- | S:Shared UI sources outside the Vite root must remain in the Tailwind @source scan; the token names support both dark and light presets; overscroll-behavior-x is none on html and body so Android Chrome's horizontal overscroll cannot become back navigation
+
+===/<repository>/tests/g0_core/===
+test_g0_core.py[TB5M]: F:Tests the g0_core foundation: error codes, config loading, JSON and row helpers and the SQLite wrapper | R:code:src/g0_core/core.py,code:src/g0_core/config.py,code:src/g0_core/db.py | A:- | S:-
+test_g0_core_layout.py[TB5T]: F:Tests the source layout and style rules: one top-level __init__ per module, re-export-only __init__, no __all__, match with 3+ cases | R:- | A:- | S:mobile is the namespace-package exception, so its directory has no __init__.py
+
+===/<repository>/tests/g1_harness_context/===
+test_g1_harness_context.py[TB5L]: F:Tests context compaction: summary checkpoints, the S1-S5 stages and the compact_if_needed ladder | R:code:src/g1_harness_context/compaction.py | A:- | S:-
+
+===/<repository>/tests/g1_harness_storage/===
+test_g1_harness_storage.py[TB6L]: F:Tests harness storage: Part codec, session tree, archive snapshots and the storage lifecycle | R:code:src/g1_harness_storage/storage.py,code:src/g1_harness_storage/codec.py,code:src/g1_harness_storage/archive.py | A:- | S:-
+test_g1_harness_storage_checkpoint.py[TB6L]: F:Tests checkpoint support and storage branch operations: UUID ordering, serde, Store, rewind, checkout and fork | R:code:src/g1_harness_storage/checkpoint/store.py,code:src/g1_harness_storage/checkpoint/serde.py,code:src/g1_harness_storage/checkpoint/id.py | A:- | S:-
+
+===/<repository>/tests/g1_harness_tools/===
+test_g1_harness_tools_grep.py[TB5S]: F:Tests the grep tool: the rg fast path and the pure-Python fallback must return the same results | R:code:src/g1_harness_tools/grep/grep.py | A:- | S:-
+test_g1_harness_tools_read_write.py[TB5M]: F:Tests the read and write tools: file versions, line-range paging, atomic writes and error messages | R:code:src/g1_harness_tools/read/read.py,code:src/g1_harness_tools/write/write.py | A:- | S:-
+test_g1_harness_tools_shell.py[TB5S]: F:Tests the shell tools: bash and pwsh execution, interpreter discovery, presets and the toolset builder | R:code:src/g1_harness_tools/shell/execute.py,code:src/g1_harness_tools/builder.py | A:- | S:-
+
+===/<repository>/tests/g1_model_request/===
+test_g1_model_request.py[TB6L]: F:Tests model requests: SSE accumulation, response parsing, history replay and request encoding | R:code:src/g1_model_request/sse.py,code:src/g1_model_request/openai_model.py,code:src/g1_model_request/history_messages.py | A:- | S:-
+test_g1_model_request_forward.py[TB6L]: F:Tests forwarding: same-protocol passthrough, cross-protocol transcoding, streaming, auth headers, health and candidate retries | R:code:src/g1_model_request/forward.py | A:- | S:-
+test_g1_model_request_protocol.py[TB6L]: F:Tests the protocol layer: two-hop IR conversion, every format codec and stream events | R:code:src/g1_model_request/protocol/registry.py | A:- | S:-
+test_g1_model_request_routing.py[TB5M]: F:Tests route selection: the four selectors, layer strategies, health cooldowns and fallback | R:code:src/g1_model_request/routing.py | A:- | S:-
+
+===/<repository>/tests/g1_prompt/===
+test_g1_prompt.py[TB4T]: F:Tests static and dynamic system prompt rendering | R:code:src/g1_prompt/prompt.py | A:- | S:-
+
+===/<repository>/tests/g1_state/===
+test_g1_state.py[TB5T]: F:Tests read-only record projections, reducer semantics and the View helpers | R:code:src/g1_state/view.py | A:- | S:-
+
+===/<repository>/tests/g2_harness_runtime/===
+test_g2_harness_runtime_agent.py[TB6L]: F:Tests the agent loop: state machine, completion protocol, transient retries, compaction and record persistence | R:code:src/g2_harness_runtime/agent_loop.py | A:- | S:-
+test_g2_harness_runtime_checkpointing.py[TB5S]: F:Tests checkpoint frames: projecting session state into the view and prompt channels and reading them back | R:code:src/g2_harness_runtime/checkpointing.py | A:- | S:-
+test_g2_harness_runtime_completion.py[TB5T]: F:Tests the completion protocol helpers: tool preparation, the complete_task call, its arguments and visible text | R:code:src/g2_harness_runtime/completion.py | A:- | S:-
+test_g2_harness_runtime_scheduler.py[TB6L]: F:Tests the Scheduler: admission, restore, checkpoint listing, branch operations and the turn lifecycle | R:code:src/g2_harness_runtime/scheduler.py | A:- | S:-
+test_g2_harness_runtime_tool_dispatch.py[TB5S]: F:Tests tool dispatch: argument validation against the schema, tool execution and result records | R:code:src/g2_harness_runtime/tool_dispatch.py | A:- | S:-
+
+===/<repository>/tests/g2_model/===
+test_g2_model.py[TB6M]: F:Tests the public model catalogue service: CRUD, key masking, routing validation and domain errors | R:code:src/g2_model/model_service.py | A:- | S:-
+test_g2_model_services.py[TB6M]: F:Tests the model domain services: upstream probe, usage aggregation, catalogue projection and channels | R:code:src/g2_model/upstream_probe.py,code:src/g2_model/usage_service.py,code:src/g2_model/catalog.py | A:- | S:-
+
+===/<repository>/tests/g3_config/===
+test_g3_config.py[TB4T]: F:Tests process, auth and harness config aggregation and env overrides | R:code:src/g3_config/config.py | A:- | S:-
+
+===/<repository>/tests/g3_migration/===
+test_g3_migration.py[TB5T]: F:Tests the business migration orchestration: idempotency, ledgers and table structure | R:code:src/g3_migration/migrate.py | A:- | S:-
+
+===/<repository>/tests/g3_router/===
+test_g3_router_admin_routes.py[TB6M]: F:Tests the admin HTTP surface: channels, models, probes, usage logs and presets | R:code:src/g3_router/admin_routes.py | A:- | S:-
+test_g3_router_data_routes.py[TB6M]: F:Tests the /v1 and /v1beta data plane: protocol parsing, streamed writes, the error envelope and Retry-After | R:code:src/g3_router/data_routes.py | A:- | S:-
+test_g3_router_events_views.py[TB6L]: F:Tests event encoding, history and session view projections, access control and the streamed prompt end to end | R:code:src/g3_router/event.py,code:src/g3_router/views.py,code:src/g3_router/harness_routes.py | A:- | S:-
+
+===/<repository>/tests/mobile/===
+test_frontend_contract.py[TB4T]: F:Checks that every /api path used in ui/api has a matching backend route | R:code:src/g3_router/admin_routes.py,code:src/g3_router/harness_routes.py | A:- | S:-
+test_mobile.py[TB6M]: F:Tests the single-process assembly end to end: routes, auth, static fallback, data-plane routes and usage logs | R:code:src/mobile/main.py | A:- | S:-
