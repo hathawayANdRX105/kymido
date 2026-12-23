@@ -1,8 +1,7 @@
 <script lang="ts">
-	// 顶栏目录选择 chip：按钮与目录树 popover 的组合，供页面经由 pageHeader
+	// 顶栏目录选择 chip：按钮加底部抽屉（Sheet）的组合，供页面经由 pageHeader
 	// 的 leading 插槽渲染在外壳头部里；目录选择语义与 dir_picker 一致。
-	import { Icon } from '$ui/icon/index.js'
-	import * as Popover from '$kit/popover/index.js'
+	import * as Sheet from '$kit/sheet/index.js'
 	import { t } from '$i18n/index.svelte.js'
 	import DirPicker from './dir_picker.svelte'
 	import { dirLabel } from './view_model.js'
@@ -14,7 +13,7 @@
 		initialPath = '',
 		onConfirm,
 	}: {
-		/** 触发按钮的追加样式（外壳头部里的 chip 与旧 composer 形态保持一致）。 */
+		/** 触发按钮的追加样式（外壳头部里的 chip 形态）。 */
 		triggerClass?: string
 		triggerTitle?: string
 		triggerTestid?: string
@@ -26,8 +25,8 @@
 	const label = $derived(triggerTitle ? dirLabel(triggerTitle) : '~')
 </script>
 
-<Popover.Root bind:open>
-	<Popover.Trigger>
+<Sheet.Root bind:open>
+	<Sheet.Trigger>
 		{#snippet child({ props })}
 			<button
 				type="button"
@@ -36,10 +35,14 @@
 				title={triggerTitle || label}
 				data-testid={triggerTestid}
 			>
-				<Icon name="folder" size={13} class="shrink-0" />
 				<span class="truncate">{label}</span>
 			</button>
 		{/snippet}
-	</Popover.Trigger>
-	<DirPicker bind:open {initialPath} {onConfirm} />
-</Popover.Root>
+	</Sheet.Trigger>
+	<Sheet.Content side="bottom" class="max-h-[70dvh] gap-0 p-0">
+		<Sheet.Header class="border-b px-4 py-3">
+			<Sheet.Title class="text-sm font-medium">{t('harness.sessions.create.pick_dir')}</Sheet.Title>
+		</Sheet.Header>
+		<DirPicker close={() => (open = false)} {initialPath} {onConfirm} />
+	</Sheet.Content>
+</Sheet.Root>

@@ -427,7 +427,7 @@
 								{headerMeta.title}
 							</span>
 							{#if headerMeta.leading}
-								<div class="mt-0.5 flex min-w-0 items-center">{@render headerMeta.leading()}</div>
+								<div class="mt-2 flex min-w-0 items-center text-xs text-muted-foreground">{@render headerMeta.leading()}</div>
 							{:else if headerMeta.subtitle}
 								<span
 									class="truncate font-mono text-[0.6875rem] text-muted-foreground"
