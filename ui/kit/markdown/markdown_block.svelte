@@ -4,6 +4,7 @@
 	// 折叠高度用 svelte/motion 的补间动画，点击标题行或底部条都能切换。
 	import { tweened } from 'svelte/motion'
 	import { cubicOut } from 'svelte/easing'
+	import { fade } from 'svelte/transition'
 	import type { Snippet } from 'svelte'
 	import { Icon } from '$ui/icon/index.js'
 	import { t } from '$i18n/index.svelte.js'
@@ -62,7 +63,7 @@
 	let copied = $state(false)
 	// 表格默认是列表卡片视图，可切换成表格。
 	let view = $state<'list' | 'table'>('list')
-	const height = tweened(COLLAPSED, { duration: 220, easing: cubicOut })
+	const height = tweened(COLLAPSED, { duration: 280, easing: cubicOut })
 
 	// 内容尺寸变化时（流式输出、字体加载）重新判断是否溢出；展开期间不测量，避免与补间互相触发。
 	$effect(() => {
@@ -169,9 +170,16 @@
 		</div>
 	</div>
 	{#if kind === 'table'}
-		<div class="markdown-table" bind:this={target} style:max-height={`${$height}px`}>
-			<table>{@render children?.()}</table>
-		</div>
+		{#key view}
+			<div
+				class="markdown-table"
+				bind:this={target}
+				style:max-height={`${$height}px`}
+				transition:fade={{ duration: 160 }}
+			>
+				<table>{@render children?.()}</table>
+			</div>
+		{/key}
 	{:else}
 		<pre bind:this={target} style:max-height={`${$height}px`}>{@render children?.()}</pre>
 	{/if}
@@ -183,7 +191,11 @@
 			title={expanded ? t('common.collapse') : t('common.expand')}
 			onclick={toggle}
 		>
-			<Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={14} />
+			<Icon
+				name="chevron-down"
+				size={14}
+				class="transition-transform duration-300 ease-out {expanded ? 'rotate-180' : ''}"
+			/>
 		</button>
 	{/if}
 </div>

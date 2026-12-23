@@ -12,6 +12,7 @@
 	import ModelCombo from './model_combo.svelte'
 	import { compactUnit, formatCompact } from '$helper/format.js'
 	import type { ContextUsage } from './view_model.js'
+	import type { Snippet } from 'svelte'
 	import { navMenu } from '$shell/nav_menu.svelte.js'
 
 	let {
@@ -27,6 +28,7 @@
 		avgTps = 0,
 		queued = [],
 		onRemoveQueued = null,
+		anchor,
 	}: {
 		running: boolean
 		error: string | null
@@ -40,6 +42,8 @@
 		avgTps?: number
 		queued?: string[]
 		onRemoveQueued?: ((index: number) => void) | null
+		/** 输入框上方的悬浮内容（如回到底部锚点）。 */
+		anchor?: Snippet
 	} = $props()
 
 	/** 数值按量纲换色：k 灰、m 蓝、b 绿、t 橙。 */
@@ -92,7 +96,7 @@
 			{/each}
 		</div>
 	{/if}
-	<div class="mb-1.5 flex">
+	<div class="mb-1.5 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2">
 		<button
 			type="button"
 			class="nav-menu-trigger"
@@ -101,6 +105,9 @@
 		>
 			<NavigationIcon name="layout-grid" size={15} />
 		</button>
+		{#if anchor}
+			<div class="flex min-w-0 justify-center">{@render anchor()}</div>
+		{/if}
 	</div>
 	<ChatComposer {running} {onsubmit} {oncancel}>
 		{#snippet toolbar()}
@@ -152,6 +159,9 @@
 		justify-content: center;
 		border: 1px solid var(--border);
 		border-radius: 999px;
+		/* 底部栏透明，按钮自带与输入区一致的表面，避免背景透出来。 */
+		background-color: color-mix(in oklch, var(--card) 80%, transparent);
+		backdrop-filter: blur(16px);
 		color: var(--muted-foreground);
 	}
 	.nav-menu-trigger:hover {

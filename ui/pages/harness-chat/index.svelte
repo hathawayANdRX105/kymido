@@ -232,6 +232,22 @@
 	}
 </script>
 
+<!-- 输入框上方的回到底部锚点：只在离开底部时出现，随输入框高度一起上移。 -->
+{#snippet scrollAnchor()}
+	{#if !mainPaneScroll.atBottom}
+		<Button
+			variant="outline"
+			size="icon"
+			class="size-8 rounded-full border-border/70 bg-background/90 text-muted-foreground shadow-lg backdrop-blur hover:text-foreground"
+			onclick={() => mainPaneScroll.scrollToBottom()}
+			aria-label={t('chat.scroll_to_bottom')}
+			title={t('chat.scroll_to_bottom')}
+		>
+			<Icon name="arrow-down" size={15} />
+		</Button>
+	{/if}
+{/snippet}
+
 <div class="chat-page flex min-h-full flex-col">
 	<ChatTranscript
 		messages={chat.messages}
@@ -247,44 +263,33 @@
 	<!-- 最新内容与输入框之间留两行：内容接近输入框时自然停在它的上方。 -->
 	<div aria-hidden="true" class="h-10 shrink-0"></div>
 	<div aria-hidden="true" class="shrink-0" style:height={`${composerHeight}px`}></div>
-		<div
-			bind:this={composerElement}
-			class="chat-composer-footer sticky bottom-0 z-10 shrink-0"
-			style:--composer-height={`${composerHeight}px`}
-		>
-			<div class="relative mx-auto w-full max-w-3xl">
-				{#if !mainPaneScroll.atBottom}
-					<Button
-						variant="outline"
-						size="icon"
-						class="absolute -top-11 left-1/2 z-20 size-8 -translate-x-1/2 rounded-full border-border/70 bg-background/90 text-muted-foreground shadow-lg backdrop-blur hover:text-foreground"
-						onclick={() => mainPaneScroll.scrollToBottom()}
-						aria-label={t('chat.scroll_to_bottom')}
-						title={t('chat.scroll_to_bottom')}
-					>
-						<Icon name="arrow-down" size={15} />
-					</Button>
-				{/if}
-				<ChatComposerPanel
-					running={selectedRunning}
-					error={chat.error}
-					cwdLabel={activeCwdLabel}
-					cwdTitle={activeCwd}
-					onPickDir={(path) => {
-						if (!harnessSessionState.creating) harnessSessionState.startCreate()
-						harnessSessionState.setDraftCwd(path)
-					}}
-					contextUsage={contextUsage}
-					contextMax={contextMax}
-					avgTps={chat.avgTps}
-					onsubmit={send}
-					oncancel={() => void cancelCurrent()}
-					queued={queued}
-					onRemoveQueued={(i) => queued.splice(i, 1)}
-				/>
-			</div>
+	<div
+		bind:this={composerElement}
+		class="chat-composer-footer sticky bottom-0 z-10 shrink-0"
+		style:--composer-height={`${composerHeight}px`}
+	>
+		<div class="relative mx-auto w-full max-w-3xl">
+			<ChatComposerPanel
+				running={selectedRunning}
+				error={chat.error}
+				cwdLabel={activeCwdLabel}
+				cwdTitle={activeCwd}
+				anchor={scrollAnchor}
+				onPickDir={(path) => {
+					if (!harnessSessionState.creating) harnessSessionState.startCreate()
+					harnessSessionState.setDraftCwd(path)
+				}}
+				contextUsage={contextUsage}
+				contextMax={contextMax}
+				avgTps={chat.avgTps}
+				onsubmit={send}
+				oncancel={() => void cancelCurrent()}
+				queued={queued}
+				onRemoveQueued={(i) => queued.splice(i, 1)}
+			/>
 		</div>
 	</div>
+</div>
 <style>
 	.chat-page {
 		position: relative;
