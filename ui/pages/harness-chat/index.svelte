@@ -19,6 +19,7 @@
 	import { transcriptTransition } from './transcript_transition.svelte.js'
 	import { dirLabel, estimateUsage } from './view_model.js'
 	import PopButton from './dir_pop_button.svelte'
+	import ContextMeter from './context_meter.svelte'
 	import ChatComposerPanel from './chat_composer_panel.svelte'
 	import ChatTranscript from './chat_transcript.svelte'
 	const mainPaneScroll = useMainPaneScroll()
@@ -36,6 +37,8 @@
 	})
 	const pageHeader = usePageHeader()
 	const chat = harnessChatStore
+	const contextUsage = $derived(estimateUsage(chat.messages))
+	const contextMax = $derived(harnessModelState.current?.model.context_window ?? 0)
 	let followRequest = $state(0)
 	let loadedSessionId: string | null = null
 
@@ -90,8 +93,6 @@
 	const selectedRunning = $derived(
 		chat.running || harnessSessionState.selected?.status === 'running',
 	)
-	const contextUsage = $derived(estimateUsage(chat.messages))
-	const contextMax = $derived(harnessModelState.current?.model.context_window ?? 0)
 
 	async function cancelCurrent(): Promise<void> {
 		queued = []
@@ -116,7 +117,7 @@
 
 	$effect(() => {
 		if (harnessSessionState.creating) {
-			pageHeader.set({ title: t('harness.sessions.create.title'), leading: dirHeaderChip })
+			pageHeader.set({ title: t('harness.sessions.create.title'), leading: dirHeaderChip, trailing: contextHeaderChip })
 			return
 		}
 		const session = harnessSessionState.selected
@@ -126,7 +127,7 @@
 		}
 		const title =
 			session.title ?? formatKey('harness.sessions.untitled', { id: session.session_id })
-		pageHeader.set({ title, leading: dirHeaderChip })
+		pageHeader.set({ title, leading: dirHeaderChip, trailing: contextHeaderChip })
 	})
 
 	// 新建草稿态：立即清空消息区并重置 loadedSessionId，保证后续切回既有会话时能重新加载历史。
@@ -234,6 +235,11 @@
 </script>
 
 <!-- 顶栏第二行的目录选择器：在目录内选择后确认即回到草稿态；结构与 composer 时代的 chip 一致。 -->
+<!-- 顶栏右侧的上下文用量环：数据与旧 composer 行同源。 -->
+{#snippet contextHeaderChip()}
+	<ContextMeter usage={contextUsage} maxTokens={contextMax} />
+{/snippet}
+
 {#snippet dirHeaderChip()}
 	<PopButton
 		triggerClass="max-w-[12rem] min-w-0 justify-start px-0 text-xs font-normal leading-none hover:text-foreground"
@@ -288,9 +294,6 @@
 				running={selectedRunning}
 				error={chat.error}
 				anchor={scrollAnchor}
-				contextUsage={contextUsage}
-				contextMax={contextMax}
-				avgTps={chat.avgTps}
 				onsubmit={send}
 				oncancel={() => void cancelCurrent()}
 				queued={queued}

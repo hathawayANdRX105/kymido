@@ -1,25 +1,18 @@
 <script lang="ts">
 	// 输入区：错误提示、输入框、模型菜单与配置入口。
 	// 输入框本身是无业务语义的 kit 组件，这里只负责页面级组合。
-	import { Icon, NavigationIcon } from '$ui/icon/index.js'
+	import { Icon } from '$ui/icon/index.js'
 	import { IconButton } from '$kit/icon-button/index.js'
 	import { ChatComposer } from '$kit/chat-composer/index.js'
 	import { t } from '$i18n/index.svelte.js'
-	import ContextMeter from './context_meter.svelte'
 	import ModelCombo from './model_combo.svelte'
-	import { compactUnit, formatCompact } from '$helper/format.js'
-	import type { ContextUsage } from './view_model.js'
 	import type { Snippet } from 'svelte'
-	import { navMenu } from '$shell/nav_menu.svelte.js'
 
 	let {
 		running,
 		error,
 		onsubmit,
 		oncancel,
-		contextUsage = { inputTokens: 0, outputTokens: 0, reasoningTokens: 0 },
-		contextMax = 0,
-		avgTps = 0,
 		queued = [],
 		onRemoveQueued = null,
 		anchor,
@@ -28,30 +21,12 @@
 		error: string | null
 		onsubmit: (text: string) => void
 		oncancel: () => void
-		contextUsage?: ContextUsage
-		contextMax?: number
-		avgTps?: number
 		queued?: string[]
 		onRemoveQueued?: ((index: number) => void) | null
 		/** 输入框上方的悬浮内容（如回到底部锚点）。 */
 		anchor?: Snippet
 	} = $props()
 
-	/** 数值按量纲换色：k 灰、m 蓝、b 绿、t 橙。 */
-	function unitClass(value: number): string {
-		switch (compactUnit(value)) {
-			case 'k':
-				return 'text-muted-foreground'
-			case 'm':
-				return 'text-accent-blue'
-			case 'b':
-				return 'text-success'
-			case 't':
-				return 'text-latency-orange'
-			default:
-				return 'text-foreground/80'
-		}
-	}
 </script>
 
 <div class="mx-auto w-full max-w-3xl">
@@ -85,63 +60,14 @@
 			{/each}
 		</div>
 	{/if}
-	<div class="relative mb-1.5">
-		<div class="flex items-center">
-			<button
-				type="button"
-				class="nav-menu-trigger"
-				onclick={() => navMenu.show()}
-				aria-label={t('relay.nav.group.settings')}
-			>
-				<NavigationIcon name="layout-grid" size={15} />
-			</button>
+	{#if anchor}
+		<div class="relative mb-1.5 flex justify-center">
+			<div class="pointer-events-auto">{@render anchor()}</div>
 		</div>
-		{#if anchor}
-			<div class="pointer-events-none absolute inset-0 flex items-center justify-center">
-				<div class="pointer-events-auto">{@render anchor()}</div>
-			</div>
-		{/if}
-	</div>
+	{/if}
 	<ChatComposer {running} {onsubmit} {oncancel}>
 		{#snippet toolbar()}
 			<ModelCombo />
 		{/snippet}
 	</ChatComposer>
-	<div
-		class="mt-1 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-1.5"
-	>
-		<div class="min-w-0"></div>
-		<div
-			class="col-start-2 hidden min-w-0 items-center justify-center justify-self-center gap-1.5 font-mono text-[0.62rem] tabular-nums text-muted-foreground/60 md:flex"
-		>
-			<span><span class={unitClass(avgTps)}>{avgTps >= 1000 ? formatCompact(avgTps) : avgTps.toFixed(1)}</span> t/s</span>
-			<span class="text-muted-foreground/30">·</span>
-			<span><span class={unitClass(contextUsage.inputTokens)}>{formatCompact(contextUsage.inputTokens)}</span> in</span>
-			<span class="text-muted-foreground/30">·</span>
-			<span><span class={unitClass(contextUsage.outputTokens)}>{formatCompact(contextUsage.outputTokens)}</span> out</span>
-		</div>
-		<div class="col-start-3 justify-self-end">
-			<ContextMeter usage={contextUsage} maxTokens={contextMax} />
-		</div>
-	</div>
 </div>
-
-<style>
-	.nav-menu-trigger {
-		display: inline-flex;
-		height: 1.75rem;
-		width: 1.75rem;
-		align-items: center;
-		justify-content: center;
-		border: 1px solid var(--border);
-		border-radius: 999px;
-		/* 底部栏透明，按钮自带与输入区一致的表面，避免背景透出来。 */
-		background-color: color-mix(in oklch, var(--card) 80%, transparent);
-		backdrop-filter: blur(16px);
-		color: var(--muted-foreground);
-	}
-	.nav-menu-trigger:hover {
-		background-color: var(--muted);
-		color: var(--foreground);
-	}
-</style>

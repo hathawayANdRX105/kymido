@@ -11,6 +11,8 @@ export type PageHeaderMeta = {
 	subtitleTitle?: string | null
 	/** 页面提供的顶栏左侧内容（如目录选择器），与标题同一行渲染。 */
 	leading?: Snippet
+	/** 页面提供的顶栏右侧内容（如上下文环），与导航按钮同一行渲染。 */
+	trailing?: Snippet
 }
 export type PageHeaderStore = Writable<PageHeaderMeta | null>
 

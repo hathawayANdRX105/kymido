@@ -116,7 +116,7 @@
 	{/each}
 {/snippet}
 
-<div class="min-h-48 min-w-0 overflow-y-auto p-2" data-testid="harness-dir-tree">
+<div class="min-h-0 min-w-0 flex-1 overflow-y-auto p-2" data-testid="harness-dir-tree">
 	{#if loadingRoot}
 		<div class="flex items-center justify-center gap-2 py-12 text-xs text-muted-foreground">
 			<Icon name="loader-circle" size={14} class="animate-spin" />
@@ -151,7 +151,7 @@
 	{/if}
 </div>
 
-<div class="flex min-w-0 items-center justify-between gap-3 border-t border-border px-3 py-2.5">
+<div class="flex min-w-0 shrink-0 items-center justify-between gap-3 border-t border-border px-3 py-2.5">
 	<span class="min-w-0 flex-1 truncate font-mono text-[0.7rem] text-muted-foreground">
 		{selectedPath}
 	</span>

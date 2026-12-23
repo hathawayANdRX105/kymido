@@ -17,11 +17,12 @@
 	import * as Sidebar from '$kit/sidebar/index.js'
 	import { IsMobile } from '$kit/sidebar/hooks/is_mobile.svelte.js'
 	import { Separator } from '$kit/separator/index.js'
-	import { Icon } from '$ui/icon/index.js'
+	import { Icon, NavigationIcon } from '$ui/icon/index.js'
 	import IconRail from './icon_rail.svelte'
 	import MobileStage from './mobile_stage.svelte'
 	import DomainSidebar from './domain_sidebar.svelte'
 	import NavMenu from './nav_menu.svelte'
+	import { navMenu } from './nav_menu.svelte.js'
 	import { PageActionState, providePageActions } from './page_actions.svelte.js'
 	import { createPageHeaderStore, providePageHeader } from './page_header.js'
 	import { DetailState, provideDetail } from './detail.svelte.js'
@@ -427,18 +428,31 @@
 								{headerMeta.title}
 							</span>
 							{#if headerMeta.leading}
-								<div class="mt-px flex min-w-0 items-center text-xs leading-none text-muted-foreground">{@render headerMeta.leading()}</div>
-							{:else if headerMeta.subtitle}
-								<span
-									class="truncate font-mono text-[0.6875rem] text-muted-foreground"
-									title={headerMeta.subtitleTitle ?? headerMeta.subtitle}
-									data-testid="page-header-subtitle"
+									<div class="mt-px flex min-w-0 items-center text-xs leading-none text-muted-foreground">{@render headerMeta.leading()}</div>
+								{:else if headerMeta.subtitle}
+									<span
+										class="truncate font-mono text-[0.6875rem] text-muted-foreground"
+										title={headerMeta.subtitleTitle ?? headerMeta.subtitle}
+										data-testid="page-header-subtitle"
+									>
+										{headerMeta.subtitle}
+									</span>
+								{/if}
+							</div>
+							<div class="flex shrink-0 items-center gap-1">
+								{#if headerMeta.trailing}{@render headerMeta.trailing()}{/if}
+								<button
+									type="button"
+									class="flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+									onclick={() => navMenu.show()}
+									aria-label={t('dock.aria')}
+									title={t('dock.aria')}
+									data-testid="header-nav-btn"
 								>
-									{headerMeta.subtitle}
-								</span>
-							{/if}
-						</div>
-					{:else if showItemTitle && activeTitle}
+									<NavigationIcon name="panel-right" size={16} />
+								</button>
+							</div>
+						{:else if showItemTitle && activeTitle}
 						<div class="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold">
 							<Icon name="hash" size={16} class="text-muted-foreground shrink-0" />
 							<span class="truncate">{activeTitle}</span>
