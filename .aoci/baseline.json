@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-12-23T00:11:06Z",
-  "updated_at": "2026-12-23T12:51:46Z",
+  "updated_at": "2026-12-23T16:04:28Z",
   "files": {
     ".agent/skill/python-pro/SKILL.md": {
       "role": "index",
@@ -155,9 +155,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "42094964c9832ce24c360dbd6ee431ca14dc1dbd0268d63ed21fb576cd33204c",
-      "size": 180713,
-      "normalized_sha256": "42094964c9832ce24c360dbd6ee431ca14dc1dbd0268d63ed21fb576cd33204c"
+      "sha256": "9557e49390fcb266959ab2850af554a55d627f72190ffac9729a758a211228e2",
+      "size": 180998,
+      "normalized_sha256": "9557e49390fcb266959ab2850af554a55d627f72190ffac9729a758a211228e2"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -4488,9 +4488,9 @@
     },
     "ui/pages/harness-chat/chat_composer_panel.svelte": {
       "role": "index",
-      "sha256": "2421b9088a70731122bd45cc8545c56402b8fb8a26f5822dad0f8eae65c13137",
-      "size": 5702,
-      "normalized_sha256": "2421b9088a70731122bd45cc8545c56402b8fb8a26f5822dad0f8eae65c13137"
+      "sha256": "883a9908b4428e5e364fbc32f4058e2b5ae7b190902add53b8a0fec530986377",
+      "size": 4769,
+      "normalized_sha256": "883a9908b4428e5e364fbc32f4058e2b5ae7b190902add53b8a0fec530986377"
     },
     "ui/pages/harness-chat/chat_empty_state.svelte": {
       "role": "index",
@@ -4500,9 +4500,9 @@
     },
     "ui/pages/harness-chat/chat_transcript.svelte": {
       "role": "index",
-      "sha256": "6b7efc1b255405b135d38987124814e9955247906784dc14424042ffa8c41808",
-      "size": 5677,
-      "normalized_sha256": "6b7efc1b255405b135d38987124814e9955247906784dc14424042ffa8c41808"
+      "sha256": "52678e3eeacd12bdbe8ec676b945498f011d477e623109763635d90dc7326742",
+      "size": 4990,
+      "normalized_sha256": "52678e3eeacd12bdbe8ec676b945498f011d477e623109763635d90dc7326742"
     },
     "ui/pages/harness-chat/context_meter.svelte": {
       "role": "index",
@@ -4515,6 +4515,12 @@
       "sha256": "16629f4baac76c50c7a7943c051155874a0de066da53d9881d680afa0d81e7f5",
       "size": 5830,
       "normalized_sha256": "16629f4baac76c50c7a7943c051155874a0de066da53d9881d680afa0d81e7f5"
+    },
+    "ui/pages/harness-chat/dir_pop_button.svelte": {
+      "role": "index",
+      "sha256": "72b900c660258f13d1fdb4c57a5bf12a390e6ce167b3d0ea9a06864e71dc2ec6",
+      "size": 1371,
+      "normalized_sha256": "72b900c660258f13d1fdb4c57a5bf12a390e6ce167b3d0ea9a06864e71dc2ec6"
     },
     "ui/pages/harness-chat/effort_slider.svelte": {
       "role": "index",
@@ -4542,9 +4548,9 @@
     },
     "ui/pages/harness-chat/index.svelte": {
       "role": "index",
-      "sha256": "058259cb4bc1ea9014e738796087ad5fef4c6e47c7e4e715a679c54209532c17",
-      "size": 11031,
-      "normalized_sha256": "058259cb4bc1ea9014e738796087ad5fef4c6e47c7e4e715a679c54209532c17"
+      "sha256": "c05b129246ca32ed27901271fc73c77be10b0400a38639bbd8f31d5e6838af35",
+      "size": 11571,
+      "normalized_sha256": "c05b129246ca32ed27901271fc73c77be10b0400a38639bbd8f31d5e6838af35"
     },
     "ui/pages/harness-chat/model_cards.ts": {
       "role": "index",
@@ -5004,9 +5010,9 @@
     },
     "ui/shell/console_shell.svelte": {
       "role": "index",
-      "sha256": "a44312c0fed50c50475cd2e9dd8d3f5620b69787abb9b1724c22b0d204a4dcc9",
-      "size": 26488,
-      "normalized_sha256": "a44312c0fed50c50475cd2e9dd8d3f5620b69787abb9b1724c22b0d204a4dcc9"
+      "sha256": "bde31f6c1acd5e41e520ef64fc05b0f10eb247928f680df88f07ff40aa4d98a3",
+      "size": 27003,
+      "normalized_sha256": "bde31f6c1acd5e41e520ef64fc05b0f10eb247928f680df88f07ff40aa4d98a3"
     },
     "ui/shell/detail.svelte.ts": {
       "role": "index",
@@ -5118,9 +5124,9 @@
     },
     "ui/shell/page_header.ts": {
       "role": "index",
-      "sha256": "87559be5b076e0d0555bf9b926c05a159e0dfc8d5d87623bceb90bccca52bb03",
-      "size": 694,
-      "normalized_sha256": "87559be5b076e0d0555bf9b926c05a159e0dfc8d5d87623bceb90bccca52bb03"
+      "sha256": "4f584cce3e094e0070684e481802ed157f9d84a8a9e18d010f2fdbb61f0a41c8",
+      "size": 847,
+      "normalized_sha256": "4f584cce3e094e0070684e481802ed157f9d84a8a9e18d010f2fdbb61f0a41c8"
     },
     "ui/shell/sidebar_nav.svelte": {
       "role": "index",

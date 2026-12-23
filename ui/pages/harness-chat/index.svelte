@@ -18,6 +18,7 @@
 	import { harnessModelState } from './model_state.svelte.js'
 	import { transcriptTransition } from './transcript_transition.svelte.js'
 	import { dirLabel, estimateUsage } from './view_model.js'
+	import PopButton from './dir_pop_button.svelte'
 	import ChatComposerPanel from './chat_composer_panel.svelte'
 	import ChatTranscript from './chat_transcript.svelte'
 	const mainPaneScroll = useMainPaneScroll()
@@ -115,7 +116,7 @@
 
 	$effect(() => {
 		if (harnessSessionState.creating) {
-			pageHeader.set({ title: t('harness.sessions.create.title') })
+			pageHeader.set({ title: t('harness.sessions.create.title'), leading: dirHeaderChip })
 			return
 		}
 		const session = harnessSessionState.selected
@@ -125,7 +126,7 @@
 		}
 		const title =
 			session.title ?? formatKey('harness.sessions.untitled', { id: session.session_id })
-		pageHeader.set({ title })
+		pageHeader.set({ title, leading: dirHeaderChip })
 	})
 
 	// 新建草稿态：立即清空消息区并重置 loadedSessionId，保证后续切回既有会话时能重新加载历史。
@@ -232,6 +233,20 @@
 	}
 </script>
 
+<!-- 顶栏第二行的目录选择器：在目录内选择后确认即回到草稿态；结构与 composer 时代的 chip 一致。 -->
+{#snippet dirHeaderChip()}
+	<PopButton
+		triggerClass="h-6 max-w-[10rem] min-w-0 gap-1.5 rounded-full border border-transparent px-2 text-xs font-normal text-muted-foreground hover:border-border/60 hover:bg-muted/30 hover:text-foreground"
+		triggerTitle={activeCwd || activeCwdLabel}
+		triggerTestid="harness-composer-dir-btn"
+		initialPath={activeCwd}
+		onConfirm={(path) => {
+			if (!harnessSessionState.creating) harnessSessionState.startCreate()
+			harnessSessionState.setDraftCwd(path)
+		}}
+	/>
+{/snippet}
+
 <!-- 输入框上方的回到底部锚点：只在离开底部时出现，随输入框高度一起上移。 -->
 {#snippet scrollAnchor()}
 	{#if !mainPaneScroll.atBottom}
@@ -272,13 +287,7 @@
 			<ChatComposerPanel
 				running={selectedRunning}
 				error={chat.error}
-				cwdLabel={activeCwdLabel}
-				cwdTitle={activeCwd}
 				anchor={scrollAnchor}
-				onPickDir={(path) => {
-					if (!harnessSessionState.creating) harnessSessionState.startCreate()
-					harnessSessionState.setDraftCwd(path)
-				}}
 				contextUsage={contextUsage}
 				contextMax={contextMax}
 				avgTps={chat.avgTps}

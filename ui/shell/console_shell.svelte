@@ -18,7 +18,6 @@
 	import { IsMobile } from '$kit/sidebar/hooks/is_mobile.svelte.js'
 	import { Separator } from '$kit/separator/index.js'
 	import { Icon } from '$ui/icon/index.js'
-	import { IconButton } from '$kit/icon-button/index.js'
 	import IconRail from './icon_rail.svelte'
 	import MobileStage from './mobile_stage.svelte'
 	import DomainSidebar from './domain_sidebar.svelte'
@@ -411,32 +410,31 @@
 		>
 			{#snippet pageArea(openSidebar)}
 				<header
-					class={cn('site-header', (showItemTitle || $pageHeader) && 'item-title-header')}
+					class={cn(
+						'site-header',
+						(showItemTitle || $pageHeader) && 'item-title-header',
+						$pageHeader?.leading && 'two-row',
+					)}
 					style:opacity={headerPresence.current}
 					style:transform={`translate3d(0, ${(1 - headerPresence.current) * -8}px, 0)`}
 					inert={!headerVisible || undefined}
 					aria-hidden={!headerVisible}
 				>
-					<IconButton
-						size="sm"
-						class="text-muted-foreground"
-						onclick={openSidebar}
-						aria-label={t('sidebar.toggle')}
-					>
-						<Icon name="panel-left" size={16} />
-					</IconButton>
 					{#if $pageHeader}
-						<div class="flex min-w-0 flex-1 flex-col leading-tight">
+						{@const headerMeta = $pageHeader}
+						<div class="flex min-w-0 flex-1 flex-col justify-center leading-tight">
 							<span class="truncate text-sm font-medium text-foreground">
-								{$pageHeader.title}
+								{headerMeta.title}
 							</span>
-							{#if $pageHeader.subtitle}
+							{#if headerMeta.leading}
+								<div class="mt-0.5 flex min-w-0 items-center">{@render headerMeta.leading()}</div>
+							{:else if headerMeta.subtitle}
 								<span
 									class="truncate font-mono text-[0.6875rem] text-muted-foreground"
-									title={$pageHeader.subtitleTitle ?? $pageHeader.subtitle}
+									title={headerMeta.subtitleTitle ?? headerMeta.subtitle}
 									data-testid="page-header-subtitle"
 								>
-									{$pageHeader.subtitle}
+									{headerMeta.subtitle}
 								</span>
 							{/if}
 						</div>
@@ -448,7 +446,13 @@
 					{/if}
 				</header>
 				<section class="app-panel">
-					<div id="panel-scroll" class="app-panel-body" class:no-dock={activeDomain?.id === 'harness'} {@attach mainPaneScroll.attachViewport}>
+					<div
+						id="panel-scroll"
+						class="app-panel-body"
+						class:no-dock={activeDomain?.id === 'harness'}
+						class:leading-header={!!$pageHeader?.leading}
+						{@attach mainPaneScroll.attachViewport}
+					>
 						{@render pageBody()}
 					</div>
 				</section>
@@ -643,6 +647,17 @@
 		background-image: none;
 		background-color: var(--background);
 		border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+	}
+	/* 页面声明 leading 内容（如目录选择器）时顶栏扩成两行：标题一行、入口一行。
+	 * 高度与滚动区让位都走同一变量，过渡时不会露缝。 */
+	.site-header.two-row {
+		height: calc(var(--header-height) * 2 + 1rem);
+		padding-block: 0.375rem;
+		transition: height 180ms ease;
+	}
+	.app-panel-body.leading-header {
+		padding-top: calc(var(--header-height) * 2 + 1.25rem);
+		transition: padding-top 180ms ease;
 	}
 	.site-header > :global(*) {
 		pointer-events: auto;
