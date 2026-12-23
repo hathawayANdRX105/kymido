@@ -19,3 +19,4 @@ logs/
 src/.deps/
 .mypy_cache/
 .recovery/
+media/
