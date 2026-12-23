@@ -158,6 +158,11 @@ class Accumulator:
         if not self.done:
             raise ModelCallError("IncompleteStream")
         check_terminal_reason(self._finish_reason)
+        # 稀疏 index 容错：部分上游（实测 minimax-m4 / deepseek-flash）的 tool_call
+        # delta index 非 0 基（如 complete_task 固定 index=2），按 index 预建槽会留下
+        # id/name/arguments 全空的槽位。提交前压缩掉全空槽，只保留真实调用；
+        # 半空槽（有 id 没 name 之类）仍是坏帧，保持报错。
+        self._calls = [b for b in self._calls if b.id or b.name or b.arguments]
         if (self._finish_reason == "tool_calls") != (len(self._calls) != 0):
             raise ModelCallError("Failed")
         calls: list[ToolCall] = []
