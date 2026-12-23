@@ -236,7 +236,7 @@
 <!-- 顶栏第二行的目录选择器：在目录内选择后确认即回到草稿态；结构与 composer 时代的 chip 一致。 -->
 {#snippet dirHeaderChip()}
 	<PopButton
-		triggerClass="h-6 max-w-[12rem] min-w-0 justify-start px-2 text-xs font-normal hover:text-foreground"
+		triggerClass="h-5 max-w-[12rem] min-w-0 justify-start px-2 text-xs font-normal hover:text-foreground"
 		triggerTitle={activeCwd || activeCwdLabel}
 		triggerTestid="harness-composer-dir-btn"
 		initialPath={activeCwd}

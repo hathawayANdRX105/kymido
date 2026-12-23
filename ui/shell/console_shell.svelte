@@ -427,7 +427,7 @@
 								{headerMeta.title}
 							</span>
 							{#if headerMeta.leading}
-								<div class="mt-2 flex min-w-0 items-center text-xs text-muted-foreground">{@render headerMeta.leading()}</div>
+								<div class="mt-1 flex min-w-0 items-center text-xs text-muted-foreground">{@render headerMeta.leading()}</div>
 							{:else if headerMeta.subtitle}
 								<span
 									class="truncate font-mono text-[0.6875rem] text-muted-foreground"
@@ -651,12 +651,12 @@
 	/* 页面声明 leading 内容（如目录选择器）时顶栏扩成两行：标题一行、入口一行。
 	 * 高度与滚动区让位都走同一变量，过渡时不会露缝。 */
 	.site-header.two-row {
-		height: calc(var(--header-height) * 2 + 1rem);
-		padding-block: 0.375rem;
+		height: calc(var(--header-height) * 2 - 0.25rem);
+		padding-block: 0.5rem;
 		transition: height 180ms ease;
 	}
 	.app-panel-body.leading-header {
-		padding-top: calc(var(--header-height) * 2 + 1.25rem);
+		padding-top: calc(var(--header-height) * 2 + 0.125rem);
 		transition: padding-top 180ms ease;
 	}
 	.site-header > :global(*) {
