@@ -1,5 +1,5 @@
 # kymido 的日常命令。
-# 后端：Python（src/，入口 mobile.main）；前端在 apps/mobile/web（共享源码在 ui/）。
+# 后端：Python（src/ 为模块根，入口 apps/mobile/main.py → mobile.main）；前端在 apps/mobile/web（共享源码在 ui/）。
 
 default:
     @just --list
@@ -24,7 +24,7 @@ test *args:
 
 # 本地运行单进程 Python 后端（监听地址可用 KYMIDO_LISTEN 覆盖）。
 run *args:
-    PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src:src/.deps KYMIDO_JWT_SECRET=${KYMIDO_JWT_SECRET:-kymido-dev-secret} python3 -m mobile.main {{args}}
+    PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=apps:src:src/.deps KYMIDO_JWT_SECRET=${KYMIDO_JWT_SECRET:-kymido-dev-secret} python3 -m mobile.main {{args}}
 
 # 开发入口：Python 后端 + 前端 dev 服务器 + 随机演示数据（需要 pnpm）。
 dev:

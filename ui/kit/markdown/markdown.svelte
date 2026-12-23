@@ -8,11 +8,22 @@
 </script>
 
 <script lang="ts">
+	import type { SvelteHTMLElements } from 'svelte/elements'
+	import MarkdownBlock from './markdown_block.svelte'
+
 	let { source }: { source: string } = $props()
 </script>
 
+<!-- 代码块与表格统一包进折叠容器：短内容不出现按钮，长内容限高并可展开。 -->
+{#snippet pre(props: SvelteHTMLElements['pre'])}
+	<MarkdownBlock kind="code">{@render props.children?.()}</MarkdownBlock>
+{/snippet}
+{#snippet table(props: SvelteHTMLElements['table'])}
+	<MarkdownBlock kind="table">{@render props.children?.()}</MarkdownBlock>
+{/snippet}
+
 <div class="markdown">
-	<ExMarkdown md={source} {plugins} />
+	<ExMarkdown md={source} {plugins} {pre} {table} />
 </div>
 
 <style>
@@ -91,10 +102,39 @@
 		font-family: var(--ui-font-mono);
 		font-size: 0.85em;
 	}
+	/* 折叠容器：内边距与限高在容器里，pre/table 自己只负责滚动与表格语义。 */
+	.markdown :global(.markdown-block) {
+		position: relative;
+		margin-block: 1em;
+	}
+	.markdown :global(.markdown-block pre),
+	.markdown :global(.markdown-block table) {
+		margin-block: 0;
+	}
+	.markdown :global(.markdown-block:not(.is-expanded) pre),
+	.markdown :global(.markdown-block:not(.is-expanded) table) {
+		/* 长代码块（目录树等）与宽表格默认限高，展开后完整显示。 */
+		max-height: 18rem;
+	}
+	.markdown :global(.markdown-block-toggle) {
+		display: block;
+		margin-inline: auto;
+		margin-top: 0.25em;
+		padding: 0.1em 0.6em;
+		border: 1px solid var(--border);
+		border-radius: 9999px;
+		background: var(--card);
+		color: var(--muted-foreground);
+		font-size: 0.75rem;
+		line-height: 1.6;
+		cursor: pointer;
+	}
+	.markdown :global(.markdown-block-toggle:hover) {
+		color: var(--foreground);
+		border-color: var(--line-hover);
+	}
 	.markdown :global(pre) {
 		max-width: 100%;
-		/* 长代码块（目录树等）在面板内双向滚动，不把整页擑长。 */
-		max-height: 22rem;
 		overflow: auto;
 		border: 1px solid var(--border);
 		border-radius: var(--radius);
@@ -113,8 +153,6 @@
 	.markdown :global(table) {
 		display: block;
 		max-width: 100%;
-		/* 宽表格同 pre：内部双向滚动，表头在纵向滚动时保持可见。 */
-		max-height: 22rem;
 		overflow: auto;
 		border-collapse: collapse;
 		font-size: 0.9em;
@@ -155,11 +193,7 @@
 	/* 手机宽度：收紧内边距，让长内容更早换行（字号保持可读）。 */
 	@media (max-width: 639px) {
 		.markdown :global(pre) {
-			max-height: 18rem;
 			padding: 0.75em;
-		}
-		.markdown :global(table) {
-			max-height: 18rem;
 		}
 		.markdown :global(:where(th, td)) {
 			padding: 0.35em 0.55em;

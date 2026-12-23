@@ -1,7 +1,7 @@
 # kymido
 以 **Harness** 为中心的移动端 AI 开发环境：单进程移动端应用，围绕 Agent 运行时、
-协议转发与模型域管理面组织。后端为 Python 实现，代码在 `src/`，入口为 `mobile.main`；
-前端在 `apps/mobile/web`（共享源码在 `ui/`）。
+协议转发与模型域管理面组织。后端为 Python 实现，模块在 `src/`，入口是 `apps/mobile/main.py`
+（`python -m mobile.main`）；前端在 `apps/mobile/web`（共享源码在 `ui/`）。
 
 ## 目录结构与分层
 `src/` 下每个顶层目录是一个 Python 模块，各自只有一个 `__init__.py` 且只做 re-export；
@@ -23,7 +23,7 @@
 | g3 | `src/g3_config/` | 进程配置（环境变量 → Config） |
 | g3 | `src/g3_migration/` | 迁移编排入口（应用 g2_model 与 g2_presets 账本） |
 | g3 | `src/g3_router/` | HTTP 适配：`admin_routes.py`（/api/*）、`harness_routes.py`（/api/harness/*）、`data_routes.py`（/v1* 数据面）、`views.py`、`event.py`、`stream.py`、`errors.py`、`runtime.py`、`authz.py` |
-| app | `src/mobile/` | 唯一启动/装配处：`python -m mobile.main`（配置、迁移、路由挂载、Forwarder 与 ModelFactory 注入） |
+| app | `apps/mobile/main.py` | 唯一启动/装配处（`mobile` 模块）：`python -m mobile.main`（配置、迁移、路由挂载、Forwarder 与 ModelFactory 注入） |
 
 依赖规则：
 
@@ -58,12 +58,12 @@ just py-deps      # python3 -m pip install --only-binary=:all: --target src/.dep
 
 ## 运行
 ```sh
-just run            # Python 后端：PYTHONPATH=src:src/.deps python3 -m mobile.main
+just run            # Python 后端：PYTHONPATH=apps:src:src/.deps python3 -m mobile.main
 just dev            # ./apps/mobile/mobile.sh：Python 后端 + 演示数据 + Vite 前端 dev 服务器
 # 或手动：
 export KYMIDO_JWT_SECRET=dev-secret
 export KYMIDO_DATA_DIR=$HOME/.kymido
-PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src:src/.deps python3 -m mobile.main
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=apps:src:src/.deps python3 -m mobile.main
 ```
 
 常用环境变量：

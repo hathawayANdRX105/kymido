@@ -13,5 +13,5 @@ python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
 addopts = "-q -p no:cacheprovider --import-mode=importlib --strict"
-pythonpath = ["src", "src/.deps"]
+pythonpath = ["apps", "src", "src/.deps"]
 filterwarnings = ["ignore::DeprecationWarning"]

@@ -7,9 +7,6 @@ from pathlib import Path
 
 SRC_ROOT = Path(__file__).resolve().parents[2] / "src"
 
-# mobile 是 `python -m mobile.main` 的入口，按 namespace package 运行，不需要 `__init__.py`。
-NAMESPACE_MODULES = frozenset({"mobile"})
-
 
 def _source_files() -> list[Path]:
     """src/ 下除 .deps 外的全部 Python 源文件。"""
@@ -22,7 +19,7 @@ def _init_files() -> list[Path]:
 
 
 def test_only_top_level_modules_have_one_init() -> None:
-    """每个顶层模块目录有且只有一个 `__init__.py`（mobile 为 namespace package）；模块内部的子目录不得再出现 `__init__.py`。"""
+    """每个顶层模块目录有且只有一个 `__init__.py`；模块内部的子目录不得再出现 `__init__.py`。"""
     inits = _init_files()
     assert inits, "expected at least the top-level module __init__.py files"
     nested = [str(path.relative_to(SRC_ROOT)) for path in inits if path.parent.parent != SRC_ROOT]
@@ -30,10 +27,9 @@ def test_only_top_level_modules_have_one_init() -> None:
     module_dirs = sorted(
         path.name
         for path in SRC_ROOT.iterdir()
-        if path.is_dir() and not path.name.startswith(".") and path.name not in NAMESPACE_MODULES
+        if path.is_dir() and not path.name.startswith(".")
     )
     assert sorted(path.parent.name for path in inits) == module_dirs
-    assert not (SRC_ROOT / "mobile" / "__init__.py").exists()
 
 
 def test_init_files_only_reexport() -> None:

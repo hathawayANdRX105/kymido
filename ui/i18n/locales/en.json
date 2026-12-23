@@ -1247,7 +1247,9 @@
     "prev": "Previous",
     "save": "Save",
     "total": "items",
-    "scroll_navigation": "Section navigation"
+    "scroll_navigation": "Section navigation",
+    "expand": "Show more",
+    "collapse": "Show less"
   },
   "users": {
     "notice": {
