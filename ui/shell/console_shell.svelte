@@ -449,7 +449,7 @@
 									title={t('dock.aria')}
 									data-testid="header-nav-btn"
 								>
-									<NavigationIcon name="panel-right" size={16} />
+									<Icon name="more-horizontal" size={16} />
 								</button>
 							</div>
 						{:else if showItemTitle && activeTitle}
