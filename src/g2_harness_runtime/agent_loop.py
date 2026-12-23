@@ -116,6 +116,7 @@ class _AttemptSink:
     sink: Any
     text_buf: list[str] = field(default_factory=list)
     reasoning_buf: list[str] = field(default_factory=list)
+    reasoning_emitted: str | None = None
 
     def on_delta(self, delta: tuple[str, Any]) -> None:
         """接收模型增量并按 text / reasoning 缓冲。"""
@@ -126,9 +127,18 @@ class _AttemptSink:
             self.reasoning_buf.append(value)
 
     def flush(self) -> None:
-        """把缓冲的正文作为 text 增量发出。"""
-        if self.sink is not None and self.text_buf:
-            self.sink(("text", "".join(self.text_buf)))
+        """把缓冲的正文作为 text 增量发出。
+
+        部分上游（实测 glm 系经网关）会把同一段思考同时放进 reasoning_content
+        和 content 两路：正文 == 已发思考时它是思考的回声，不重复作为正文发出，
+        否则聊天里同一段文字出现 🧠 与 💬 两行。
+        """
+        if self.sink is None or not self.text_buf:
+            return
+        text = "".join(self.text_buf)
+        if self.reasoning_emitted is not None and text == self.reasoning_emitted:
+            return
+        self.sink(("text", text))
 
     def flush_reasoning(self, response: Response) -> None:
         """把缓冲的思维链（或响应自带思维链）发给 sink。"""
@@ -138,10 +148,16 @@ class _AttemptSink:
         if self.sink is not None:
             self.sink(("reasoning", text))
         self.reasoning_buf.clear()
+        self.reasoning_emitted = text
 
     def finish(self, response: Response) -> None:
         """没有缓冲正文时把响应正文补发为 text 增量。"""
-        if not self.text_buf and response.text and self.sink is not None:
+        if (
+            not self.text_buf
+            and response.text
+            and self.sink is not None
+            and response.text != self.reasoning_emitted
+        ):
             self.sink(("text", response.text))
 
     def flush_final(self, response: Response) -> None:

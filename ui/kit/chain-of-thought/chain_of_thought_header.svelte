@@ -16,10 +16,7 @@
 </script>
 
 <CollapsibleTrigger
-	class={cn(
-		'text-muted-foreground hover:text-foreground flex w-full items-center gap-2 text-sm transition-colors',
-		className,
-	)}
+	class={cn('text-muted-foreground flex w-full items-center gap-2 text-sm', className)}
 >
 	{#if icon}
 		{@render icon()}
