@@ -7,6 +7,7 @@
 	import { Icon } from '$ui/icon/index.js'
 	import { Input } from '$kit/input/index.js'
 	import * as Popover from '$kit/popover/index.js'
+	import * as Sheet from '$kit/sheet/index.js'
 	import { t } from '$i18n/index.svelte.js'
 	import { IsMobile } from '$kit/sidebar/hooks/is_mobile.svelte.js'
 	import type {
@@ -402,33 +403,8 @@
 		'grid w-full min-w-0 content-start gap-0.5 rounded border border-border/70 bg-background/40 p-1 text-left'
 </script>
 
-<Popover.Root bind:open={() => open && !detailOpen, setMenuOpen}>
-	<Popover.Trigger>
-		<!-- 触发按钮：显示当前模型名与思考档位徽标。 -->
-		{#snippet child({ props })}
-			<Button
-				{...props}
-				bind:ref={triggerElement}
-				variant="ghost"
-				size="sm"
-				class="h-7 max-w-[15rem] gap-1.5 rounded-lg px-2 text-xs font-normal text-muted-foreground hover:text-foreground"
-				title={t('harness.models.title')}
-			>
-				<span class="truncate">
-					{current?.model.alias || current?.model.model || t('harness.models.title')}
-				</span>
-				<span
-					class="shrink-0 rounded-full border border-border/60 bg-muted/40 px-1.5 py-0.5 text-[0.58rem] leading-none tracking-wide text-muted-foreground"
-				>
-					{t(`harness.models.thinking_level.${harnessModelState.selected.thinking}`)}
-				</span>
-			</Button>
-		{/snippet}
-	</Popover.Trigger>
-
-	<!-- 弹层内容：tab 栏（含当前 tab 的操作）+ 悬浮思考滑轨 + 三页可拖拽的卡片轨道。 -->
-	<Popover.Content side="top" align={isMobile ? 'center' : 'end'} sideOffset={8} collisionPadding={8} customAnchor={menuAnchor} class="relative w-[27rem] max-w-[calc(100vw-2rem)] p-0">
-		<MotionSwap token={open ? 1 : 0} preset="rise" duration={220} distance={6} class="flex flex-col">
+{#snippet comboMenuBody()}
+			<MotionSwap token={open ? 1 : 0} preset="rise" duration={220} distance={6} class="flex flex-col">
 			<!-- 顶部行：tab 栏 + 当前 tab 的操作（模型 tab：思考程度按钮；渠道/combo tab：新建加号）。 -->
 			<div class="grid h-10 shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1 border-b border-border/70 px-2">
 				<div class="grid grid-flow-col auto-cols-max justify-start gap-1" role="tablist" aria-label={t('harness.models.title')}>
@@ -624,8 +600,62 @@
 				</div>
 			</div>
 		</MotionSwap>
-	</Popover.Content>
-</Popover.Root>
+{/snippet}
+
+{#if isMobile}
+	<Button
+		bind:ref={triggerElement}
+		variant="ghost"
+		size="sm"
+		class="h-7 max-w-[15rem] gap-1.5 rounded-lg px-2 text-xs font-normal text-muted-foreground hover:text-foreground"
+		title={t('harness.models.title')}
+		onclick={() => setMenuOpen(true)}
+	>
+		<span class="truncate">
+			{current?.model.alias || current?.model.model || t('harness.models.title')}
+		</span>
+		<span
+			class="shrink-0 rounded-full border border-border/60 bg-muted/40 px-1.5 py-0.5 text-[0.58rem] leading-none tracking-wide text-muted-foreground"
+		>
+			{t(`harness.models.thinking_level.${harnessModelState.selected.thinking}`)}
+		</span>
+	</Button>
+	<Sheet.Root bind:open={() => open && !detailOpen, setMenuOpen}>
+		<Sheet.Content side="bottom" class="gap-0 p-0">
+			<Sheet.Header class="flex shrink-0 items-center justify-between border-b px-4 pb-2.5 pt-6">
+				<Sheet.Title class="text-sm font-medium">{t('harness.models.title')}</Sheet.Title>
+			</Sheet.Header>
+			<div class="flex min-h-0 flex-1 flex-col">{@render comboMenuBody()}</div>
+		</Sheet.Content>
+	</Sheet.Root>
+{:else}
+	<Popover.Root bind:open={() => open && !detailOpen, setMenuOpen}>
+		<Popover.Trigger>
+			{#snippet child({ props })}
+				<Button
+					{...props}
+					bind:ref={triggerElement}
+					variant="ghost"
+					size="sm"
+					class="h-7 max-w-[15rem] gap-1.5 rounded-lg px-2 text-xs font-normal text-muted-foreground hover:text-foreground"
+					title={t('harness.models.title')}
+				>
+				<span class="truncate">
+					{current?.model.alias || current?.model.model || t('harness.models.title')}
+				</span>
+				<span
+					class="shrink-0 rounded-full border border-border/60 bg-muted/40 px-1.5 py-0.5 text-[0.58rem] leading-none tracking-wide text-muted-foreground"
+				>
+					{t(`harness.models.thinking_level.${harnessModelState.selected.thinking}`)}
+				</span>
+				</Button>
+			{/snippet}
+		</Popover.Trigger>
+		<Popover.Content side="top" align="end" sideOffset={8} collisionPadding={8} class="relative w-[27rem] max-w-[calc(100vw-2rem)] p-0">
+			{@render comboMenuBody()}
+		</Popover.Content>
+	</Popover.Root>
+{/if}
 
 <ChannelDialog
 	bind:this={channelDialog}
