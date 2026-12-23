@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-12-23T00:11:06Z",
-  "updated_at": "2026-12-23T19:27:00Z",
+  "updated_at": "2026-12-23T19:47:45Z",
   "files": {
     ".agent/skill/python-pro/SKILL.md": {
       "role": "index",
@@ -155,9 +155,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "39291b82295e0595e2ecf3c2dce7cdeace5d996cf0010e117871e55e6e3c7273",
-      "size": 180953,
-      "normalized_sha256": "39291b82295e0595e2ecf3c2dce7cdeace5d996cf0010e117871e55e6e3c7273"
+      "sha256": "ec297603bbfc9ccf5228fd9a5c2b1b0635aca383c10b4aafc5b468306d15f416",
+      "size": 180923,
+      "normalized_sha256": "ec297603bbfc9ccf5228fd9a5c2b1b0635aca383c10b4aafc5b468306d15f416"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -4488,9 +4488,9 @@
     },
     "ui/pages/harness-chat/chat_composer_panel.svelte": {
       "role": "index",
-      "sha256": "eafd0f0d6d3aea4b89f4c5a167abf2c99f3fd3913fc51322504c062115ec6aca",
-      "size": 2219,
-      "normalized_sha256": "eafd0f0d6d3aea4b89f4c5a167abf2c99f3fd3913fc51322504c062115ec6aca"
+      "sha256": "1a06cb8ccfb69a7ace81eb4ac235490c767625cf4719f7ad33453b8653c34d4a",
+      "size": 2345,
+      "normalized_sha256": "1a06cb8ccfb69a7ace81eb4ac235490c767625cf4719f7ad33453b8653c34d4a"
     },
     "ui/pages/harness-chat/chat_empty_state.svelte": {
       "role": "index",
@@ -5010,9 +5010,9 @@
     },
     "ui/shell/console_shell.svelte": {
       "role": "index",
-      "sha256": "5827a064de190d786027abc25c35e9e4d9424c89b77bcd39607a21065e21daa8",
-      "size": 27678,
-      "normalized_sha256": "5827a064de190d786027abc25c35e9e4d9424c89b77bcd39607a21065e21daa8"
+      "sha256": "e18e5733260c6bda25d5f88fe6943ec478cb6896b784d46558850b1d529028a1",
+      "size": 27672,
+      "normalized_sha256": "e18e5733260c6bda25d5f88fe6943ec478cb6896b784d46558850b1d529028a1"
     },
     "ui/shell/detail.svelte.ts": {
       "role": "index",
