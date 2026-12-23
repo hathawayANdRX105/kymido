@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-12-23T00:11:06Z",
-  "updated_at": "2026-12-23T09:37:47Z",
+  "updated_at": "2026-12-23T09:43:32Z",
   "files": {
     ".agent/skill/python-pro/SKILL.md": {
       "role": "index",
@@ -4542,9 +4542,9 @@
     },
     "ui/pages/harness-chat/index.svelte": {
       "role": "index",
-      "sha256": "41559c29b12eda2672219819d38356f568a0ad6fefbe2173934cae8c55a806a2",
-      "size": 10875,
-      "normalized_sha256": "41559c29b12eda2672219819d38356f568a0ad6fefbe2173934cae8c55a806a2"
+      "sha256": "527821272439e1a63a8cad0e91211b31f0bb316e203bd0e75262aad0adea4b86",
+      "size": 10965,
+      "normalized_sha256": "527821272439e1a63a8cad0e91211b31f0bb316e203bd0e75262aad0adea4b86"
     },
     "ui/pages/harness-chat/model_cards.ts": {
       "role": "index",

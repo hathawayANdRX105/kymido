@@ -291,8 +291,12 @@
 	}
 	.chat-composer-footer {
 		margin-top: calc(-1 * var(--composer-height));
-		/* 统一用页面底色，避免渐变在输入框高度处出现横向接缝。 */
-		background-color: var(--background);
+		/* 透明：输入区自己有不透明背景与模糊，底部不再遮住对话内容。 */
+		background-color: transparent;
+		pointer-events: none;
+	}
+	.chat-composer-footer :global(*) {
+		pointer-events: auto;
 	}
 	@media (max-width: 767px) {
 		.chat-composer-footer {
