@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-12-23T00:11:06Z",
-  "updated_at": "2026-12-23T08:59:07Z",
+  "updated_at": "2026-12-23T09:17:10Z",
   "files": {
     ".agent/skill/python-pro/SKILL.md": {
       "role": "index",
@@ -1662,15 +1662,15 @@
     },
     "ui/i18n/locales/en.json": {
       "role": "index",
-      "sha256": "5c5b4ba4897fea4ce4af15e2a375318aafc537c2bcd9227638b24919b1e0fa06",
-      "size": 51706,
-      "normalized_sha256": "5c5b4ba4897fea4ce4af15e2a375318aafc537c2bcd9227638b24919b1e0fa06"
+      "sha256": "47a05090171a3d69a96ce0a58f0154510c484b98abaa0a0c09d13c628031af56",
+      "size": 51774,
+      "normalized_sha256": "47a05090171a3d69a96ce0a58f0154510c484b98abaa0a0c09d13c628031af56"
     },
     "ui/i18n/locales/zh.json": {
       "role": "index",
-      "sha256": "b82e4e2c1e8e1857efb01494532e1fb89a138eba529af6e90c9f3812ee3a20d1",
-      "size": 50937,
-      "normalized_sha256": "b82e4e2c1e8e1857efb01494532e1fb89a138eba529af6e90c9f3812ee3a20d1"
+      "sha256": "240dc366d3672de33945afbc581048770bad47beeaa8fa7a4cc7414beea92f1e",
+      "size": 51010,
+      "normalized_sha256": "240dc366d3672de33945afbc581048770bad47beeaa8fa7a4cc7414beea92f1e"
     },
     "ui/i18n/resources_test.ts": {
       "role": "index",
@@ -3648,15 +3648,15 @@
     },
     "ui/kit/markdown/markdown.svelte": {
       "role": "index",
-      "sha256": "0725f2d711b847b02f1b390f7693ecb2607dbb1f3db36cdd1547e7baac38af2d",
-      "size": 7303,
-      "normalized_sha256": "0725f2d711b847b02f1b390f7693ecb2607dbb1f3db36cdd1547e7baac38af2d"
+      "sha256": "dc92b21a5f871252c861eeae940ec68a9f04ed6d91b5c24b2d18b36ccccf2105",
+      "size": 8560,
+      "normalized_sha256": "dc92b21a5f871252c861eeae940ec68a9f04ed6d91b5c24b2d18b36ccccf2105"
     },
     "ui/kit/markdown/markdown_block.svelte": {
       "role": "index",
-      "sha256": "051a8a7ceb657f6554a550e494481bb4ef397ee54114e70ad1614a9b2d635430",
-      "size": 4369,
-      "normalized_sha256": "051a8a7ceb657f6554a550e494481bb4ef397ee54114e70ad1614a9b2d635430"
+      "sha256": "ed916b1ef8b54dd9fd4ea1434f45b60005888ec01345cabf6754aa621b6e0531",
+      "size": 6068,
+      "normalized_sha256": "ed916b1ef8b54dd9fd4ea1434f45b60005888ec01345cabf6754aa621b6e0531"
     },
     "ui/kit/markdown/markdown_test.ts": {
       "role": "index",

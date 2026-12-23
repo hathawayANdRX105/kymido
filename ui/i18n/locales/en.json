@@ -1427,7 +1427,9 @@
     "markdown": {
       "copy": "Copy",
       "copied": "Copied",
-      "toggle": "Expand or collapse"
+      "toggle": "Expand or collapse",
+      "as_table": "Show as table",
+      "as_list": "Show as list"
     }
   }
 }
