@@ -443,16 +443,6 @@
 						</div>
 						<div class="flex shrink-0 items-center gap-1">
 							{#if headerMeta.trailing}{@render headerMeta.trailing()}{/if}
-							<button
-								type="button"
-								class="flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-								onclick={() => navMenu.show()}
-								aria-label={t('dock.aria')}
-								title={t('dock.aria')}
-								data-testid="header-nav-btn"
-							>
-								<Icon name="more-horizontal" size={16} />
-							</button>
 						</div>
 					{:else if showItemTitle && activeTitle}
 						<div class="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold">
@@ -460,6 +450,18 @@
 							<span class="truncate">{activeTitle}</span>
 						</div>
 					{/if}
+					<!-- 导航按钮无条件渲染：harness 隐藏 dock 后它是唯一导航入口，
+					     不能依赖页面已 set header（无会话瞬态两者皆无）。 -->
+					<button
+						type="button"
+						class="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+						onclick={() => navMenu.show()}
+						aria-label={t('dock.aria')}
+						title={t('dock.aria')}
+						data-testid="header-nav-btn"
+					>
+						<Icon name="more-horizontal" size={16} />
+					</button>
 				</header>
 				<section class="app-panel">
 					<div

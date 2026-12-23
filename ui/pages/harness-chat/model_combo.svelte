@@ -55,8 +55,6 @@
 	let query = $state('')
 	const isMobileQuery = new IsMobile()
 	const isMobile = $derived(isMobileQuery.current)
-	/// 下拉菜单锚定在触发按钮上，输入框变高时位置也不会漂移。
-	let triggerElement = $state<HTMLElement | null>(null)
 
 	// tab 与横向拖拽：三页并排成一条轨道，松手后吸附到当前页或相邻页。
 	let tab = $state<ModelTab>('models')
@@ -100,18 +98,6 @@
 		aliasStorePromise ??= aliasStore.load()
 		return aliasStorePromise
 	}
-
-	/// 移动端横向居中：用视口中心作虚拟锚点，纵向仍贴住按钮。
-	const menuAnchor = $derived.by(() => {
-		const trigger = triggerElement
-		if (!trigger || !isMobile) return trigger
-		return {
-			getBoundingClientRect: () => {
-				const rect = trigger.getBoundingClientRect()
-				return new DOMRect(window.innerWidth / 2, rect.top, 0, rect.height)
-			},
-		}
-	})
 
 	// 生命周期：首次挂载时确保模型数据已加载。
 	onMount(() => {
@@ -190,13 +176,14 @@
 		}
 	})
 
-	// 点击输入框时收起菜单：输入框不在浮层内，聚焦即视为离开菜单。
+	// 点击页面级输入框（composer）时收起菜单：浮层内的搜索框自持焦点，不视为离开。
 	$effect(() => {
 		if (!open) return
 		const onPointerDown = (event: PointerEvent) => {
 			const target = event.target
 			if (!(target instanceof Element)) return
 			if (target.closest('[data-slot="popover-content"]')) return
+			if (target.closest('[data-slot="sheet-content"]')) return
 			if (target.closest('textarea, input')) open = false
 		}
 		document.addEventListener('pointerdown', onPointerDown, true)
@@ -607,14 +594,13 @@
 		</MotionSwap>
 {/snippet}
 
-{#if isMobile}
+{#snippet modelTrigger(props: Record<string, unknown>)}
 	<Button
-		bind:ref={triggerElement}
+		{...props}
 		variant="ghost"
 		size="sm"
 		class="h-7 max-w-[15rem] gap-1.5 rounded-lg px-2 text-xs font-normal text-muted-foreground hover:text-foreground"
 		title={t('harness.models.title')}
-		onclick={() => setMenuOpen(true)}
 	>
 		<span class="truncate">
 			{current?.model.alias || current?.model.model || t('harness.models.title')}
@@ -625,8 +611,12 @@
 			{t(`harness.models.thinking_level.${harnessModelState.selected.thinking}`)}
 		</span>
 	</Button>
+{/snippet}
+{#if isMobile}
+	{@render modelTrigger({ onclick: () => setMenuOpen(true) })}
 	<Sheet.Root bind:open={() => open && !detailOpen, setMenuOpen}>
-		<Sheet.Content side="bottom" showCloseButton={false} bottomHeight="70.7dvh" class="gap-0 p-0">
+		<Sheet.Content side="bottom" showCloseButton={false} bottomHeight="70.7dvh" close={() => (open = false)} class="gap-0 p-0">
+			<Sheet.Title class="sr-only">{t('harness.models.title')}</Sheet.Title>
 			<div class="flex min-h-0 flex-1 flex-col">{@render comboMenuBody()}</div>
 		</Sheet.Content>
 	</Sheet.Root>
@@ -634,23 +624,7 @@
 	<Popover.Root bind:open={() => open && !detailOpen, setMenuOpen}>
 		<Popover.Trigger>
 			{#snippet child({ props })}
-				<Button
-					{...props}
-					bind:ref={triggerElement}
-					variant="ghost"
-					size="sm"
-					class="h-7 max-w-[15rem] gap-1.5 rounded-lg px-2 text-xs font-normal text-muted-foreground hover:text-foreground"
-					title={t('harness.models.title')}
-				>
-				<span class="truncate">
-					{current?.model.alias || current?.model.model || t('harness.models.title')}
-				</span>
-				<span
-					class="shrink-0 rounded-full border border-border/60 bg-muted/40 px-1.5 py-0.5 text-[0.58rem] leading-none tracking-wide text-muted-foreground"
-				>
-					{t(`harness.models.thinking_level.${harnessModelState.selected.thinking}`)}
-				</span>
-				</Button>
+				{@render modelTrigger(props)}
 			{/snippet}
 		</Popover.Trigger>
 		<Popover.Content side="top" align="end" sideOffset={8} collisionPadding={8} class="relative w-[27rem] max-w-[calc(100vw-2rem)] p-0">

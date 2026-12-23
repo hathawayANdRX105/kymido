@@ -151,7 +151,7 @@ class _AttemptSink:
         self.reasoning_emitted = text
 
     def finish(self, response: Response) -> None:
-        """没有缓冲正文时把响应正文补发为 text 增量。"""
+        """没有缓冲正文时把响应正文补发为 text 增量；与已发思考相同的正文视为回声，不补发。"""
         if (
             not self.text_buf
             and response.text

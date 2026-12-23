@@ -90,6 +90,39 @@ def test_sse_tool_calls_join_by_index() -> None:
     assert r.tool_calls[1] == ToolCall("c2", "g", "{}")
 
 
+def test_sse_sparse_index_single_call_compressed() -> None:
+    """稀疏 index：非 0 基的单个调用（全空槽被压缩）仍正常产出，不产出空槽调用。"""
+    r = read_sse(
+        [
+            'data: {"choices":[{"delta":{"tool_calls":[{"index":2,"id":"c9","function":{"name":"complete_task","arguments":"{\\\"rep"}}]}}]}',
+            'data: {"choices":[{"delta":{"tool_calls":[{"index":2,"function":{"arguments":"ort\\\":\\\"ok\\\"}"}}]}}]}',
+            'data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}',
+            "data: [DONE]",
+        ]
+    )
+    assert len(r.tool_calls) == 1
+    assert r.tool_calls[0] == ToolCall("c9", "complete_task", '{"report":"ok"}')
+
+
+def test_sse_same_index_multiple_calls_merge_into_bad_frame() -> None:
+    """已知局限：多个调用共用同一 index 会拼进同一 builder，产出坏帧被拒为 Failed。
+
+    记录现状而不是期望行为；要支持得按 id 分桶（见 sse.py finish 的注释）。
+    """
+    r = read_sse(
+        [
+            'data: {"choices":[{"delta":{"tool_calls":[{"index":2,"id":"a","function":{"name":"foo","arguments":"1"}}]}}]}',
+            'data: {"choices":[{"delta":{"tool_calls":[{"index":2,"id":"b","function":{"name":"Bar","arguments":"2"}}]}}]}',
+            'data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}',
+            "data: [DONE]",
+        ]
+    )
+    # 合并成一个调用：name 拼接、arguments 拼接。
+    assert len(r.tool_calls) == 1
+    assert r.tool_calls[0].name == "fooBar"
+    assert r.tool_calls[0].arguments == "12"
+
+
 def test_sse_usage_only_chunk_accumulated() -> None:
     """没有 choices 的纯 usage 收尾块也会被累积；后到的非空 usage 覆盖先前的。"""
     r = read_sse(
