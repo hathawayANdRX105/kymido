@@ -24,7 +24,7 @@ DB_FILE="${DB_DIR}/models.db"
 HARNESS_DIR="${SESSION_ROOT}/harness"
 BACKEND_LOG="${SESSION_ROOT}/backend.log"
 # 从仓库根运行：默认 web_root（apps/mobile/web/dist）与默认数据目录都相对仓库根。
-export PYTHONPATH="${REPO_ROOT}/pkgs:${REPO_ROOT}/pkgs/.deps${PYTHONPATH:+:${PYTHONPATH}}"
+export PYTHONPATH="${REPO_ROOT}/apps:${REPO_ROOT}/src:${REPO_ROOT}/src/.deps${PYTHONPATH:+:${PYTHONPATH}}"
 export PYTHONDONTWRITEBYTECODE=1
 # 一个数据根目录：管理面在 server/，harness 在 harness/（两个独立的库）。
 export KYMIDO_DATA_DIR="${SESSION_ROOT}"

@@ -1247,7 +1247,9 @@
     "prev": "Previous",
     "save": "Save",
     "total": "items",
-    "scroll_navigation": "Section navigation"
+    "scroll_navigation": "Section navigation",
+    "expand": "Show more",
+    "collapse": "Show less"
   },
   "users": {
     "notice": {
@@ -1421,6 +1423,13 @@
       "save": "Save",
       "saved": "Saved",
       "refresh": "Refresh"
+    },
+    "markdown": {
+      "copy": "Copy",
+      "copied": "Copied",
+      "toggle": "Expand or collapse",
+      "as_table": "Show as table",
+      "as_list": "Show as list"
     }
   }
 }

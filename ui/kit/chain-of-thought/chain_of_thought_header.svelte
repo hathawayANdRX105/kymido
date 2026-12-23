@@ -15,11 +15,9 @@
 	let { icon, children, class: className }: ChainOfThoughtHeaderProps = $props()
 </script>
 
+<!-- 不加 hover:text-foreground：移动端触屏 hover 粘滞，折叠展开瞬间会闪色。 -->
 <CollapsibleTrigger
-	class={cn(
-		'text-muted-foreground hover:text-foreground flex w-full items-center gap-2 text-sm transition-colors',
-		className,
-	)}
+	class={cn('text-muted-foreground flex w-full items-center gap-2 text-sm', className)}
 >
 	{#if icon}
 		{@render icon()}

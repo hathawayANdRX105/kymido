@@ -18,6 +18,8 @@
 	import { harnessModelState } from './model_state.svelte.js'
 	import { transcriptTransition } from './transcript_transition.svelte.js'
 	import { dirLabel, estimateUsage } from './view_model.js'
+	import PopButton from './dir_pop_button.svelte'
+	import ContextMeter from './context_meter.svelte'
 	import ChatComposerPanel from './chat_composer_panel.svelte'
 	import ChatTranscript from './chat_transcript.svelte'
 	const mainPaneScroll = useMainPaneScroll()
@@ -35,6 +37,8 @@
 	})
 	const pageHeader = usePageHeader()
 	const chat = harnessChatStore
+	const contextUsage = $derived(estimateUsage(chat.messages))
+	const contextMax = $derived(harnessModelState.current?.model.context_window ?? 0)
 	let followRequest = $state(0)
 	let loadedSessionId: string | null = null
 
@@ -89,8 +93,6 @@
 	const selectedRunning = $derived(
 		chat.running || harnessSessionState.selected?.status === 'running',
 	)
-	const contextUsage = $derived(estimateUsage(chat.messages))
-	const contextMax = $derived(harnessModelState.current?.model.context_window ?? 0)
 
 	async function cancelCurrent(): Promise<void> {
 		queued = []
@@ -115,7 +117,7 @@
 
 	$effect(() => {
 		if (harnessSessionState.creating) {
-			pageHeader.set({ title: t('harness.sessions.create.title') })
+			pageHeader.set({ title: t('harness.sessions.create.title'), leading: dirHeaderChip, trailing: contextHeaderChip })
 			return
 		}
 		const session = harnessSessionState.selected
@@ -125,7 +127,7 @@
 		}
 		const title =
 			session.title ?? formatKey('harness.sessions.untitled', { id: session.session_id })
-		pageHeader.set({ title })
+		pageHeader.set({ title, leading: dirHeaderChip, trailing: contextHeaderChip })
 	})
 
 	// 新建草稿态：立即清空消息区并重置 loadedSessionId，保证后续切回既有会话时能重新加载历史。
@@ -232,6 +234,41 @@
 	}
 </script>
 
+<!-- 顶栏右侧的上下文用量环：数据与旧 composer 行同源。 -->
+{#snippet contextHeaderChip()}
+	<ContextMeter usage={contextUsage} maxTokens={contextMax} />
+{/snippet}
+
+<!-- 顶栏第二行的目录选择器：在目录内选择后确认即回到草稿态；结构与 composer 时代的 chip 一致。 -->
+{#snippet dirHeaderChip()}
+	<PopButton
+		triggerClass="max-w-[12rem] min-w-0 justify-start px-0 text-xs font-normal leading-none hover:text-foreground"
+		triggerTitle={activeCwd || activeCwdLabel}
+		triggerTestid="harness-composer-dir-btn"
+		initialPath={activeCwd}
+		onConfirm={(path) => {
+			if (!harnessSessionState.creating) harnessSessionState.startCreate()
+			harnessSessionState.setDraftCwd(path)
+		}}
+	/>
+{/snippet}
+
+<!-- 输入框上方的回到底部锚点：只在离开底部时出现，随输入框高度一起上移。 -->
+{#snippet scrollAnchor()}
+	{#if !mainPaneScroll.atBottom}
+		<Button
+			variant="outline"
+			size="icon"
+			class="size-8 rounded-full border-border/70 bg-background/90 text-muted-foreground shadow-lg backdrop-blur hover:text-foreground"
+			onclick={() => mainPaneScroll.scrollToBottom()}
+			aria-label={t('chat.scroll_to_bottom')}
+			title={t('chat.scroll_to_bottom')}
+		>
+			<Icon name="arrow-down" size={15} />
+		</Button>
+	{/if}
+{/snippet}
+
 <div class="chat-page flex min-h-full flex-col">
 	<ChatTranscript
 		messages={chat.messages}
@@ -247,52 +284,36 @@
 	<!-- 最新内容与输入框之间留两行：内容接近输入框时自然停在它的上方。 -->
 	<div aria-hidden="true" class="h-10 shrink-0"></div>
 	<div aria-hidden="true" class="shrink-0" style:height={`${composerHeight}px`}></div>
-		<div
-			bind:this={composerElement}
-			class="chat-composer-footer sticky bottom-0 z-10 shrink-0"
-			style:--composer-height={`${composerHeight}px`}
-		>
-			<div class="relative mx-auto w-full max-w-3xl">
-				{#if !mainPaneScroll.atBottom}
-					<Button
-						variant="outline"
-						size="icon"
-						class="absolute -top-11 left-1/2 z-20 size-8 -translate-x-1/2 rounded-full border-border/70 bg-background/90 text-muted-foreground shadow-lg backdrop-blur hover:text-foreground"
-						onclick={() => mainPaneScroll.scrollToBottom()}
-						aria-label={t('chat.scroll_to_bottom')}
-						title={t('chat.scroll_to_bottom')}
-					>
-						<Icon name="arrow-down" size={15} />
-					</Button>
-				{/if}
-				<ChatComposerPanel
-					running={selectedRunning}
-					error={chat.error}
-					cwdLabel={activeCwdLabel}
-					cwdTitle={activeCwd}
-					onPickDir={(path) => {
-						if (!harnessSessionState.creating) harnessSessionState.startCreate()
-						harnessSessionState.setDraftCwd(path)
-					}}
-					contextUsage={contextUsage}
-					contextMax={contextMax}
-					avgTps={chat.avgTps}
-					onsubmit={send}
-					oncancel={() => void cancelCurrent()}
-					queued={queued}
-					onRemoveQueued={(i) => queued.splice(i, 1)}
-				/>
-			</div>
+	<div
+		bind:this={composerElement}
+		class="chat-composer-footer sticky bottom-0 z-10 shrink-0"
+		style:--composer-height={`${composerHeight}px`}
+	>
+		<div class="relative mx-auto w-full max-w-3xl">
+			<ChatComposerPanel
+				running={selectedRunning}
+				error={chat.error}
+				anchor={scrollAnchor}
+				onsubmit={send}
+				oncancel={() => void cancelCurrent()}
+				queued={queued}
+				onRemoveQueued={(i) => queued.splice(i, 1)}
+			/>
 		</div>
 	</div>
+</div>
 <style>
 	.chat-page {
 		position: relative;
 	}
 	.chat-composer-footer {
 		margin-top: calc(-1 * var(--composer-height));
-		/* 统一用页面底色，避免渐变在输入框高度处出现横向接缝。 */
-		background-color: var(--background);
+		/* 透明：输入区自己有不透明背景与模糊，底部不再遮住对话内容。 */
+		background-color: transparent;
+		pointer-events: none;
+	}
+	.chat-composer-footer :global(*) {
+		pointer-events: auto;
 	}
 	@media (max-width: 767px) {
 		.chat-composer-footer {

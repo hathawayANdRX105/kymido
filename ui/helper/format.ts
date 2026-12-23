@@ -33,14 +33,6 @@ export function formatCompact(value: number): string {
 	return `${scaled.endsWith('.0') ? scaled.slice(0, -2) : scaled}${suffix}`
 }
 
-/** formatCompact 的量纲后缀，供按单位着色。 */
-export type CompactUnit = '' | 'k' | 'm' | 'b' | 't'
-
-export function compactUnit(value: number): CompactUnit {
-	const suffix = formatCompact(value).slice(-1)
-	return suffix === 'k' || suffix === 'm' || suffix === 'b' || suffix === 't' ? suffix : ''
-}
-
 /**
  * `current` 相对 `previous` 的变化，输出带符号的百分比字符串。
  * 无基准时返回 `null`：上一个统计窗口没有数据时，环比变化无从定义。

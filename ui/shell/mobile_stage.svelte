@@ -41,7 +41,8 @@
 		activeItemId: string
 		onSelectDomain: (id: string) => void
 		onNavigate: (id: string) => void
-		pageArea: Snippet<[openSidebar: () => void]>
+		// 页面不需要再开侧栏（导航入口已上移到 header），不再传参。
+		pageArea: Snippet<[]>
 		dockVisible: boolean
 	} = $props()
 
@@ -217,6 +218,18 @@
 
 	// 指针事件同时覆盖手指、笔与鼠标。单纯点击不捕获指针，按钮照常工作；
 	// 只有拖动锁定水平方向后才开始捕获。
+	/** 目标或其祖先中能横向滚动的最内层容器；没有返回 null。 */
+	function horizontalScroller(from: EventTarget | null): HTMLElement | null {
+		if (!(from instanceof Element)) return null
+		for (let node: Element | null = from; node && node !== document.body; node = node.parentElement) {
+			if (!(node instanceof HTMLElement)) continue
+			const style = getComputedStyle(node)
+			const scrollableX = style.overflowX === 'auto' || style.overflowX === 'scroll'
+			if (scrollableX && node.scrollWidth > node.clientWidth) return node
+		}
+		return null
+	}
+
 	function onPointerDown(event: PointerEvent): void {
 		if (!event.isPrimary || event.button !== 0) {
 			drag = null
@@ -225,6 +238,8 @@
 		const target = event.target as HTMLElement
 		// 文本输入框保留原生选择拖动。
 		if (target.closest('input, textarea, select, [contenteditable="true"]')) return
+		// 横向可滚动的面板（代码块、表格）优先自己滚动，不触发翻面手势。
+		if (horizontalScroller(target) !== null) return
 		drag = {
 			id: event.pointerId,
 			x0: event.clientX,
@@ -307,14 +322,18 @@
 	// Chrome Android 会把横向拖动读成“过度滚动返回”；非 passive 的 touchmove
 	// 在锁定横向后 preventDefault，才能把这次手势留给翻面。竖向滚动不受影响。
 	let touchOrigin: { x: number; y: number } | null = null
+	// 手势起始于横向滚动容器时，这次横向拖动归容器，不归翻面。
+	let touchScroller: HTMLElement | null = null
 
 	function onTouchStart(event: TouchEvent): void {
 		const touch = event.touches[0]
 		touchOrigin = touch ? { x: touch.clientX, y: touch.clientY } : null
+		touchScroller = horizontalScroller(event.target)
 	}
 
 	function onTouchMove(event: TouchEvent): void {
 		if (!touchOrigin || event.touches.length !== 1) return
+		if (touchScroller !== null) return
 		const touch = event.touches[0]
 		const dx = touch.clientX - touchOrigin.x
 		const dy = touch.clientY - touchOrigin.y
@@ -325,6 +344,7 @@
 
 	function onTouchEnd(): void {
 		touchOrigin = null
+		touchScroller = null
 	}
 
 	$effect(() => {
@@ -417,7 +437,7 @@
 		</aside>
 
 	<div class="mobile-main" data-pane="main" inert={navSettled || detailSettled || undefined}>
-		{@render pageArea(openNav)}
+		{@render pageArea()}
 	</div>
 
 	<aside

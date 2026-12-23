@@ -22,8 +22,6 @@ import { t } from '$i18n/index.svelte.js'
 interface SessionRunState {
 	messages: ChatMessage[]
 	running: boolean
-	avgTps: number
-	tpsSamples: number[]
 	error: string | null
 	abort: AbortController | null
 	loadSeq: number
@@ -39,8 +37,6 @@ function emptyRunState(): SessionRunState {
 	return {
 		messages: [],
 		running: false,
-		avgTps: 0,
-		tpsSamples: [],
 		error: null,
 		loading: false,
 		abort: null,
@@ -73,7 +69,6 @@ function sameVersion(a: ChatMessage['version'], b: ChatMessage['version']): bool
 export class HarnessChatStore {
 	messages = $state<ChatMessage[]>([])
 	running = $state(false)
-	avgTps = $state(0)
 	loading = $state(false)
 	error = $state<string | null>(null)
 	activeSessionId: string | null = null
@@ -131,7 +126,6 @@ export class HarnessChatStore {
 		const state = this.getOrCreateState(sessionId)
 		this.messages = state.messages
 		this.running = state.running
-		this.avgTps = state.avgTps
 		this.error = state.error
 		this.loading = state.loading
 	}
@@ -329,7 +323,6 @@ export class HarnessChatStore {
 
 		const controller = new AbortController()
 		state.abort = controller
-		const startedAt = performance.now()
 
 		let finalReason = 'failed'
 		try {
@@ -368,14 +361,6 @@ export class HarnessChatStore {
 			}
 		} finally {
 			if (state.abort === controller) state.abort = null
-			const elapsed = (performance.now() - startedAt) / 1000
-			const reply = state.messages.find((message) => message.id === assistant.id)
-			const tokens = Math.ceil((reply?.text.length ?? 0) / 4)
-			if (tokens > 0 && elapsed > 0.3) {
-				state.tpsSamples.push(tokens / elapsed)
-				state.avgTps =
-					state.tpsSamples.reduce((sum, value) => sum + value, 0) / state.tpsSamples.length
-			}
 			state.running = false
 			this.syncVisible(sessionId)
 			if (generation === this.generation) onComplete?.(finalReason)

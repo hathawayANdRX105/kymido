@@ -1,29 +1,29 @@
 # kymido
 以 **Harness** 为中心的移动端 AI 开发环境：单进程移动端应用，围绕 Agent 运行时、
-协议转发与模型域管理面组织。后端为 Python 实现，代码在 `pkgs/`，入口为 `mobile.main`；
-前端在 `apps/mobile/web`（共享源码在 `ui/`）。
+协议转发与模型域管理面组织。后端为 Python 实现，模块在 `src/`，入口是 `apps/mobile/main.py`
+（`python -m mobile.main`）；前端在 `apps/mobile/web`（共享源码在 `ui/`）。
 
 ## 目录结构与分层
-`pkgs/` 下每个顶层目录是一个 Python 模块，各自只有一个 `__init__.py` 且只做 re-export；
+`src/` 下每个顶层目录是一个 Python 模块，各自只有一个 `__init__.py` 且只做 re-export；
 模块内部子目录禁止 `__init__.py`（namespace package）。依赖方向只允许从高 g 层指向低 g 层
 及同层 g0 基础模块，**mobile 是唯一装配与启动处**：
 
 | 层 | 模块 | 职责 |
 |----|------|------|
-| g0 | `pkgs/g0_core/` | 基础设施与共享契约：`core.py`（错误码）、`config.py`、`db.py`、`dto.py`、`catalog_types.py`、`json_values.py`、`timestamps.py`、`secrets.py`、`row_values.py`、`text.py`、`migration.py`、`harness_types/`（Model/Tool/Record/Context/ModelFactory）与 `http/`（路由、鉴权中间件、错误信封、应用装配） |
-| g1 | `pkgs/g1_state/` | 会话记录的只读投影（Reducer / View） |
-| g1 | `pkgs/g1_prompt/` | 系统提示契约（默认文本、动态渲染） |
-| g1 | `pkgs/g1_harness_context/` | 上下文压缩五阶段（S0–S5） |
-| g1 | `pkgs/g1_harness_storage/` | 会话存储（SQLite，schema v9，含 checkpoint / 分支 / 分叉 / 归档） |
-| g1 | `pkgs/g1_harness_tools/` | 内置工具（read / write / grep / shell）、`PlatformProfile`、`UsagePreset`、工具集构建 |
-| g1 | `pkgs/g1_model_request/` | 模型请求：请求编码、SSE 解析、协议 codec、选路 `routing.py`、协议转发 `forward.py`、上游端点 `upstream.py` |
-| g2 | `pkgs/g2_harness_runtime/` | Agent 状态机、完成协议、工具调度、checkpointing、Scheduler、Host Runtime、workspace |
-| g2 | `pkgs/g2_model/` | 模型管理面：渠道、公开模型、routing 校验、目录投影、探活、用量、monitor |
-| g2 | `pkgs/g2_presets/` | 通用配置预设 |
-| g3 | `pkgs/g3_config/` | 进程配置（环境变量 → Config） |
-| g3 | `pkgs/g3_migration/` | 迁移编排入口（应用 g2_model 与 g2_presets 账本） |
-| g3 | `pkgs/g3_router/` | HTTP 适配：`admin_routes.py`（/api/*）、`harness_routes.py`（/api/harness/*）、`data_routes.py`（/v1* 数据面）、`views.py`、`event.py`、`stream.py`、`errors.py`、`runtime.py`、`authz.py` |
-| app | `pkgs/mobile/` | 唯一启动/装配处：`python -m mobile.main`（配置、迁移、路由挂载、Forwarder 与 ModelFactory 注入） |
+| g0 | `src/g0_core/` | 基础设施与共享契约：`core.py`（错误码）、`config.py`、`db.py`、`dto.py`、`catalog_types.py`、`json_values.py`、`timestamps.py`、`secrets.py`、`row_values.py`、`text.py`、`migration.py`、`harness_types/`（Model/Tool/Record/Context/ModelFactory）与 `http/`（路由、鉴权中间件、错误信封、应用装配） |
+| g1 | `src/g1_state/` | 会话记录的只读投影（Reducer / View） |
+| g1 | `src/g1_prompt/` | 系统提示契约（默认文本、动态渲染） |
+| g1 | `src/g1_harness_context/` | 上下文压缩五阶段（S0–S5） |
+| g1 | `src/g1_harness_storage/` | 会话存储（SQLite，schema v9，含 checkpoint / 分支 / 分叉 / 归档） |
+| g1 | `src/g1_harness_tools/` | 内置工具（read / write / grep / shell）、`PlatformProfile`、`UsagePreset`、工具集构建 |
+| g1 | `src/g1_model_request/` | 模型请求：请求编码、SSE 解析、协议 codec、选路 `routing.py`、协议转发 `forward.py`、上游端点 `upstream.py` |
+| g2 | `src/g2_harness_runtime/` | Agent 状态机、完成协议、工具调度、checkpointing、Scheduler、Host Runtime、workspace |
+| g2 | `src/g2_model/` | 模型管理面：渠道、公开模型、routing 校验、目录投影、探活、用量、monitor |
+| g2 | `src/g2_presets/` | 通用配置预设 |
+| g3 | `src/g3_config/` | 进程配置（环境变量 → Config） |
+| g3 | `src/g3_migration/` | 迁移编排入口（应用 g2_model 与 g2_presets 账本） |
+| g3 | `src/g3_router/` | HTTP 适配：`admin_routes.py`（/api/*）、`harness_routes.py`（/api/harness/*）、`data_routes.py`（/v1* 数据面）、`views.py`、`event.py`、`stream.py`、`errors.py`、`runtime.py`、`authz.py` |
+| app | `apps/mobile/main.py` | 唯一启动/装配处（`mobile` 模块）：`python -m mobile.main`（配置、迁移、路由挂载、Forwarder 与 ModelFactory 注入） |
 
 依赖规则：
 
@@ -38,18 +38,19 @@
 ```
 ui/                        前端共享层（kit / theme / shell / router / pages / api / i18n…）
 apps/mobile/web/         前端应用（Vite + Svelte，构建输出 apps/mobile/web/dist）
-pkgs/tests/              Python 测试（pytest，按顶层模块分子目录：tests/<模块名>/test_<模块>.py）
-pkgs/.deps/              Python 依赖（pip --target 安装，不入库）
+tests/                   全部测试：Python（pytest，按顶层模块分子目录：tests/<模块名>/test_<模块>.py）与前端测试辅助文件
+src/.deps/               Python 依赖（pip --target 安装，不入库）
 scripts/seed_dev.sh      本地演示数据注入
+pyproject.toml / ty.toml  pytest 与 ty 的配置（根目录）
 justfile                   日常命令（run / dev / test / py-test / py-check / py-deps / web-check / web-test / web-build）
 .github/workflows/ci.yml CI（python job：pytest + ty check；frontend job）
 ```
 
 ## 依赖与构建
-需要 Python 3.14，依赖装在 `pkgs/.deps`：
+需要 Python 3.14，依赖装在 `src/.deps`：
 
 ```sh
-just py-deps      # python3 -m pip install --only-binary=:all: --target pkgs/.deps aiohttp pytest ty
+just py-deps      # python3 -m pip install --only-binary=:all: --target src/.deps aiohttp pytest ty
 ```
 
 前端需要 Node 24 与 pnpm 11（`apps/mobile/web` 与 `ui` 各自需要 `pnpm install`；
@@ -57,12 +58,12 @@ just py-deps      # python3 -m pip install --only-binary=:all: --target pkgs/.de
 
 ## 运行
 ```sh
-just run            # Python 后端：PYTHONPATH=pkgs:pkgs/.deps python3 -m mobile.main
+just run            # Python 后端：PYTHONPATH=apps:src:src/.deps python3 -m mobile.main
 just dev            # ./apps/mobile/mobile.sh：Python 后端 + 演示数据 + Vite 前端 dev 服务器
 # 或手动：
 export KYMIDO_JWT_SECRET=dev-secret
 export KYMIDO_DATA_DIR=$HOME/.kymido
-PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=pkgs:pkgs/.deps python3 -m mobile.main
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=apps:src:src/.deps python3 -m mobile.main
 ```
 
 常用环境变量：
@@ -82,8 +83,8 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=pkgs:pkgs/.deps python3 -m mobile.main
 
 ## 测试
 ```sh
-just py-test                 # cd pkgs && PYTHONDONTWRITEBYTECODE=1 python3 -m pytest tests/
-just py-check                 # cd pkgs && .deps/bin/ty check --extra-search-path .deps
+just py-test                 # PYTHONDONTWRITEBYTECODE=1 python3 -m pytest tests/
+just py-check                 # src/.deps/bin/ty check --extra-search-path src/.deps
 ```
 
 前端：
@@ -102,8 +103,8 @@ CI（`.github/workflows/ci.yml`）包含 `python` job（Python 3.14：pytest + t
 - 注释用中文、标识符用英文；注释只写实现与维护者需要的信息。
 - `__init__.py` 只做 re-export；自有代码不使用 `__all__`。
 - `match` 只用于 3 个及以上分支，1–2 个分支用 `if`（由
-  `pkgs/tests/g0_core/test_g0_core_layout.py` 守护）。
-- 测试放在 `pkgs/tests/<顶层模块名>/test_<模块>.py`，每个测试函数必须有 docstring；
+  `tests/g0_core/test_g0_core_layout.py` 守护）。
+- 测试放在 `tests/<顶层模块名>/test_<模块>.py`，每个测试函数必须有 docstring；
   公共类/函数/方法必须有 docstring。
 - 前端在 `apps/mobile/web`（Vite + Svelte；共享源码在 `ui/`）。本地 dev 的
   `ui/shell/dev_session.ts` 会写入占位 Bearer `local-dev`。

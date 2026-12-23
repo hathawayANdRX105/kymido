@@ -10,7 +10,6 @@
 	import ChatEmptyState from './chat_empty_state.svelte'
 	import SessionSkeleton from './session_skeleton.svelte'
 	import { TranscriptScroll } from './transcript_scroll.svelte.js'
-	import { LoadingCapsule } from '$kit/dot-matrix/index.js'
 	import { Spinner } from '$ui/icon/animated/spinner/index.js'
 
 	let {
@@ -44,7 +43,7 @@
 
 	// 会话加载分两段：切换后先让骨架展示 320ms，再把真实消息交给 DOM。
 	// 消息列表是整体同步渲染的，直接替换会卡住主线程；历史还在请求时 loading 会继续撑住骨架。
-	// 骨架最短展示：与页面骨架的 280ms 同量级，胶囊才有可感知的存在时间。
+	// 加载提示只保留外壳的导航胶囊，这里不再叠加第二枚，避免出现两个“加载中”。
 	const SKELETON_HOLD_MS = 320
 	let renderedKey = $state<string | null>(null)
 	// 过渡隐藏期间不需要骨架：新内容在透明状态下直接渲染，随淡入一起出现。
@@ -57,20 +56,6 @@
 		}`,
 	)
 
-	// 胶囊独立于骨架：骨架退场后再停留 400ms，让加载结束有一个视觉落差。
-	let capsuleShown = $state(true)
-	$effect(() => {
-		if (hidden) {
-			capsuleShown = false
-			return
-		}
-		if (showSkeleton) {
-			capsuleShown = true
-			return
-		}
-		const timer = setTimeout(() => (capsuleShown = false), 400)
-		return () => clearTimeout(timer)
-	})
 	$effect(() => {
 		if (hidden) {
 			renderedKey = sessionKey
@@ -105,7 +90,7 @@
 <div class="flex-[1_0_auto]">
 	{#if hidden && transitionLoading}
 		<div
-			class="pointer-events-none sticky top-[calc(var(--header-height)+1rem)] z-30 flex h-0 justify-center"
+			class="pointer-events-none sticky top-20 z-30 flex h-0 justify-center"
 			role="status"
 			aria-live="polite"
 			aria-label={t('chat.loading')}
@@ -124,13 +109,6 @@
 		inert={hidden}
 		data-transcript-state={hidden ? 'hidden' : 'visible'}
 	>
-		{#if capsuleShown}
-			<div class="pointer-events-none sticky top-0 z-30 flex h-0 justify-center">
-				<div class="pt-3">
-					<LoadingCapsule label={t('chat.loading')} phase={showSkeleton ? 'loading' : 'reveal'} />
-				</div>
-			</div>
-		{/if}
 		<div bind:this={content} class="grid">
 			{#key sessionKey}
 				<div
