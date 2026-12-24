@@ -116,6 +116,43 @@ describe('聊天流有序 parts', () => {
 		expect(messages[1]?.text).toBe('我先查 README。**完成**')
 	})
 
+	it('历史工具预览带总行数：inputLines / outputLines 传到工具片段', () => {
+		const history: HarnessHistoryMessage[] = [
+			{ seq: 1, kind: 'input', text: '跑一下' },
+			{
+				seq: 2,
+				kind: 'tool_call',
+				text: '',
+				toolCallId: 'call-9',
+				toolName: 'bash',
+				toolKind: 'execute',
+				toolTitle: 'bash {"command":"ls"}',
+				toolInput: 'command: ls -la\ntimeout: 30',
+				toolInputLines: 12,
+			},
+			{
+				seq: 3,
+				kind: 'tool_result',
+				text: '',
+				toolCallId: 'call-9',
+				toolOutput: 'a\nb',
+				toolOutputLines: 30,
+				toolFailed: false,
+			},
+		]
+
+		const messages = messagesFromHistory(history)
+		expect(messages[1]?.parts[0]).toMatchObject({
+			type: 'tool',
+			tool: {
+				input: 'command: ls -la\ntimeout: 30',
+				inputLines: 12,
+				output: 'a\nb',
+				outputLines: 30,
+			},
+		})
+	})
+
 	it('回合停止时收尾在途工具', () => {
 		let message = createAssistantMessage()
 		message = applyStreamEvent(message, {

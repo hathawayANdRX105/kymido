@@ -1391,7 +1391,12 @@
         "completed": "Completed",
         "failed": "Failed",
         "input": "Input",
-        "output": "Output"
+        "output": "Output",
+        "expand": "Expand",
+        "collapse": "Collapse",
+        "more_lines": "{n} more lines",
+        "loading": "Loading…",
+        "load_failed": "Failed to load — tap to retry"
       },
       "composer": {
         "placeholder": "Type your message here (⁰▿⁰)",

@@ -133,6 +133,7 @@ export function applyStreamEvent(message: ChatMessage, event: ChatStreamEvent): 
 					title: event.title,
 					status: 'running' as const,
 					input: event.input,
+					inputLines: event.input_lines,
 				},
 			}
 			const parts = [...message.parts]
@@ -151,6 +152,7 @@ export function applyStreamEvent(message: ChatMessage, event: ChatStreamEvent): 
 									...part.tool,
 									status: event.status,
 									output: event.output ?? part.tool.output,
+									outputLines: event.output_lines ?? part.tool.outputLines,
 								},
 							}
 						: part,
@@ -292,6 +294,7 @@ export function messagesFromHistory(history: HarnessHistoryMessage[]): ChatMessa
 					kind: entry.toolKind ?? 'other',
 					title: entry.toolTitle ?? entry.toolName ?? 'tool',
 					input: entry.toolInput,
+					input_lines: entry.toolInputLines,
 				})
 				break
 			case 'tool_result':
@@ -301,6 +304,7 @@ export function messagesFromHistory(history: HarnessHistoryMessage[]): ChatMessa
 					id: entry.toolCallId ?? '',
 					status: entry.toolFailed ? 'failed' : 'completed',
 					output: entry.toolOutput,
+					output_lines: entry.toolOutputLines,
 				})
 				break
 			case 'turn_end': {

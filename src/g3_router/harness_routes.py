@@ -203,6 +203,20 @@ async def handle_history(request: web.Request) -> web.StreamResponse:
     return await handle_session_action(request, SessionAction.HISTORY)
 
 
+async def handle_tool_detail(request: web.Request) -> web.StreamResponse:
+    """POST /api/harness/session/tool：按 tool call id 取完整输入/输出（history 只带预览行）。"""
+    runtime = _runtime(request)
+    body = await _json(request)
+    session_id = _session_id_from(body)
+    call_id = body.get("tool_call_id") if isinstance(body, dict) else None
+    if not isinstance(call_id, str) or not call_id:
+        raise BadRequest()
+    detail = views.tool_detail(runtime.host, session_id, call_id)
+    if detail is None:
+        return json_error("not_found", "tool call not found", 404)
+    return web.json_response(detail)
+
+
 async def handle_read(request: web.Request) -> web.StreamResponse:
     """POST /api/harness/session/read：清除会话的未读终态（acknowledge）。"""
     return await handle_session_action(request, SessionAction.READ)
@@ -337,6 +351,7 @@ ROUTES: tuple[RouteSpec, ...] = (
     RouteSpec("POST", "/api/harness/session/unpin", _wrap(handle_unpin), Access.USER),
     RouteSpec("POST", "/api/harness/session/delete", _wrap(handle_delete), Access.USER),
     RouteSpec("POST", "/api/harness/session/history", _wrap(handle_history), Access.USER),
+    RouteSpec("POST", "/api/harness/session/tool", _wrap(handle_tool_detail), Access.USER),
     RouteSpec("POST", "/api/harness/session/read", _wrap(handle_read), Access.USER),
     RouteSpec("POST", "/api/harness/session/checkout", _wrap(handle_checkout), Access.USER),
     RouteSpec("POST", "/api/harness/session/rewind", _wrap(handle_rewind), Access.USER),

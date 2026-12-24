@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from typing import Any
 
@@ -25,6 +26,38 @@ from g2_harness_runtime import Runtime as Host
 from g2_harness_runtime.workspace import Listing
 
 from .event import preview_arg, stop_error, stop_wire, tool_kind
+
+# history 里工具输入/输出只带前几行预览；展开查看时再走 tool_detail 取全文。
+TOOL_INPUT_PREVIEW_LINES = 7
+TOOL_OUTPUT_PREVIEW_LINES = 10
+
+
+def _tool_input_text(arguments: str) -> str:
+    """工具参数 JSON → `key: value` 逐行文本（与前端 toolInputText 同构；非对象原样返回）。"""
+    text = arguments.strip()
+    if not text.startswith("{"):
+        return text
+    try:
+        record = json.loads(text)
+    except ValueError:
+        return text
+    if not isinstance(record, dict):
+        return text
+    if not record:
+        return ""
+    rows: list[str] = []
+    for key, value in record.items():
+        shown = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+        rows.append(f"{key}: {shown}")
+    return "\n".join(rows)
+
+
+def _clip_lines(text: str, limit: int) -> tuple[str, int]:
+    """取前 limit 行作预览，并返回全文总行数。"""
+    lines = text.splitlines()
+    if len(lines) <= limit:
+        return text, len(lines)
+    return "\n".join(lines[:limit]), len(lines)
 
 
 def git_root(cwd: str) -> str | None:
@@ -133,6 +166,7 @@ def _history_message(host: Host, session_id: int, record: Any, turn_started_at: 
         case Reasoning(text):
             return {**base, "kind": "reasoning", "text": text}
         case ToolCallPart(call):
+            preview, lines = _clip_lines(_tool_input_text(call.arguments), TOOL_INPUT_PREVIEW_LINES)
             return {
                 **base,
                 "kind": "tool_call",
@@ -140,14 +174,17 @@ def _history_message(host: Host, session_id: int, record: Any, turn_started_at: 
                 "toolName": call.name,
                 "toolKind": tool_kind(call.name),
                 "toolTitle": f"{call.name} {preview_arg(call.arguments)}",
-                "toolInput": call.arguments,
+                "toolInput": preview,
+                "toolInputLines": lines,
             }
         case ToolResultPart(result):
+            preview, lines = _clip_lines(result.output, TOOL_OUTPUT_PREVIEW_LINES)
             return {
                 **base,
                 "kind": "tool_result",
                 "toolCallId": result.call_id,
-                "toolOutput": result.output,
+                "toolOutput": preview,
+                "toolOutputLines": lines,
                 "toolFailed": result.failed,
             }
         case TurnEnd(reason):
@@ -180,6 +217,22 @@ def history(host: Host, session_id: int) -> list[dict[str, Any]]:
         if message is not None:
             messages.append(message)
     return messages
+
+
+def tool_detail(host: Host, session_id: int, call_id: str) -> dict[str, Any] | None:
+    """按 tool call id 取完整输入与输出（history 只带预览行，展开查看时来取全文）。"""
+    host.is_archived(session_id)  # 会话不存在时抛 SessionNotFound
+    found = False
+    detail: dict[str, Any] = {"toolCallId": call_id}
+    for record in host.load_history(session_id):
+        part = record.part
+        if isinstance(part, ToolCallPart) and part.call.id == call_id:
+            detail["toolInput"] = _tool_input_text(part.call.arguments)
+            found = True
+        elif isinstance(part, ToolResultPart) and part.result.call_id == call_id:
+            detail["toolOutput"] = part.result.output
+            found = True
+    return detail if found else None
 
 
 def directories(listing: Listing) -> dict[str, Any]:

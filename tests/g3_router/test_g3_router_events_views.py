@@ -126,9 +126,11 @@ def test_history_projection_kinds_and_turn_end(tmp_path: Path) -> None:
             assert kinds == ["input", "reasoning", "tool_call", "tool_result", "final", "turn_end"]
             call = messages[2]
             assert call["toolName"] == "read" and call["toolKind"] == "read"
-            assert call["toolTitle"] == 'read {"path":"a"}' and call["toolInput"] == '{"path":"a"}'
+            assert call["toolTitle"] == 'read {"path":"a"}' and call["toolInput"] == "path: a"
+            assert call["toolInputLines"] == 1
             result = messages[3]
             assert result["toolOutput"] == "content" and result["toolFailed"] is False
+            assert result["toolOutputLines"] == 1
             end = messages[5]
             assert end["stopReason"] == "end_turn" and end["error"] is None and end["elapsedMs"] == 100
 
@@ -278,6 +280,65 @@ def _app(tmp_path: Path, responses: list[Any]) -> tuple[Any, RouterRuntime]:
 def run_async(coro: Any) -> Any:
     """在测试里同步执行一个协程。"""
     return asyncio.run(coro)
+
+
+def test_http_tool_preview_and_full_detail(tmp_path: Path) -> None:
+    """history 只带前几行预览（输入 7 / 输出 10）与总行数；session/tool 按 call id 返回全文。"""
+    output = "\n".join(f"line {i}" for i in range(30))
+    arguments = json.dumps({"command": "echo hi", "content": "\n".join(f"row {i}" for i in range(12))})
+    storage = Storage.open(str(tmp_path / "sessions.db"))
+    try:
+        storage.save_cwd(1, str(tmp_path))
+        records = [
+            Record(1, None, 1, Input("hi"), created_at=1000),
+            Record(2, 1, 1, ToolCallPart(Call("c1", "bash", arguments)), created_at=1010),
+            Record(3, 2, 1, ToolResultPart(Result("c1", output, False)), created_at=1020),
+            Record(4, 3, 1, TurnEnd(Completed()), created_at=1030),
+        ]
+        storage.append_turn(1, records)
+    finally:
+        storage.close()
+
+    app, runtime = _app(tmp_path, [])
+    try:
+
+        async def scenario() -> None:
+            async with TestClient(TestServer(app)) as client:
+                h = {"Authorization": "Bearer dev"}
+                r = await client.post("/api/harness/session/history", json={"session_id": "1"}, headers=h)
+                messages = (await r.json())["messages"]
+                call = messages[1]
+                call_lines = call["toolInput"].splitlines()
+                assert call["toolInputLines"] == 13 and len(call_lines) == 7
+                assert call_lines[0] == "command: echo hi" and call_lines[1] == "content: row 0"
+                result = messages[2]
+                assert result["toolOutputLines"] == 30 and len(result["toolOutput"].splitlines()) == 10
+                assert result["toolOutput"].splitlines()[0] == "line 0"
+
+                r = await client.post(
+                    "/api/harness/session/tool",
+                    json={"session_id": "1", "tool_call_id": "c1"},
+                    headers=h,
+                )
+                assert r.status == 200
+                detail = await r.json()
+                assert detail["toolCallId"] == "c1"
+                assert len(detail["toolInput"].splitlines()) == 13
+                assert detail["toolInput"].splitlines()[0] == "command: echo hi"
+                assert detail["toolOutput"] == output
+
+                r = await client.post(
+                    "/api/harness/session/tool",
+                    json={"session_id": "1", "tool_call_id": "missing"},
+                    headers=h,
+                )
+                assert r.status == 404
+                r = await client.post("/api/harness/session/tool", json={"session_id": "1"}, headers=h)
+                assert r.status == 400
+
+        run_async(scenario())
+    finally:
+        runtime.close()
 
 
 def test_http_session_crud_and_errors(tmp_path: Path) -> None:

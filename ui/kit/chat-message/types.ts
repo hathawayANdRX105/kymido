@@ -24,9 +24,22 @@ export interface ChatToolCall {
 	/** 用户可读的短标题，通常是路径或第一个参数。 */
 	title: string
 	status: ChatToolStatus
+	/** 输入文本（可能只是前几行预览；inputLines 是全文行数）。 */
 	input?: string
+	/** 输入全文总行数；缺省表示 input 已含全文。 */
+	inputLines?: number
 	output?: string
+	/** 输出全文总行数；缺省表示 output 已含全文。 */
+	outputLines?: number
 }
+
+/** 工具调用完整内容的异步取数结果（历史消息只带预览行）。 */
+export interface ChatToolDetail {
+	toolInput?: string
+	toolOutput?: string
+}
+
+export type ChatToolDetailLoader = (toolCallId: string) => Promise<ChatToolDetail | null>
 
 export interface ChatTextPart {
 	id: string

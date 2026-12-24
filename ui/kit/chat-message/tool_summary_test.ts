@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ChatToolCall } from './types.js'
-import { toolContent, toolDetail, toolInputText, toolKind } from './tool_summary.js'
+import { previewLines, splitLines, toolContent, toolDetail, toolInputText, toolKind } from './tool_summary.js'
 
 function makeTool(over: Partial<ChatToolCall> = {}): ChatToolCall {
 	return {
@@ -43,5 +43,26 @@ describe('展开区输入文本', () => {
 		expect(toolInputText(makeTool({ name: 'complete_task', kind: 'completion', input: '{}' }))).toBeNull()
 		expect(toolInputText(makeTool({ input: 'raw not json' }))).toBe('raw not json')
 		expect(toolInputText(makeTool({ input: undefined }))).toBeNull()
+	})
+
+	it('历史预览已是 key: value 行文本：摘要从行里取关键参数', () => {
+		const tool = makeTool({ input: 'command: ls -la\ntimeout: 30' })
+		expect(toolDetail(tool)).toBe('ls -la')
+		expect(toolContent(tool)).toBe('ls -la')
+	})
+})
+
+describe('行截取', () => {
+	it('按行拆分时末尾换行不算新的一行', () => {
+		expect(splitLines('a\nb\n')).toEqual(['a', 'b'])
+		expect(splitLines('a\nb')).toEqual(['a', 'b'])
+		expect(splitLines('')).toEqual([])
+	})
+
+	it('取前 limit 行预览，不足则全文', () => {
+		const text = ['1', '2', '3', '4', '5'].join('\n')
+		expect(previewLines(text, 3)).toBe('1\n2\n3')
+		expect(previewLines(text, 7)).toBe(text)
+		expect(previewLines('a\nb\n', 2)).toBe('a\nb')
 	})
 })

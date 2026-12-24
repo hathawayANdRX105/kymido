@@ -27,8 +27,17 @@ export type ChatStreamEvent =
 			kind: ChatToolKind
 			title: string
 			input?: string
+			/** 历史投影里的输入总行数（input 仅为前几行预览时给出）。 */
+			input_lines?: number
 	  }
-	| { type: 'tool_end'; id: string; status: 'running' | 'completed' | 'failed'; output?: string }
+	| {
+			type: 'tool_end'
+			id: string
+			status: 'running' | 'completed' | 'failed'
+			output?: string
+			/** 历史投影里的输出总行数（output 仅为前几行预览时给出）。 */
+			output_lines?: number
+	  }
 	| { type: 'error'; message: string }
 
 /** 回合生命周期，不是消息片段；done 与历史 turn_end 共用原因词。 */
@@ -165,8 +174,11 @@ export interface HarnessHistoryMessage {
 	toolName?: string
 	toolKind?: ChatToolKind
 	toolTitle?: string
+	/** 输入预览（前几行）；完整内容走 session/tool 取。 */
 	toolInput?: string
+	toolInputLines?: number
 	toolOutput?: string
+	toolOutputLines?: number
 	toolFailed?: boolean
 	stopReason?: ChatStopReason
 	error?: string
@@ -303,6 +315,21 @@ export async function harnessHistory(sessionId: string): Promise<HarnessHistoryM
 		session_id: sessionId,
 	})
 	return body.messages ?? []
+}
+
+/** 单次工具调用的完整内容（历史只带预览行，展开查看时用 session/tool 取全文）。 */
+export interface HarnessToolDetail {
+	toolCallId: string
+	toolInput?: string
+	toolOutput?: string
+}
+
+/** 按 tool call id 取完整输入/输出（历史预览被截断时用）。 */
+export async function harnessToolDetail(sessionId: string, toolCallId: string): Promise<HarnessToolDetail> {
+	return await postJson<HarnessToolDetail>('/api/harness/session/tool', {
+		session_id: sessionId,
+		tool_call_id: toolCallId,
+	})
 }
 
 export async function harnessMarkRead(sessionId: string): Promise<void> {

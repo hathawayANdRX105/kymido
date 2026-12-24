@@ -20,6 +20,16 @@ export function toolDetail(tool: ChatToolCall): string | null {
 		if (typeof record.command === 'string' && record.command.trim()) return record.command.trim()
 		if (typeof record.path === 'string' && record.path.trim()) return record.path.trim()
 	}
+	return detailFromRows(tool.input)
+}
+
+/** 历史预览已是 `key: value` 逐行文本（后端整理过，不再是 JSON）：从行里取 command/path。 */
+function detailFromRows(raw: string | undefined): string | null {
+	if (!raw) return null
+	for (const line of raw.split('\n')) {
+		const match = /^(command|path):\s*(.*)$/.exec(line)
+		if (match && match[2].trim()) return match[2].trim()
+	}
 	return null
 }
 
@@ -39,6 +49,19 @@ export function toolInputText(tool: ChatToolCall): string | null {
 /** 摘要行左侧的种类：execute 统一为 shell，其余用工具名。 */
 export function toolKind(tool: ChatToolCall): string {
 	return tool.kind === 'execute' ? 'shell' : tool.name
+}
+
+/** 按行拆分（末尾换行不算新的一行，与后端 splitlines 同口径）。 */
+export function splitLines(text: string): string[] {
+	if (!text) return []
+	const lines = text.split('\n')
+	if (lines[lines.length - 1] === '') lines.pop()
+	return lines
+}
+
+/** 取前 limit 行（不足则全文）；用于折叠态的预览显示。 */
+export function previewLines(text: string, limit: number): string {
+	return splitLines(text).slice(0, limit).join('\n')
 }
 
 /** 摘要行右侧的内容：优先关键参数，其次工具标题；空对象参数不展示。 */
