@@ -8,10 +8,11 @@
 </script>
 
 <script lang="ts" generics="T extends string = string">
-	// DrawerHeader —— 下拉抽屉的复用头：小白条把手 + 其上间距 + tab 行 + 右侧动作区。
-	// 刻意不带标题与关闭按钮：sr-only 标题由调用方用 Sheet.Title 提供。
-	// 传 `close` 时头部自渲染小白条（下拉超过阈值调用 close），调用方应在
-	// Sheet.Content 上传 `grabber={false}` 关掉 kit 默认把手，避免重复。
+	// Drawer.Header —— 抽屉的复用头：小白条把手 + 其上间距 + 标题或 tab 行 + 右侧动作区。
+	// 两种用法：
+	//   - `tabs` + `activeId` + `onselect`：tab 行（模型抽屉、预设抽屉）；
+	//   - `title`：单行标题（导航菜单、目录选择）。
+	// 传 `close` 时头部渲染小白条（下拉超过阈值调用 close）；不传则不渲染把手。
 	// tab 超宽时横向滚动，不换行不挤压动作区。
 	import type { Snippet } from 'svelte'
 	import { t } from '$i18n/index.svelte.js'
@@ -20,15 +21,18 @@
 		tabs,
 		activeId,
 		onselect,
+		title,
 		ariaLabel,
 		actions,
 		close,
 	}: {
-		tabs: readonly DrawerHeaderTab<T>[]
+		tabs?: readonly DrawerHeaderTab<T>[]
 		/** 当前激活 tab 的 id。 */
-		activeId: T
+		activeId?: T
 		/** 点 tab 回传其 id。 */
-		onselect: (id: T) => void
+		onselect?: (id: T) => void
+		/** 单行标题（与 tabs 二选一）。 */
+		title?: string
 		/** tablist 的 aria-label（抽屉用途名）。 */
 		ariaLabel?: string
 		/** 右侧动作区（按钮组），每个抽屉自带；不传则不渲染。 */
@@ -56,34 +60,43 @@
 					lastY = move.clientY
 					bar.style.transform = `translateY(${Math.max(0, lastY - startY)}px)`
 				}
-				const onUp = () => {
+				const cleanup = () => {
 					window.removeEventListener('pointermove', onMove)
 					window.removeEventListener('pointerup', onUp)
+					window.removeEventListener('pointercancel', onUp)
+				}
+				const onUp = () => {
+					cleanup()
 					if (lastY - startY > 40) close()
 					bar.style.transform = ''
 				}
 				window.addEventListener('pointermove', onMove)
 				window.addEventListener('pointerup', onUp)
+				window.addEventListener('pointercancel', onUp)
 			}}
 		>
 			<div class="h-1 w-10 rounded-full bg-muted-foreground/40"></div>
 		</div>
 	{/if}
-	<div class="drawer-tabs flex min-w-0 items-end gap-1 overflow-x-auto" role="tablist" aria-label={ariaLabel}>
-		{#each tabs as tab (tab.id)}
-			<button
-				type="button"
-				role="tab"
-				aria-selected={activeId === tab.id}
-				class="h-7 shrink-0 rounded-md px-3 text-xs font-medium transition-colors {activeId === tab.id
-					? 'bg-muted text-foreground'
-					: 'text-muted-foreground hover:text-foreground'}"
-				onclick={() => onselect(tab.id)}
-			>
-				{tab.label}
-			</button>
-		{/each}
-	</div>
+	{#if tabs && tabs.length > 0}
+		<div class="drawer-tabs flex min-w-0 items-end gap-1 overflow-x-auto" role="tablist" aria-label={ariaLabel}>
+			{#each tabs as tab (tab.id)}
+				<button
+					type="button"
+					role="tab"
+					aria-selected={activeId === tab.id}
+					class="h-7 shrink-0 rounded-md px-3 text-xs font-medium transition-colors {activeId === tab.id
+						? 'bg-muted text-foreground'
+						: 'text-muted-foreground hover:text-foreground'}"
+					onclick={() => onselect?.(tab.id)}
+				>
+					{tab.label}
+				</button>
+			{/each}
+		</div>
+	{:else if title}
+		<span class="min-w-0 truncate px-2 pb-1 text-sm font-medium text-foreground">{title}</span>
+	{/if}
 	{#if actions}
 		<div class="flex shrink-0 items-center gap-1">
 			{@render actions()}

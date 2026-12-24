@@ -1,6 +1,7 @@
 <script lang="ts">
 	// 导航抽屉：底部 sheet 汇总各域的页面、当前页面的动作与主题开关。
-	import * as Sheet from '$kit/sheet/index.js'
+	import * as Drawer from '$kit/drawer/index.js'
+	import { DRAWER_BOTTOM_HEIGHT } from '$kit/drawer/index.js'
 	import { Icon, NavigationIcon } from '$ui/icon/index.js'
 	import { CatThemeIcon } from '$ui/icon/cat/index.js'
 	import { Spinner } from '$ui/icon/animated/spinner/index.js'
@@ -11,7 +12,7 @@
 	import { usePageActions } from './page_actions.svelte.js'
 	import { navMenu } from './nav_menu.svelte.js'
 	import { presetsMenu } from '$ui/pages/presets/presets_menu.svelte.js'
-	import PresetsSheet from '$ui/pages/presets/presets_sheet.svelte'
+	import PresetsDrawer from '$ui/pages/presets/presets_drawer.svelte'
 
 	const actions = usePageActions()
 
@@ -32,11 +33,10 @@
 	}
 </script>
 
-<Sheet.Root bind:open={navMenu.open}>
-	<Sheet.Content side="bottom" class="max-h-[70dvh] gap-0 p-0">
-		<Sheet.Header class="border-b px-4 py-3">
-			<Sheet.Title class="text-sm font-medium">{t('dock.aria')}</Sheet.Title>
-		</Sheet.Header>
+<Drawer.Root bind:open={navMenu.open}>
+	<Drawer.Content side="bottom" height={DRAWER_BOTTOM_HEIGHT} class="gap-0 p-0">
+		<Drawer.Title class="sr-only">{t('dock.aria')}</Drawer.Title>
+		<Drawer.Header title={t('dock.aria')} close={() => (navMenu.open = false)} />
 		<div class="min-h-0 overflow-y-auto px-4 py-2">
 			{#each groups as group (group.id)}
 				<p class="nav-menu-group">{t(group.labelKey)}</p>
@@ -98,11 +98,11 @@
 				</button>
 			</div>
 		</div>
-	</Sheet.Content>
-</Sheet.Root>
+	</Drawer.Content>
+</Drawer.Root>
 
 <!-- 预设抽屉：独立业务，从导航菜单打开；与模型配置抽屉互不相干。 -->
-<PresetsSheet />
+<PresetsDrawer />
 
 <style>
 	.nav-menu-group {

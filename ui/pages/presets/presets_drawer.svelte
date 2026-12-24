@@ -1,11 +1,10 @@
 <script lang="ts">
-	// PresetsSheet —— 预设的独立下拉抽屉：按种类管理可复用的文本与结构化配置。
+	// PresetsDrawer —— 预设的独立下拉抽屉：按种类管理可复用的文本与结构化配置。
 	// 入口在导航菜单（nav_menu）；与模型配置抽屉互不相干。
-	// 头部复用 DrawerHeader（种类即 tab，右侧「新建」；无标题、无关闭按钮），
+	// 头部复用 Drawer.Header（种类即 tab，右侧「新建」；无标题、无关闭按钮），
 	// 卡片点击或「新建」打开 FormDialog 编辑（桌面右侧 Sheet、移动端 DetailPane）。
-	import * as Sheet from '$kit/sheet/index.js'
-	import { SHEET_BOTTOM_HEIGHT } from '$kit/sheet/index.js'
-	import { DrawerHeader } from '$kit/drawer-header/index.js'
+	import * as Drawer from '$kit/drawer/index.js'
+	import { DRAWER_BOTTOM_HEIGHT } from '$kit/drawer/index.js'
 	import { IconButton } from '$kit/icon-button/index.js'
 	import { Icon } from '$ui/icon/index.js'
 	import { FormDialog } from '$kit/form-dialog/index.js'
@@ -108,10 +107,10 @@
 	}
 </script>
 
-<Sheet.Root bind:open={() => presetsMenu.open && !detailOpen, setSheetOpen}>
-	<Sheet.Content side="bottom" showCloseButton={false} bottomHeight={SHEET_BOTTOM_HEIGHT} grabber={false} class="gap-0 p-0">
-		<Sheet.Title class="sr-only">{t('relay.presets.title')}</Sheet.Title>
-		<DrawerHeader
+<Drawer.Root bind:open={() => presetsMenu.open && !detailOpen, setSheetOpen}>
+	<Drawer.Content side="bottom" height={DRAWER_BOTTOM_HEIGHT} class="gap-0 p-0">
+		<Drawer.Title class="sr-only">{t('relay.presets.title')}</Drawer.Title>
+		<Drawer.Header
 			tabs={PRESET_KINDS.map((kind) => ({ id: kind.kind, label: t(kind.labelKey) }))}
 			activeId={kindId}
 			onselect={(id) => (kindId = id)}
@@ -129,7 +128,7 @@
 					<Icon name="plus" size={15} />
 				</button>
 			{/snippet}
-		</DrawerHeader>
+		</Drawer.Header>
 		<div class="min-h-0 overflow-y-auto px-4 py-2">
 			{#if store.error}
 				<p class="py-2 text-xs text-destructive" role="alert">{store.error}</p>
@@ -145,10 +144,10 @@
 				</div>
 			{/if}
 		</div>
-	</Sheet.Content>
-</Sheet.Root>
+	</Drawer.Content>
+</Drawer.Root>
 
-<!-- 预设编辑抽屉：桌面右侧 Sheet，移动端 DetailPane；删除在头部右侧。 -->
+<!-- 预设编辑抽屉：桌面右侧 Drawer，移动端 DetailPane；删除在头部右侧。 -->
 <FormDialog
 	bind:open={editorOpen}
 	title="{editorKey ? t('relay.presets.edit_title') : t('relay.presets.create_title')} · {t(activeKind.labelKey)}"
