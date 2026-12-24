@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-12-23T00:11:06Z",
-  "updated_at": "2026-12-24T14:13:47Z",
+  "updated_at": "2026-12-24T14:41:50Z",
   "files": {
     ".agent/skill/python-pro/SKILL.md": {
       "role": "index",
@@ -3601,9 +3601,9 @@
     },
     "ui/kit/sheet/sheet_content.svelte": {
       "role": "index",
-      "sha256": "2bcc55369f0e128ffdbcbba1734f1e2f0b5af749ea48d42324b5c41bec6e9725",
-      "size": 5598,
-      "normalized_sha256": "2bcc55369f0e128ffdbcbba1734f1e2f0b5af749ea48d42324b5c41bec6e9725"
+      "sha256": "6b8025499bcbbfa4d91cca20c268ee586807a608cb78f48340b4ab9cf61ef677",
+      "size": 5596,
+      "normalized_sha256": "6b8025499bcbbfa4d91cca20c268ee586807a608cb78f48340b4ab9cf61ef677"
     },
     "ui/kit/sheet/sheet_description.svelte": {
       "role": "index",
@@ -4315,9 +4315,9 @@
     },
     "ui/pages/presets/presets_sheet.svelte": {
       "role": "index",
-      "sha256": "21d32e633ebaf04d67d2fbd7fc69100901d66636e0b597fa1ff33f2855da3f97",
-      "size": 5479,
-      "normalized_sha256": "21d32e633ebaf04d67d2fbd7fc69100901d66636e0b597fa1ff33f2855da3f97"
+      "sha256": "bbaa0f6c68ea57407403bed4abef3f3331c1970c9005709146744fdec0393e3e",
+      "size": 5643,
+      "normalized_sha256": "bbaa0f6c68ea57407403bed4abef3f3331c1970c9005709146744fdec0393e3e"
     },
     "ui/pages/relay-aliases/alias_create_dialog.svelte": {
       "role": "index",

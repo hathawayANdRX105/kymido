@@ -115,13 +115,19 @@
 			{/snippet}
 		</DrawerHeader>
 		<div class="min-h-0 overflow-y-auto px-4 py-2">
-			<div class="grid grid-cols-2 gap-2 py-2 sm:grid-cols-3">
-				{#each store.items as row (row.key)}
-					<PresetCard {row} onedit={openEdit} />
-				{:else}
-					<p class="px-1 py-4 text-xs text-muted-foreground">{t('relay.presets.empty')}</p>
-				{/each}
-			</div>
+			{#if store.error}
+				<p class="py-2 text-xs text-destructive" role="alert">{store.error}</p>
+			{:else}
+				<div class="grid grid-cols-2 gap-2 py-2 sm:grid-cols-3">
+					{#each store.items as row (row.key)}
+						<PresetCard {row} onedit={openEdit} />
+					{:else}
+						{#if !store.loading}
+							<p class="px-1 py-4 text-xs text-muted-foreground">{t('relay.presets.empty')}</p>
+						{/if}
+					{/each}
+				</div>
+			{/if}
 		</div>
 	</Sheet.Content>
 </Sheet.Root>

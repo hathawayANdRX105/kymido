@@ -72,7 +72,7 @@
 			<!-- 把手可下拉关闭：无关闭钮的纯触屏场景靠它关抽屉；阈值一半即收。 -->
 			<div
 				data-slot="sheet-grabber"
-				class="absolute top-0 left-1/0 flex h-6 w-full touch-none items-start justify-center pt-2"
+				class="absolute top-0 left-0 flex h-6 w-full touch-none items-start justify-center pt-2"
 				role="button"
 				tabindex="-1"
 				aria-label="Close"
