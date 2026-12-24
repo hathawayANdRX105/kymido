@@ -337,7 +337,7 @@
 			</Alert.Root>
 		{/if}
 
-		<Tabs.Content value="active" class="min-h-0 flex-1 overflow-y-auto pb-3">
+		<Tabs.Content value="active" class="min-h-0 flex-1 overflow-y-auto pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
 			{#key tab}
 				{@render renderSessionBody(
 					filteredActive,
@@ -349,7 +349,7 @@
 			{/key}
 		</Tabs.Content>
 
-		<Tabs.Content value="archived" class="min-h-0 flex-1 overflow-y-auto pb-3">
+		<Tabs.Content value="archived" class="min-h-0 flex-1 overflow-y-auto pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
 			{#key tab}
 				{@render renderSessionBody(
 					filteredArchived,

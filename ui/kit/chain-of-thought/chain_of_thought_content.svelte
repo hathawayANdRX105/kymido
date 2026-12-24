@@ -12,11 +12,6 @@
 
 	let { children, class: className }: ChainOfThoughtContentProps = $props()
 	const context = getChainOfThoughtContext()
-
-	let kept = $state(false)
-	$effect.pre(() => {
-		if (context.isOpen) kept = true
-	})
 </script>
 
 <div
@@ -25,7 +20,7 @@
 	inert={!context.isOpen}
 >
 	<div class="min-h-0 overflow-hidden">
-		{#if kept}
+		{#if context.isOpen || context.openedOnce}
 			<div class="mt-2 space-y-3 pl-2 text-popover-foreground">
 				{@render children()}
 			</div>

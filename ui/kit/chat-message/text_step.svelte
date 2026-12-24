@@ -50,7 +50,7 @@
 	{#snippet detail()}
 		<TextTicker text={part.text} {active} />
 	{/snippet}
-	<div class="mt-1 max-h-64 overflow-auto rounded-md bg-muted/40 px-2.5 py-2">
+	<div class="mt-1 max-h-64 overflow-auto rounded-md bg-muted/40 px-2.5 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
 		<DetailBox {loading} {failed} onretry={() => void load()}>
 			{#if children}
 				{@render children(shown)}
