@@ -525,6 +525,13 @@
             transparent
         );
     }
+    /* 隐藏滚动条但保留滚动（Sidebar.Content / command list 等用）。 */
+    .no-scrollbar {
+        scrollbar-width: none;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+        display: none;
+    }
     /* 选中策略：控制台不是文档。全站不允许选中文字（移动端选区手柄跨面板乱飘
      * 是主要 bug 来源）；复制一律走显式按钮。输入框保留原生选中，编辑需要。 */
     /* 横向不回弹：Android Chrome 的过度滚动会触发“滑动返回”，

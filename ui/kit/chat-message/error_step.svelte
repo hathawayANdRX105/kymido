@@ -38,23 +38,11 @@
 </div>
 
 <style>
-	/* 错误详情滚动条：更小、更透明，悬停时略深。 */
+	/* 错误详情：可滚动但隐藏滚动条。 */
 	.error-detail {
-		scrollbar-width: thin;
-		scrollbar-color: color-mix(in oklch, var(--foreground) 12%, transparent) transparent;
+		scrollbar-width: none;
 	}
 	.error-detail::-webkit-scrollbar {
-		width: 3px;
-		height: 3px;
-	}
-	.error-detail::-webkit-scrollbar-track {
-		background: transparent;
-	}
-	.error-detail::-webkit-scrollbar-thumb {
-		border-radius: 9999px;
-		background-color: color-mix(in oklch, var(--foreground) 12%, transparent);
-	}
-	.error-detail::-webkit-scrollbar-thumb:hover {
-		background-color: color-mix(in oklch, var(--foreground) 28%, transparent);
+		display: none;
 	}
 </style>

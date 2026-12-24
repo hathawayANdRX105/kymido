@@ -540,6 +540,11 @@
 		overflow-y: auto;
 		padding-bottom: 1rem;
 		touch-action: pan-y;
+		/* 侧栏滚动条隐藏：可滚动，不画条。 */
+		scrollbar-width: none;
+	}
+	.mobile-nav-list::-webkit-scrollbar {
+		display: none;
 	}
 
 	.mobile-main {
