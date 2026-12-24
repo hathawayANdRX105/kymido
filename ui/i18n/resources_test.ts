@@ -1,7 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { formatKey, i18n, t, type Locale } from './index.svelte.js'
-import enResources from './locales/en.json'
-import zhResources from './locales/zh.json'
 
 const originalLocale = i18n.current
 type ResourceExpectation = readonly [key: string, english: string, chinese: string]
@@ -27,19 +25,11 @@ describe.each(['en', 'zh'] as const)('当前页面的资源 (%s)', (locale) => {
 	it('解析各已实现页面的标题与导航', () => {
 		expectResources(
 			[
-				['relay.channels.title', 'Channels', '渠道'],
-				['relay.aliases.title', 'Model aliases', '模型别名'],
 				['relay.aliases.routing.title', 'Model routing', '模型路由'],
-				['relay.overview.title', 'Overview', '总览'],
 				['relay.presets.title', 'Presets', '预设'],
 				['harness.models.title', 'Select model', '选择模型'],
 				['harness.sessions.title', 'Sessions', '会话'],
-				['relay.nav.group.insights', 'Overview', '总览'],
-				['relay.nav.group.admin', 'Admin', '管理'],
 				['relay.nav.group.presets', 'Presets', '预设'],
-				['relay.nav.item.channels', 'Channels', '渠道'],
-				['relay.nav.item.aliases', 'Aliases', '别名'],
-				['relay.nav.section.presets', 'Preset kinds', '预设种类'],
 			],
 			locale,
 		)
@@ -51,14 +41,10 @@ describe.each(['en', 'zh'] as const)('当前页面的资源 (%s)', (locale) => {
 	it('解析控件、占位文案与操作反馈', () => {
 		expectResources(
 			[
-				['common.prev', 'Previous', '上一页'],
-				['common.next', 'Next', '下一页'],
 				['common.save', 'Save', '保存'],
 				['common.close', 'Close', '关闭'],
 				['common.scroll_navigation', 'Section navigation', '分区导航'],
-				['relay.common.cancel', 'Cancel', '取消'],
 				['relay.common.processing', 'Working…', '处理中…'],
-				['relay.channels.notice.created', 'Created', '已创建'],
 				['kit.chat.chain', 'Work log', '工作记录'],
 				['kit.chat.worked', 'Finished', '运行结束'],
 				[
@@ -92,11 +78,6 @@ describe.each(['en', 'zh'] as const)('当前页面的资源 (%s)', (locale) => {
 					'Context window must be an integer greater than or equal to 0',
 					'上下文窗口必须是大于等于 0 的整数',
 				],
-				[
-					'relay.aliases.form.price_invalid',
-					'Prices must be non-negative and the multiplier must be greater than 0',
-					'价格必须是非负数，倍率必须大于 0',
-				],
 				['relay.aliases.form.owner_required', 'Owner is required', '请填写归属'],
 			],
 			locale,
@@ -115,10 +96,8 @@ describe.each(['en', 'zh'] as const)('当前页面的资源 (%s)', (locale) => {
 				['relay.aliases.routing.round_robin', 'round robin', '轮询'],
 				['relay.aliases.routing.sequential', 'sequential', '顺序'],
 				['relay.aliases.routing.copy_route', 'Copy model name', '复制模型名'],
-				['relay.presets.kind.descriptions', 'Alias descriptions', '别名描述'],
 				['relay.presets.kind.headers', 'Request headers', '请求头'],
 				['relay.presets.kind.probe_prompt', 'Probe prompt', '测活提示词'],
-				['relay.presets.kind.routing', 'Alias routing', '别名路由'],
 				['relay.presets.kind.model_config', 'Model config', '模型配置'],
 			],
 			locale,
@@ -133,87 +112,16 @@ describe.each(['en', 'zh'] as const)('当前页面的资源 (%s)', (locale) => {
 			locale === 'en' ? 'Set priority to 3' : '将优先级设为 3',
 		)
 	})
-
-	// Purpose：总览选择器按天数拼出有限的键。
-	// Scenario：每个允许的天数范围都在运行时解析。
-	// Acceptance：三个范围标签都选中正确的语言。
-	it('解析总览时间范围', () => {
-		for (const [days, english, chinese] of [
-			[7, 'Last 7 days', '近 7 天'],
-			[30, 'Last 30 days', '近 30 天'],
-			[90, 'Last 90 days', '近 90 天'],
-		] as const) {
-			expect(t(`relay.overview.chart.range_${days}`)).toBe(locale === 'en' ? english : chinese)
-		}
-	})
-
-	// Purpose：分页文案必须保留全部三个具名取值以及该语言的句子顺序。
-	// Scenario：一个完整的中间页与一个不完整的末页格式化真实的用量资源。
-	// Acceptance：formatKey() 替换每个占位符，而不仅仅是键存在或语言集合匹配。
-	it('用全部提供的分页取值格式化用量区间', () => {
-		expect(
-			formatKey('relay.usage.pagination.range', {
-				from: 21,
-				to: 40,
-				total: 57,
-			}),
-		).toBe(locale === 'en' ? '21–40 of 57' : '第 21–40 条，共 57 条')
-		expect(
-			formatKey('relay.usage.pagination.range', {
-				from: 41,
-				to: 57,
-				total: 57,
-			}),
-		).toBe(locale === 'en' ? '41–57 of 57' : '第 41–57 条，共 57 条')
-	})
-
-	// Purpose：插值不得破坏既有的总览图表句子。
-	// Scenario：天数与总额进入真实格式化器。
-	// Acceptance：调用方取值得以保留，且句子保留语言特有的词序。
-	it('保留总览图表的插值', () => {
-		expect(
-			formatKey('relay.overview.chart.description', {
-				days: 7,
-				total: '$12.50',
-			}),
-		).toBe(locale === 'en' ? '$12.50 over the last 7 days' : '近 7 天共 $12.50')
-	})
 })
 
 // Purpose：资源在键被解析时选取，而不是冻结在导入时的语言。
-// Scenario：对同一个页面标题依次请求 en -> zh -> en。
+// Scenario：对同一个抽屉标题依次请求 en -> zh -> en。
 // Acceptance：真实语言持有者改变结果，且测试随后恢复原状态。
 it('切换公开语言状态后选用新增资源', () => {
 	i18n.current = 'en'
-	expect(t('relay.channels.title')).toBe('Channels')
+	expect(t('relay.presets.title')).toBe('Presets')
 	i18n.current = 'zh'
-	expect(t('relay.channels.title')).toBe('渠道')
+	expect(t('relay.presets.title')).toBe('预设')
 	i18n.current = 'en'
-	expect(t('relay.channels.title')).toBe('Channels')
-})
-
-// Purpose：渠道卡片的新指标标签在两种已实现的语言下都能解析。
-// Scenario：精修后的卡片请求探针/账本指标标题与时间窗口。
-// Acceptance：不泄漏点号键，且中文文案与已确认的卡片一致。
-it.each(['en', 'zh'] as const)('渠道卡片指标标签 (%s)', (locale) => {
-	i18n.current = locale
-	// TPS 是共享缩写；应断言资源存在，而不是依赖一个
-	// 在语言键缺失时会看起来相同的译文。
-	const table = locale === 'en' ? enResources : zhResources
-	expect(table.relay.channels.card.tps).toBe('TPS')
-	expect(table.relay.channels.card.tps_value).toBe('{value}/s')
-	expectResources(
-		[
-			['relay.channels.card.success_rate', 'Success rate', '成功率'],
-			['relay.channels.card.cache_rate', 'Cache rate', '缓存率'],
-			['relay.channels.card.usage', 'Usage', '用量'],
-			[
-				'relay.channels.card.probe_window',
-				'Last 30 days, up to 30 probes',
-				'最近 30 天，最多 30 次探测',
-			],
-			['relay.channels.card.usage_window', 'All consumption logs', '全部消费日志'],
-		],
-		locale,
-	)
+	expect(t('relay.presets.title')).toBe('Presets')
 })

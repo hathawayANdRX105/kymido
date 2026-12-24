@@ -1,13 +1,11 @@
 // 开发入口的 API 注册表。
 //
 // `$api` 由 Vite/TS 指向本文件；页面从这里拿到端点适配层。
-// 共享实现仍在 `ui/api`，开发入口只导出当前页面实际使用的域。
-// 每个域显式列出，避免 `export *` 的命名遮蔽。
+// 共享实现仍在 `ui/api`，开发入口只导出当前页面与测试实际使用的域。
+// 每个域显式列出，避免 `export *` 的命名遮蔽；没人引用的转出口
+// 随手删除（共享层内部仍在使用的函数不受影响）。
 
 export {
-	api,
-	ApiError,
-	clearSession,
 	errorMessage,
 	onSessionCleared,
 	readAccessToken,
@@ -15,7 +13,6 @@ export {
 } from '$ui/api/client.js'
 
 export {
-	getActiveApiRequestCount,
 	getApiRequestSequence,
 	waitForApiIdle,
 } from '$ui/api/activity.js'
@@ -42,13 +39,11 @@ export {
 	listChannels,
 	createChannel,
 	updateChannel,
-	deleteChannel,
 	fetchChannelModels,
 } from '$ui/api/channels.js'
 
 export type {
 	ChannelModel,
-	ChannelModelConfig,
 	ChannelDto,
 	ChannelCreateRequest,
 	ChannelUpdateRequest,
@@ -61,7 +56,6 @@ export {
 	updatePreset,
 	deletePreset,
 	listHeaderPresets,
-	createHeaderPreset,
 } from '$ui/api/presets.js'
 
 export type {
@@ -73,14 +67,12 @@ export type {
 } from '$ui/api/presets.js'
 
 export {
-	listMonitorAvailability,
 	getChannelMonitor,
 	probeChannelMonitor,
 	probeChannelMonitorDraft,
 } from '$ui/api/monitor.js'
 
 export type {
-	MonitorAvailabilityDto,
 	MonitorHistoryDto,
 	ChannelMonitorDto,
 	MonitorProbeResultDto,
@@ -88,7 +80,6 @@ export type {
 } from '$ui/api/monitor.js'
 
 export {
-	usageTopRowFromWire,
 	listTopUsers,
 	listUsageTrend,
 	listChannelStats,
@@ -96,7 +87,6 @@ export {
 
 export type {
 	UsageTrendRowDto,
-	UsageTopRowDto,
 	ChannelStatDto,
 } from '$ui/api/usage.js'
 
@@ -122,22 +112,15 @@ export {
 } from '$ui/api/harness.js'
 
 export type {
-	ChatToolKind,
 	ChatStreamEvent,
-	ChatStopReason,
 	ChatTransport,
-	HarnessStatus,
-	HarnessSession,
 	HarnessSessionStatus,
 	HarnessSessionSummary,
 	HarnessDirEntry,
-	HarnessDirListing,
 	HarnessHistoryMessage,
 	HarnessEntryDetail,
-	HarnessVersion,
 	ThinkingLevel,
 	HarnessModelView,
 	HarnessChannelView,
 	HarnessSelection,
-	HarnessModelChoice,
 } from '$ui/api/harness.js'

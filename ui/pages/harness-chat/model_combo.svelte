@@ -7,7 +7,8 @@
 	import { Icon } from '$ui/icon/index.js'
 	import { Input } from '$kit/input/index.js'
 	import * as Popover from '$kit/popover/index.js'
-	import * as Sheet from '$kit/sheet/index.js'
+	import * as Drawer from '$kit/drawer/index.js'
+	import { DRAWER_BOTTOM_HEIGHT } from '$kit/drawer/index.js'
 	import { t } from '$i18n/index.svelte.js'
 	import { IsMobile } from '$kit/sidebar/hooks/is_mobile.svelte.js'
 	import type {
@@ -396,25 +397,16 @@
 
 {#snippet comboMenuBody()}
 			<MotionSwap token={open ? 1 : 0} preset="rise" duration={220} distance={6} class="flex min-h-0 flex-1 flex-col">
-			<!-- 顶部行：tab 栏 + 当前 tab 的操作（模型 tab：思考程度/搜索按钮；渠道/combo tab：新建加号）。 -->
-			<div class="grid h-12 shrink-0 grid-cols-[minmax(0,1fr)_auto] items-end gap-1 border-b border-border/70 px-2 pb-1 pt-2">
-				<div class="grid grid-flow-col auto-cols-max justify-start gap-1" role="tablist" aria-label={t('harness.models.title')}>
-					{#each MODEL_TABS as entry (entry)}
-						<button
-							type="button"
-							role="tab"
-							aria-selected={tab === entry}
-							class="h-7 rounded-md px-3 text-xs font-medium transition-colors {tab === entry
-								? 'bg-muted text-foreground'
-								: 'text-muted-foreground hover:text-foreground'}"
-							onclick={() => selectTab(entry)}
-						>
-							{t(`harness.models.tab.${entry}`)}
-						</button>
-					{/each}
-				</div>
-				{#if tab === 'models'}
-					<div class="flex items-center gap-1">
+			<!-- 顶部行：复用抽屉头（tab 行 + 右侧动作区；无标题、无关闭按钮）。 -->
+			<Drawer.Header
+				tabs={MODEL_TABS.map((entry) => ({ id: entry, label: t(`harness.models.tab.${entry}`) }))}
+				activeId={tab}
+				onselect={selectTab}
+				ariaLabel={t('harness.models.title')}
+				close={isMobile ? () => (open = false) : undefined}
+			>
+				{#snippet actions()}
+					{#if tab === 'models'}
 						<button
 							type="button"
 							class="grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
@@ -440,8 +432,7 @@
 							<span>{t(`harness.models.thinking_level.${effortLevel}`)}</span>
 						</button>
 						{/if}
-					</div>
-				{:else if addAction}
+					{:else if addAction}
 					<button
 						type="button"
 						class="grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
@@ -452,7 +443,8 @@
 						<Icon name="plus" size={15} />
 					</button>
 				{/if}
-			</div>
+				{/snippet}
+			</Drawer.Header>
 			<!-- 悬浮步进滑轨：点击思考程度按钮展开，点击外部或切换 tab 时收起。 -->
 			{#if effortOpen && tab === 'models' && current}
 				<div
@@ -614,12 +606,12 @@
 {/snippet}
 {#if isMobile}
 	{@render modelTrigger({ onclick: () => setMenuOpen(true) })}
-	<Sheet.Root bind:open={() => open && !detailOpen, setMenuOpen}>
-		<Sheet.Content side="bottom" showCloseButton={false} bottomHeight="70.7dvh" close={() => (open = false)} class="gap-0 p-0">
-			<Sheet.Title class="sr-only">{t('harness.models.title')}</Sheet.Title>
+	<Drawer.Root bind:open={() => open && !detailOpen, setMenuOpen}>
+		<Drawer.Content side="bottom" height={DRAWER_BOTTOM_HEIGHT} class="gap-0 p-0">
+			<Drawer.Title class="sr-only">{t('harness.models.title')}</Drawer.Title>
 			<div class="flex min-h-0 flex-1 flex-col">{@render comboMenuBody()}</div>
-		</Sheet.Content>
-	</Sheet.Root>
+		</Drawer.Content>
+	</Drawer.Root>
 {:else}
 	<Popover.Root bind:open={() => open && !detailOpen, setMenuOpen}>
 		<Popover.Trigger>

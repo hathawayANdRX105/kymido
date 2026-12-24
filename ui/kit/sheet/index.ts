@@ -32,3 +32,5 @@ export {
 	Title as SheetTitle,
 	Description as SheetDescription,
 };
+
+export { SHEET_BOTTOM_HEIGHT, SHEET_SETTLE_MS } from "./sheet_content.svelte";

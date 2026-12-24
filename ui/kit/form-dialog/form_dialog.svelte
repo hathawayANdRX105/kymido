@@ -1,9 +1,9 @@
 <script lang="ts">
 	// FormDialog —— 创建/编辑/确认表单的统一外壳：
-	// - 桌面端：右侧 Sheet 抽屉（无 footer、无描述、操作图标按钮在 header 右侧、
+	// - 桌面端：右侧 Drawer 抽屉（无 footer、无描述、操作图标按钮在 header 右侧、
 	//   editor 变体正文零内边距以贴合 FormPanel 线条）；
 	// - 移动端（< 768px）：不弹 Sheet，直接把内容与操作放进右侧 DetailPane。
-	import * as Sheet from '$kit/sheet/index.js'
+	import * as Drawer from '$kit/drawer/index.js'
 	import { IsMobile } from '$kit/sidebar/hooks/is_mobile.svelte.js'
 	import { IconButton } from '$kit/icon-button/index.js'
 	import { Icon } from '$ui/icon/index.js'
@@ -186,10 +186,9 @@
 {/snippet}
 
 {#if !useMobilePane}
-	<Sheet.Root bind:open={() => open, handleOpenChange}>
-		<Sheet.Content
+	<Drawer.Root bind:open={() => open, handleOpenChange}>
+		<Drawer.Content
 			side="right"
-			showCloseButton={false}
 			onOpenAutoFocus={handleOpenAutoFocus}
 			class={cn(
 				'form-dialog-main-pane-sheet flex w-full flex-col gap-0 p-0 sm:w-full',
@@ -204,9 +203,9 @@
 			)}
 			style={mainPaneBounds ? `left:${mainPaneBounds.left}px;right:auto;width:${mainPaneBounds.width}px` : undefined}
 		>
-			<Sheet.Header class="flex shrink-0 flex-col gap-2 border-b px-4 py-3">
+			<div class="flex shrink-0 flex-col gap-2 border-b px-4 py-3">
 				<div class="flex w-full items-center justify-between gap-3">
-					<Sheet.Title class="min-w-0 truncate text-sm font-medium">{title}</Sheet.Title>
+					<Drawer.Title class="min-w-0 truncate text-sm font-medium">{title}</Drawer.Title>
 					<div class="flex shrink-0 items-center gap-1">
 						{#if headerActions}{@render headerActions()}{/if}
 						<ScrollSectionNavigation placement="map" viewport={bodyRef} enabled={open} />
@@ -228,7 +227,7 @@
 						</IconButton>
 					</div>
 				</div>
-			</Sheet.Header>
+			</div>
 
 			<div class="dialog-editor-scroll-host">
 				<div
@@ -243,8 +242,8 @@
 					</div>
 				</div>
 			</div>
-		</Sheet.Content>
-	</Sheet.Root>
+		</Drawer.Content>
+	</Drawer.Root>
 {/if}
 
 <style>

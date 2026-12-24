@@ -1,5 +1,5 @@
 <script lang="ts">
-	// 卡片网格骨架：masonry/网格页面用，卡片数与高度可调。
+	// 卡片网格骨架：网格页面用，卡片数与高度可调。
 	import { Skeleton } from '$kit/skeleton/index.js'
 
 	let {

@@ -23,8 +23,3 @@ export function errorTitleKey(status: ErrorStatus): string {
 export function errorHintKey(status: ErrorStatus): string {
 	return status === 'not_found' ? 'not_found.hint' : `error.${status}.hint`
 }
-
-/** 默认 16:9 占位图，作为入口静态资源打包
- * （assets/placeholder.svg）。不使用 shadcn 的远程 URL：Tauri shell 的 CSP 是
- * `img-src 'self' data: blob:`，打包形态下远程图片会被拦截。 */
-export const DEFAULT_ERROR_BACKGROUND = '/placeholder.svg'
