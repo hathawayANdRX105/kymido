@@ -14,16 +14,20 @@
 	let { devOffline = false }: { devOffline?: boolean } = $props()
 	const user = { role: 100 }
 	let harnessEnabled = $state(false)
+	// harness 能力还没问回来时不算「没有域」，避免首屏闪 503 空态。
+	let harnessChecked = $state(false)
 	const domains = $derived(navDomainsForRole(user.role, harnessEnabled))
 
 	async function refreshHarnessCapability(): Promise<void> {
 		if (devOffline) {
 			harnessEnabled = true
+			harnessChecked = true
 			return
 		}
 		harnessEnabled = await harnessStatus()
 			.then((status) => status.enabled)
 			.catch(() => false)
+		harnessChecked = true
 	}
 
 	function go(id: string) {
@@ -32,10 +36,16 @@
 
 	function goHome(): void {
 		router.errorStatus = null
-		go(domainDefaultHash(domains, 0))
+		const home = domainDefaultHash(domains, 0)
+		if (home) go(home)
 	}
 
-	$effect(() => router.start(domains))
+	// 能力未探测完时不分支到任何表面：旧版首屏总有 insights 域，现在初始
+	// domains 为空，让 router 先同步会把未知 hash 暂存成 not_found 闪 404。
+	$effect(() => {
+		if (!harnessChecked) return
+		return router.start(domains)
+	})
 
 	onMount(() => {
 		void Promise.all([refreshHarnessCapability(), loadNavData()])
@@ -46,7 +56,13 @@
 	<link rel="icon" type="image/svg+xml" href={faviconUrl} />
 </svelte:head>
 
-{#if router.errorStatus}
+{#if !harnessChecked}
+	<!-- harness 能力探测中：不渲染任何表面，避免 404/503 闪屏。 -->
+	<div class="min-h-dvh"></div>
+{:else if domains.length === 0}
+	<!-- 探测完成后仍没有任何可用域（harness 后端关闭）：无页可渲染，落到 503 空态。 -->
+	<ErrorPage status="under_maintenance" onHome={goHome} />
+{:else if router.errorStatus}
 	<ErrorPage status={router.errorStatus} onHome={goHome} />
 {:else}
 	<ConsoleShell {domains} />

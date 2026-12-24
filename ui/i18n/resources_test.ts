@@ -26,11 +26,9 @@ describe.each(['en', 'zh'] as const)('当前页面的资源 (%s)', (locale) => {
 		expectResources(
 			[
 				['relay.aliases.routing.title', 'Model routing', '模型路由'],
-				['relay.overview.title', 'Overview', '总览'],
 				['relay.presets.title', 'Presets', '预设'],
 				['harness.models.title', 'Select model', '选择模型'],
 				['harness.sessions.title', 'Sessions', '会话'],
-				['relay.nav.group.insights', 'Overview', '总览'],
 				['relay.nav.group.presets', 'Presets', '预设'],
 			],
 			locale,

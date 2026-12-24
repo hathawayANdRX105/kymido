@@ -7,17 +7,14 @@
   "relay": {
     "nav": {
       "group": {
-        "insights": "Overview",
         "settings": "Settings",
         "harness": "Harness",
         "presets": "Presets"
       },
       "item": {
-        "overview": "Overview",
         "harness_chat": "Chat"
       },
       "section": {
-        "overview": "Overview",
         "harness": "Workspace"
       }
     },
@@ -181,26 +178,9 @@
       }
     },
     "overview": {
-      "title": "Overview",
-      "description": "Platform usage and spend at a glance",
-      "metric": {
-        "calls": "Requests",
-        "total_usage": "Total usage",
-        "active_users": "Active users"
-      },
-      "footer": {
-        "vs_previous": "{delta} vs previous period",
-        "no_baseline": "No data in the previous period",
-        "window_calls": "Requests over the last {days} days",
-        "window_usage": "Usage over the last {days} days",
-        "window_users": "Users active over the last {days} days",
-        "users_capped": "User count reached the reporting cap of 50"
-      },
-      "freshness": "Data as of {date}",
-      "refresh": "Refresh",
-      "section": {
-        "metrics": "Usage overview"
-      }
+      "metric": {},
+      "footer": {},
+      "section": {}
     },
     "api": {
       "decode_failed": "Response is not valid JSON",
@@ -230,7 +210,7 @@
   "not_found": {
     "title": "Page Not Found",
     "hint": "The page you are looking for doesn't exist or has been moved to another location.",
-    "home": "Back to overview"
+    "home": "Back home"
   },
   "detail": {
     "empty_title": "No detail open",

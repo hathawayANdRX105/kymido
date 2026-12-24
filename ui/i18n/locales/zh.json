@@ -7,17 +7,14 @@
   "relay": {
     "nav": {
       "group": {
-        "insights": "总览",
         "settings": "设置",
         "harness": "Harness",
         "presets": "预设"
       },
       "item": {
-        "overview": "总览",
         "harness_chat": "对话"
       },
       "section": {
-        "overview": "总览",
         "harness": "工作区"
       }
     },
@@ -181,26 +178,9 @@
       }
     },
     "overview": {
-      "title": "总览",
-      "description": "平台用量与消耗概览",
-      "metric": {
-        "calls": "请求",
-        "total_usage": "总用量",
-        "active_users": "使用人数"
-      },
-      "footer": {
-        "vs_previous": "较上一周期 {delta}",
-        "no_baseline": "上一周期没有记录",
-        "window_calls": "近 {days} 天以来的请求",
-        "window_usage": "近 {days} 天以来的用量",
-        "window_users": "近 {days} 天以来用过的用户",
-        "users_capped": "用户数已触达统计上限 50"
-      },
-      "freshness": "数据截至 {date}",
-      "refresh": "刷新数据",
-      "section": {
-        "metrics": "用量概览"
-      }
+      "metric": {},
+      "footer": {},
+      "section": {}
     },
     "api": {
       "decode_failed": "响应不是合法 JSON",
@@ -230,7 +210,7 @@
   "not_found": {
     "title": "页面不存在",
     "hint": "你要查找的页面不存在，或已被移动到其他位置。",
-    "home": "返回总览"
+    "home": "返回首页"
   },
   "detail": {
     "empty_title": "未打开详情",
