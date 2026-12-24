@@ -46,7 +46,7 @@ snippet.md[SZ6M]: F:Explains Svelte 5 snippets: defining reusable markup with #s
 svelte-reactivity.md[SZ5T]: F:Documents createSubscriber from svelte/reactivity for integrating external event sources with Svelte effects | R:code:.agent/skill/svelte-core-bestpractices/SKILL.md | A:createSubscriber | S:start runs once across all active effects and returns a teardown called only when every effect is destroyed
 
 ===/<repository>/.github/workflows/===
-ci.yml[OV5S]: F:Defines GitHub Actions CI: Python backend pytest and ty check, Zig tests and mobile build, Zig format check, and frontend check plus Vitest | R:code:justfile,code:src/mobile/main.py | A:- | S:Python job runs pytest and ty check on 3.14; frontend job installs deps in both apps/mobile/web and ui; Zig job installs sqlite3, zstd and Rust and caches Zig/Cargo
+ci.yml[OV5T]: F:Defines GitHub Actions CI: Python backend pytest and ty check, and frontend type check plus Vitest | R:code:justfile,code:apps/mobile/main.py | A:- | S:Python job installs deps into src/.deps and runs pytest with PYTHONPATH=src/.deps; pip run line is quoted for the YAML colon; frontend installs deps in apps/mobile/web and ui
 
 ===/<repository>/scripts/===
 seed_dev.sh[XV5T]: F:Seeds a local single-process sqlite backend over HTTP with random demo channels, models and presets | R:- | A:- | S:Uses placeholder local-dev bearer against the single-user auth stub and assumes a fresh data directory; only channel, model and preset endpoints exist
@@ -965,7 +965,7 @@ test_g1_harness_storage.py[TB6L]: F:Tests harness storage: Part codec, session t
 test_g1_harness_storage_checkpoint.py[TB6L]: F:Tests checkpoint support and storage branch operations: UUID ordering, serde, Store, rewind, checkout and fork | R:code:src/g1_harness_storage/checkpoint/store.py,code:src/g1_harness_storage/checkpoint/serde.py,code:src/g1_harness_storage/checkpoint/id.py | A:- | S:-
 
 ===/<repository>/tests/g1_harness_tools/===
-test_g1_harness_tools_grep.py[TB5S]: F:Tests the grep tool: the rg fast path and the pure-Python fallback must return the same results | R:code:src/g1_harness_tools/grep/grep.py | A:- | S:limit caps returned matches in both paths and marks truncation
+test_g1_harness_tools_grep.py[TB5S]: F:Tests the grep tool: the rg fast path and the pure-Python fallback must return the same results | R:code:src/g1_harness_tools/grep/grep.py | A:- | S:limit caps returned matches in both paths and marks truncation; invalid-regex test uses '(' since lookahead is valid in Python re
 test_g1_harness_tools_read_write.py[TB5M]: F:Tests the read and write tools: file versions, offset/limit line-range paging, atomic writes and error messages | R:code:src/g1_harness_tools/read/read.py,code:src/g1_harness_tools/write/write.py | A:- | S:-
 test_g1_harness_tools_shell.py[TB5S]: F:Tests the shell tools: bash and pwsh execution, timeout override, interpreter discovery, presets and the toolset builder | R:code:src/g1_harness_tools/shell/execute.py,code:src/g1_harness_tools/builder.py | A:- | S:-
 
