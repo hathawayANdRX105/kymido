@@ -70,6 +70,6 @@
 			<ModelCombo />
 		{/snippet}
 	</ChatComposer>
-	<!-- 抽屉贴底后给输入区与屏幕下缘留 4px 呼吸缝。 -->
-	<div class="h-1 shrink-0" aria-hidden="true"></div>
+	<!-- 抽屉贴底后给输入区与屏幕下缘留 8px 呼吸缝。 -->
+	<div class="h-2 shrink-0" aria-hidden="true"></div>
 </div>

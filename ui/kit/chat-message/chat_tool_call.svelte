@@ -2,11 +2,10 @@
 	// 工具调用的展开内容：输入在上、输出在下，装在同一个面板里。
 	// 输入按参数条目分行（过长折行），文字比输出亮一档（text-foreground vs text-foreground/70）。
 	// 折叠态只显示前几行（输入 7 行 / 输出 10 行）；历史消息只带预览，
-	// 点「还有 N 行」后的三角按钮（ActionIcon）时才向后端取全文，加载中该按钮转圈。
+	// 点「还有 N 行」后的展开文字按钮（ActionIcon）时才向后端取全文，加载中按钮里转圈。
 	import { cn } from '$helper/utils.js'
 	import { formatKey, t } from '$i18n/index.svelte.js'
 	import { ActionIcon } from '$kit/action-icon/index.js'
-	import { Icon } from '$ui/icon/index.js'
 	import { Spinner } from '$ui/icon/animated/spinner/index.js'
 	import { previewLines, splitLines, toolInputText } from './tool_summary.js'
 	import type { ChatToolCall, ChatToolDetailLoader } from './types.js'
@@ -69,21 +68,21 @@
 </script>
 
 {#snippet foldbar(kind: 'input' | 'output', view: SectionState, remaining: number)}
-	<div class="flex min-h-10 items-center gap-1.5 px-2.5 pt-1 pb-2 text-xs text-foreground/70">
+	<div class="flex min-h-10 items-center gap-1 pr-2 pt-1 pb-2 pl-2.5 text-xs text-foreground/70">
 		{#if !view.open}
 			<span>{formatKey('kit.chat.tool.more_lines', { n: remaining })}</span>
 		{/if}
 		<ActionIcon
-			class="rounded-md p-0"
-			size="icon-sm"
+			class="px-1.5 text-xs font-normal text-foreground/80"
+			size="xs"
 			action={() => toggle(kind)}
 			ariaLabel={view.open ? t('kit.chat.tool.collapse') : t('kit.chat.tool.expand')}
 		>
 			{#snippet idle()}
-				<Icon name={view.open ? 'caret-down' : 'caret-right'} size={14} />
+				{view.open ? t('kit.chat.tool.collapse') : t('kit.chat.tool.expand')}
 			{/snippet}
 			{#snippet loading()}
-				<Spinner size={14} class="animate-spin" />
+				<Spinner size={12} class="animate-spin" />
 			{/snippet}
 		</ActionIcon>
 	</div>

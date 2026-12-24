@@ -25,8 +25,6 @@ export const GLYPH_LOADERS: Record<string, () => Promise<Loaded>> = {
 	'arrow-up-right': () => import('pulsoicon-svelte/icons/arrow-up-right'),
 	'brain': () => import('pulsoicon-svelte/icons/brain'),
 	'check': () => import('pulsoicon-svelte/icons/check'),
-	'caret-down': () => import('pulsoicon-svelte/icons/caret-down'),
-	'caret-right': () => import('pulsoicon-svelte/icons/caret-right'),
 	'chevron-down': () => import('pulsoicon-svelte/icons/chevron-down'),
 	'chevron-right': () => import('pulsoicon-svelte/icons/chevron-right'),
 	'chevron-up': () => import('pulsoicon-svelte/icons/chevron-up'),
