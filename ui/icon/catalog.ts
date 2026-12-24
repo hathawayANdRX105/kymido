@@ -14,6 +14,8 @@ const ACTION_NAMES = {
 	'arrow-up': true,
 	'arrow-up-right': true,
 	brain: true,
+	'caret-down': true,
+	'caret-right': true,
 	check: true,
 	'chevron-down': true,
 	'chevron-right': true,
@@ -149,6 +151,8 @@ export type IconCatalogEntry = {
 
 const ALIASES: Partial<Record<IconSelection['name'], string>> = {
 	activity: 'usage 活动 用量',
+	'caret-down': 'collapse fold 三角 折叠 收起',
+	'caret-right': 'expand unfold 三角 展开',
 	'alert-circle': 'warning alert 警告 提示',
 	archive: '归档',
 	'badge-check': 'grant entitlement 授权 授予',

@@ -1394,9 +1394,7 @@
         "output": "输出",
         "expand": "展开",
         "collapse": "收起",
-        "more_lines": "还有 {n} 行",
-        "loading": "加载中…",
-        "load_failed": "加载失败，点此重试"
+        "more_lines": "还有 {n} 行"
       },
       "composer": {
         "placeholder": "请在这里输入内容 (⁰▿⁰)",

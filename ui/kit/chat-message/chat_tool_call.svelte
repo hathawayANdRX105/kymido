@@ -1,9 +1,12 @@
 <script lang="ts">
 	// 工具调用的展开内容：输入在上、输出在下，装在同一个面板里。
 	// 输入按参数条目分行（过长折行），文字比输出亮一档（text-foreground vs text-foreground/70）。
-	// 折叠态只显示前几行（输入 7 行 / 输出 10 行）；历史消息只带预览，展开时才向后端要全文。
+	// 折叠态只显示前几行（输入 7 行 / 输出 10 行）；历史消息只带预览，
+	// 点「还有 N 行」后的三角按钮（ActionIcon）时才向后端取全文，加载中该按钮转圈。
 	import { cn } from '$helper/utils.js'
 	import { formatKey, t } from '$i18n/index.svelte.js'
+	import { ActionIcon } from '$kit/action-icon/index.js'
+	import { Icon } from '$ui/icon/index.js'
 	import { Spinner } from '$ui/icon/animated/spinner/index.js'
 	import { previewLines, splitLines, toolInputText } from './tool_summary.js'
 	import type { ChatToolCall, ChatToolDetailLoader } from './types.js'
@@ -22,13 +25,11 @@
 
 	interface SectionState {
 		open: boolean
-		loading: boolean
-		failed: boolean
 		full: string | null
 	}
 
-	let inputView = $state<SectionState>({ open: false, loading: false, failed: false, full: null })
-	let outputView = $state<SectionState>({ open: false, loading: false, failed: false, full: null })
+	let inputView = $state<SectionState>({ open: false, full: null })
+	let outputView = $state<SectionState>({ open: false, full: null })
 
 	const inputText = $derived(toolInputText(tool) ?? '')
 	const outputText = $derived(tool.output ?? '')
@@ -48,9 +49,9 @@
 		outputView.open ? (outputView.full ?? outputText) : previewLines(outputText, OUTPUT_PREVIEW_LINES),
 	)
 
+	/** 三角按钮的动作：收起；或展开（只有预览时先向后端取全文）。 */
 	async function toggle(key: 'input' | 'output'): Promise<void> {
 		const view = key === 'input' ? inputView : outputView
-		if (view.loading) return
 		if (view.open) {
 			view.open = false
 			return
@@ -60,40 +61,32 @@
 			view.open = true
 			return
 		}
-		view.loading = true
-		view.failed = false
-		try {
-			const detail = await onloaddetail(tool.id)
-			if (detail?.toolInput != null) inputView.full = detail.toolInput
-			if (detail?.toolOutput != null) outputView.full = detail.toolOutput
-			view.open = true
-		} catch {
-			view.failed = true
-		} finally {
-			view.loading = false
-		}
+		const detail = await onloaddetail(tool.id)
+		if (detail?.toolInput != null) inputView.full = detail.toolInput
+		if (detail?.toolOutput != null) outputView.full = detail.toolOutput
+		view.open = true
 	}
 </script>
 
 {#snippet foldbar(kind: 'input' | 'output', view: SectionState, remaining: number)}
-	<button
-		type="button"
-		class="flex min-h-10 w-full items-center gap-1.5 px-2.5 pt-1 pb-2 text-left text-xs text-foreground/70"
-		onclick={() => void toggle(kind)}
-	>
-		{#if view.loading}
-			<Spinner size={12} class="animate-spin" />
-			<span>{t('kit.chat.tool.loading')}</span>
-		{:else if view.failed}
-			<span class="text-destructive">{t('kit.chat.tool.load_failed')}</span>
-		{:else if view.open}
-			<span>{t('kit.chat.tool.collapse')}</span>
-		{:else}
-			<Spinner size={12} class="animate-spin" />
+	<div class="flex min-h-10 items-center gap-1.5 px-2.5 pt-1 pb-2 text-xs text-foreground/70">
+		{#if !view.open}
 			<span>{formatKey('kit.chat.tool.more_lines', { n: remaining })}</span>
-			<span class="text-foreground/80">{t('kit.chat.tool.expand')}</span>
 		{/if}
-	</button>
+		<ActionIcon
+			class="rounded-md p-0"
+			size="icon-sm"
+			action={() => toggle(kind)}
+			ariaLabel={view.open ? t('kit.chat.tool.collapse') : t('kit.chat.tool.expand')}
+		>
+			{#snippet idle()}
+				<Icon name={view.open ? 'caret-down' : 'caret-right'} size={14} />
+			{/snippet}
+			{#snippet loading()}
+				<Spinner size={14} class="animate-spin" />
+			{/snippet}
+		</ActionIcon>
+	</div>
 {/snippet}
 
 {#if inputText || outputText}
