@@ -25,7 +25,7 @@
 			aria-label="error"
 		>
 			<span class="min-w-0 flex-1 truncate text-xs leading-none text-muted-foreground" title={detail}>
-				<span class="font-medium text-destructive">error</span>{#if headline}{' • '}{headline}{/if}
+				<span class="font-medium text-destructive">error</span>{#if headline}<span class="mx-1">•</span>{headline}{/if}
 			</span>
 		</Collapsible.Trigger>
 		<Collapsible.Content forceMount class="max-w-full min-w-0 overflow-hidden">
