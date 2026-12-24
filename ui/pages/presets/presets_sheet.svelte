@@ -19,6 +19,7 @@
 	import { PresetsStore } from './hooks.svelte.js'
 	import PresetCard from './preset_card.svelte'
 	import { presetsMenu } from './presets_menu.svelte.js'
+	import { useDetail } from '$shell/detail.svelte.js'
 
 	const store = new PresetsStore()
 	let kindId = $state<string>(PRESET_KINDS[0].kind)
@@ -90,9 +91,24 @@
 			busy = false
 		}
 	}
+	// 移动端 FormDialog 走 DetailPane（z-30，在 .mobile-stage 内），抽屉是 body 上的 z-50；
+	// 编辑时必须收起抽屉，否则编辑面板被盖住——与模型抽屉同样的 open/detail 交接。
+	function tryUseDetail() {
+		try {
+			return useDetail()
+		} catch {
+			return null
+		}
+	}
+	const detail = tryUseDetail()
+	const detailOpen = $derived(detail?.open ?? false)
+	function setSheetOpen(value: boolean): void {
+		if (detailOpen && !value) return
+		presetsMenu.open = value
+	}
 </script>
 
-<Sheet.Root bind:open={presetsMenu.open}>
+<Sheet.Root bind:open={() => presetsMenu.open && !detailOpen, setSheetOpen}>
 	<Sheet.Content side="bottom" showCloseButton={false} bottomHeight={SHEET_BOTTOM_HEIGHT} grabber={false} class="gap-0 p-0">
 		<Sheet.Title class="sr-only">{t('relay.presets.title')}</Sheet.Title>
 		<DrawerHeader

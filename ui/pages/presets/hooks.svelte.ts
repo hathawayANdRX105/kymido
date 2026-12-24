@@ -1,4 +1,4 @@
-// 预设页状态：按种类加载、创建、改内容与删除。
+// 预设抽屉状态：按种类加载、创建、改内容与删除。
 import {
 	createPreset,
 	deletePreset,

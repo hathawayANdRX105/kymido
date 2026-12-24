@@ -404,7 +404,7 @@
 				activeId={tab}
 				onselect={selectTab}
 				ariaLabel={t('harness.models.title')}
-				close={() => (open = false)}
+				close={isMobile ? () => (open = false) : undefined}
 			>
 				{#snippet actions()}
 					{#if tab === 'models'}

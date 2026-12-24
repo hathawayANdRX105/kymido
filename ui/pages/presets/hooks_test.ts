@@ -66,7 +66,7 @@ describe('PresetsStore', () => {
 	it('update 与 remove 调用对应端点并重新加载', async () => {
 		mocks.listPresets.mockResolvedValue([])
 		const store = new PresetsStore()
-		await store.load('aliases.routing')
+		await store.load('channels.headers')
 		mocks.updatePreset.mockResolvedValueOnce(row('a'))
 		mocks.deletePreset.mockResolvedValueOnce(undefined)
 
@@ -75,7 +75,7 @@ describe('PresetsStore', () => {
 		await store.remove('a')
 		expect(mocks.deletePreset).toHaveBeenCalledWith('a')
 		expect(mocks.listPresets).toHaveBeenCalledTimes(3)
-		expect(mocks.listPresets).toHaveBeenLastCalledWith('aliases.routing')
+		expect(mocks.listPresets).toHaveBeenLastCalledWith('channels.headers')
 	})
 
 	it('加载失败进入错误态并结束 loading', async () => {

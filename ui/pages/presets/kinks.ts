@@ -1,5 +1,5 @@
 // 预设种类注册表：每个种类只声明格式、套用方式、文案与导航图标。
-// 新增一种预设时在这里加一条即可，页面、导航与选择器都从这里派生。
+// 新增一种预设时在这里加一条即可，抽屉的种类 tab 与文案从这里派生。
 import type { PresetFormat } from '$api'
 import type { NavigationIconName } from '$ui/icon/catalog.js'
 
