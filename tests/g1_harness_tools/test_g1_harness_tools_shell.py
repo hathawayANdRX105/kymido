@@ -12,7 +12,14 @@ from g1_harness_tools.platform_profile import PlatformProfile
 from g1_harness_tools.preset import ToolName, UsagePreset
 from g1_harness_tools.shell.bash import BashTool, describe_bash
 from g1_harness_tools.shell.discovery import find_bash, find_pwsh
-from g1_harness_tools.shell.execute import Executable, HostOs, Interpreter
+from g1_harness_tools.shell.execute import (
+    DEFAULT_TIMEOUT_MS,
+    MAX_TIMEOUT_MS,
+    Executable,
+    HostOs,
+    Interpreter,
+    _timeout_ms,
+)
 from g1_harness_tools.shell.pwsh import PwshTool, command_args
 
 
@@ -107,6 +114,17 @@ def test_bash_timeout_override(bash_shell: Executable, tmp_path: Path) -> None:
     tool = BashTool(bash_shell)
     res = tool.invoke(Call("c1", "bash", '{"command":"sleep 5","timeout":1000}'), Env(str(tmp_path)))
     assert res.failed and "timed out after 1000ms" in res.output
+
+
+def test_timeout_override_bounds() -> None:
+    """timeout 非正数、布尔或非整数回落默认，超过上限按上限。"""
+    assert _timeout_ms(Call("c1", "bash", "{}")) == DEFAULT_TIMEOUT_MS
+    assert _timeout_ms(Call("c1", "bash", '{"timeout":0}')) == DEFAULT_TIMEOUT_MS
+    assert _timeout_ms(Call("c1", "bash", '{"timeout":-5}')) == DEFAULT_TIMEOUT_MS
+    assert _timeout_ms(Call("c1", "bash", '{"timeout":true}')) == DEFAULT_TIMEOUT_MS
+    assert _timeout_ms(Call("c1", "bash", '{"timeout":"1000"}')) == DEFAULT_TIMEOUT_MS
+    assert _timeout_ms(Call("c1", "bash", '{"timeout":120000}')) == 120000
+    assert _timeout_ms(Call("c1", "bash", '{"timeout":99999999}')) == MAX_TIMEOUT_MS
 
 
 def test_pwsh_tool_requires_command(tmp_path: Path) -> None:

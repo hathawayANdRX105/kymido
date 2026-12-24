@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 from dataclasses import dataclass
@@ -49,8 +50,6 @@ def _decode_limited(data: bytes, limit: int) -> tuple[str, bool]:
 
 def _timeout_ms(call: Call) -> int:
     """调用可传 timeout（毫秒）覆盖默认 180000 毫秒（3 分钟）；非正数回落默认，超过上限按上限。"""
-    import json
-
     try:
         args = json.loads(call.arguments)
     except (ValueError, TypeError):

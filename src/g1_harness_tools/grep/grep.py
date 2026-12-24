@@ -8,7 +8,8 @@
 
 预算与输出格式（两条路径共用）：
 - match 行为 `path:line: text`，context 行为 `path-line- text`，上下文组之间
-  输出 `--`；全局最多 200 条、64 KiB，超限在末尾追加恢复建议；
+  输出 `--`；全局最多 limit 条（默认与上限 200，上下文行也计入）、
+  64 KiB，超限在末尾追加恢复建议；
 - 默认跳过隐藏路径与 .gitignore 命中的路径；`include_hidden_and_ignored=true`
   时两者都纳入，但仍排除 `.git`、`node_modules`、`zig-cache`、`.zig-cache`
   及常见二进制扩展名；
@@ -47,7 +48,7 @@ TOOL_DESCRIPTION = (
     "Every call MUST include pattern (regex), path (file or directory inside the session cwd), and glob (candidate-file filter). "
     "Directories are searched recursively; glob filters files, not directory traversal, so narrow path first. "
     "Example: {\"pattern\":\"TODO\",\"path\":\"src/tool\",\"glob\":\"*.py\"}. "
-    "Optional: fixed_strings=true matches literal text; context=N adds surrounding lines; limit=N caps returned matching lines (default 200); "
+    "Optional: fixed_strings=true matches literal text; context=N adds surrounding lines; limit=N caps returned output lines including context (default 200); "
     "matching is case-insensitive by default, "
     "with case_insensitive=false for exact case. Directory traversal skips hidden and ignore-excluded entries by default; "
     "include_hidden_and_ignored=true includes both within the same path/glob, without lifting binary, size, or fixed directory exclusions. "
@@ -72,7 +73,7 @@ PARAMETERS = Parameters(
         ),
         Property("fixed_strings", Kind.BOOLEAN, "Optional. Treat pattern as literal text instead of a regex."),
         Property("context", Kind.INTEGER, "Optional. Include this many surrounding lines on each side; defaults to 0, maximum 100."),
-        Property("limit", Kind.INTEGER, "Optional. Maximum matching lines to return; defaults to 200, which is also the cap."),
+        Property("limit", Kind.INTEGER, "Optional. Maximum output lines to return (context lines included); defaults to 200, which is also the cap."),
         Property("case_insensitive", Kind.BOOLEAN, "Match without case sensitivity; defaults to true."),
         Property(
             "include_hidden_and_ignored",

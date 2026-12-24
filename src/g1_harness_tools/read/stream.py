@@ -194,7 +194,7 @@ def _count_lines(contents: str) -> int:
 
 
 def _validate_request(request: Request, total_lines: int) -> None:
-    if request.offset == 0 or (request.limit is not None and request.limit == 0):
+    if request.offset < 1 or (request.limit is not None and request.limit < 1):
         raise FileError("InvalidRange", file_version.range_error_message(file_version.RangeError("InvalidRange")))
     if total_lines == 0:
         if request.allow_empty and request.offset == 1 and request.limit is None:
