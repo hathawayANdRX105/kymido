@@ -118,8 +118,8 @@ def test_limit_caps_returned_matches(tmp_path: Path, monkeypatch: pytest.MonkeyP
 
 
 def test_rejects_invalid_regex_and_outside_cwd(tmp_path: Path) -> None:
-    """非法正则与 cwd 越界都显式失败，越界消息固定。"""
-    res = invoke(Env(str(tmp_path)), '{"pattern":"(?=needle)","path":".","glob":"**/*"}')
+    """非法正则（两种引擎都不接受）与 cwd 越界都显式失败，越界消息固定。"""
+    res = invoke(Env(str(tmp_path)), '{"pattern":"(","path":".","glob":"**/*"}')
     assert res.failed
     res = invoke(Env(str(tmp_path)), '{"pattern":"needle","path":"../outside","glob":"**/*"}')
     assert res.failed and res.output == "path is outside the session cwd"
