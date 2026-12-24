@@ -105,7 +105,9 @@
 			{#if inputText}
 				<pre
 					class={cn(
-						'max-h-57 w-full overflow-auto px-2.5 pt-2 font-mono text-xs leading-5 [overflow-wrap:anywhere] whitespace-pre-wrap text-foreground',
+						'max-h-57 w-full px-2.5 pt-2 font-mono text-xs leading-5 [overflow-wrap:anywhere] whitespace-pre-wrap text-foreground',
+						/* 折叠时只截断不滚动（长行折行数超了也不出滚动条）；展开后才可滚。 */
+						inputView.open ? 'overflow-auto' : 'overflow-hidden',
 						inputRemaining === 0 && 'pb-2',
 					)}>{inputShown}</pre>
 				{#if inputRemaining > 0}
@@ -115,7 +117,8 @@
 			{#if outputText}
 				<pre
 					class={cn(
-						'max-h-57 w-full overflow-auto px-2.5 pt-2 font-mono text-xs leading-5 [overflow-wrap:anywhere] whitespace-pre-wrap text-foreground/70',
+						'max-h-57 w-full px-2.5 pt-2 font-mono text-xs leading-5 [overflow-wrap:anywhere] whitespace-pre-wrap text-foreground/70',
+						outputView.open ? 'overflow-auto' : 'overflow-hidden',
 						inputText && 'border-t border-border',
 						outputRemaining === 0 && 'pb-2',
 					)}>{outputShown}</pre>
