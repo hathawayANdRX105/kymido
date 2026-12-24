@@ -102,6 +102,13 @@ def test_bash_missing_command_reports_failed(tmp_path: Path) -> None:
     assert res.failed
 
 
+def test_bash_timeout_override(bash_shell: Executable, tmp_path: Path) -> None:
+    """timeout 参数（毫秒）覆盖默认超时，超时消息带毫秒值。"""
+    tool = BashTool(bash_shell)
+    res = tool.invoke(Call("c1", "bash", '{"command":"sleep 5","timeout":1000}'), Env(str(tmp_path)))
+    assert res.failed and "timed out after 1000ms" in res.output
+
+
 def test_pwsh_tool_requires_command(tmp_path: Path) -> None:
     """pwsh 缺少 command 参数时返回 failed。"""
     tool = PwshTool(Executable("pwsh", Interpreter.POWERSHELL))

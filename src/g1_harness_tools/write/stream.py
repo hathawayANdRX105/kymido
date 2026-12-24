@@ -59,22 +59,22 @@ class _LineScan:
         self.prefix_ends_newline = False
         self.prefix_width = 0
         self.terminated = False
-        if requested is None or requested.start_line == 1:
+        if requested is None or requested.offset == 1:
             self.start_offset = 0
-        if requested is not None and requested.line_count == 0 and requested.start_line == 1:
+        if requested is not None and requested.limit == 0 and requested.offset == 1:
             self.end_offset = 0
         if requested is None:
             self.start_offset = 0
 
     def _capture_start(self, next_line_offset: int, prefix_ends_newline: bool, prefix_width: int) -> None:
-        """新行起点：若正是请求的 start_line，记录区间起点。"""
+        """新行起点：若正是请求的 offset，记录区间起点。"""
         if self.requested is None:
             return
-        if self.start_offset is None and self.line_number == self.requested.start_line:
+        if self.start_offset is None and self.line_number == self.requested.offset:
             self.start_offset = next_line_offset
             self.prefix_ends_newline = prefix_ends_newline
             self.prefix_width = prefix_width
-        if self.requested.line_count == 0 and self.start_offset is not None:
+        if self.requested.limit == 0 and self.start_offset is not None:
             self.end_offset = self.start_offset
 
     def on_newline(self, absolute_newline: int, crlf: bool) -> None:
@@ -82,8 +82,8 @@ class _LineScan:
         requested = self.requested
         if requested is not None and self.start_offset is not None and self.selected_newline is None and absolute_newline >= self.start_offset:
             self.selected_newline = "\r\n" if crlf else "\n"
-        if requested is not None and requested.line_count > 0 and self.line_number >= requested.start_line:
-            if self.line_number - requested.start_line == requested.line_count - 1:
+        if requested is not None and requested.limit > 0 and self.line_number >= requested.offset:
+            if self.line_number - requested.offset == requested.limit - 1:
                 self.end_offset = absolute_newline + 1
         self.total_lines += 1
         self.line_number += 1
@@ -99,8 +99,8 @@ class _LineScan:
         width = 2 if self.last_newline == "\r\n" else (1 if self.line_start > 0 else 0)
         self._capture_start(self.line_start, prefix_ends_newline=self.line_start > 0, prefix_width=width)
         requested = self.requested
-        if requested is not None and requested.line_count > 0 and self.line_number >= requested.start_line:
-            if self.line_number - requested.start_line == requested.line_count - 1:
+        if requested is not None and requested.limit > 0 and self.line_number >= requested.offset:
+            if self.line_number - requested.offset == requested.limit - 1:
                 self.end_offset = self.size
 
 
@@ -155,28 +155,28 @@ def scan(fd: int, identity: file_version.Identity, size: int, requested: Range |
         )
 
     # 校验请求范围落在文件内（写入：不允许越界，允许在 EOF 之后一行插入）。
-    if requested.start_line == 0:
+    if requested.offset == 0:
         raise line_range.RangeError("InvalidRange")
-    skipped = requested.start_line - 1
+    skipped = requested.offset - 1
     if skipped > state.total_lines:
         raise line_range.RangeError("RangeOutOfBounds")
-    if requested.line_count > state.total_lines - skipped:
+    if requested.limit > state.total_lines - skipped:
         raise line_range.RangeError("RangeOutOfBounds")
-    if state.start_offset is None and requested.start_line == state.total_lines + 1:
+    if state.start_offset is None and requested.offset == state.total_lines + 1:
         state.start_offset = size
         state.prefix_ends_newline = state.terminated
         state.prefix_width = len(state.last_newline) if state.terminated else 0
     start = state.start_offset
     if start is None:
         raise line_range.RangeError("RangeOutOfBounds")
-    end = state.end_offset if requested.line_count > 0 else start
+    end = state.end_offset if requested.limit > 0 else start
     if end is None or end < start:
         raise line_range.RangeError("RangeOutOfBounds")
-    span = line_range.Span(start, end, requested.start_line, requested.line_count)
+    span = line_range.Span(start, end, requested.offset, requested.limit)
     suffix_empty = end == size
     return Plan(
         span=span,
-        prefix_trim_bytes=min(state.prefix_width, start) if requested.line_count > 0 and suffix_empty and not state.terminated else 0,
+        prefix_trim_bytes=min(state.prefix_width, start) if requested.limit > 0 and suffix_empty and not state.terminated else 0,
         digest=digest,
         newline=state.selected_newline or state.last_newline,
         prefix_ends_newline=state.prefix_ends_newline,

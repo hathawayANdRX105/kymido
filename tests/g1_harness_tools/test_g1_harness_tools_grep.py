@@ -104,6 +104,19 @@ def test_global_quota_truncates_in_order(tmp_path: Path) -> None:
     assert "[truncated: more matches exist]" in res.output
 
 
+@pytest.mark.parametrize("use_rg", ["1", "0"])
+def test_limit_caps_returned_matches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, use_rg: str) -> None:
+    """limit 限制返回的匹配行数并标记截断；快路径与回退路径一致。"""
+    monkeypatch.setenv("KYMIDO_GREP_USE_RG", use_rg)
+    write(tmp_path, "lines.txt", "needle\nneedle\nneedle\nneedle\n")
+    res = invoke(Env(str(tmp_path)), '{"pattern":"needle","path":".","glob":"*.txt","limit":2}')
+    assert not res.failed
+    lines = res.output.splitlines()
+    assert lines[:2] == ["lines.txt:1: needle", "lines.txt:2: needle"]
+    assert "lines.txt:3:" not in res.output
+    assert "[truncated: more matches exist]" in res.output
+
+
 def test_rejects_invalid_regex_and_outside_cwd(tmp_path: Path) -> None:
     """非法正则与 cwd 越界都显式失败，越界消息固定。"""
     res = invoke(Env(str(tmp_path)), '{"pattern":"(?=needle)","path":".","glob":"**/*"}')

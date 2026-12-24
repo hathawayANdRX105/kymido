@@ -25,7 +25,7 @@ def replace(contents: str, rng: Range, replacement: str) -> str:
     prefix = contents[: span.start]
     suffix = contents[span.end :]
 
-    if rng.line_count > 0 and replacement == "" and suffix == "" and not terminated:
+    if rng.limit > 0 and replacement == "" and suffix == "" and not terminated:
         if prefix.endswith("\r\n"):
             prefix = prefix[:-2]
         elif prefix.endswith("\n"):
