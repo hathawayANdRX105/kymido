@@ -9,9 +9,6 @@
 
 	let { part, active }: { part: ChainPart; active: boolean } = $props()
 
-	// 摘要行紧跟最新进度，切换动画比展开区更快。
-	const SUMMARY_TRANSITION_MS = 200
-
 	const toolText = $derived.by(() => {
 		if (part.type !== 'tool') return ''
 		const content = toolContent(part.tool)
@@ -22,14 +19,14 @@
 
 {#if part.type === 'reasoning'}
 	<span class="flex min-w-0 items-center">
-		<ReasoningTicker text={part.text} {active} duration={SUMMARY_TRANSITION_MS} />
+		<ReasoningTicker text={part.text} {active} />
 	</span>
 {:else if part.type === 'text'}
 	<span class="flex min-w-0 items-center">
-		<TextTicker text={part.text} {active} duration={SUMMARY_TRANSITION_MS} />
+		<TextTicker text={part.text} {active} />
 	</span>
 {:else}
 	<span class="flex min-w-0 items-center">
-		<BlurLine text={toolText} keyValue={toolText} duration={SUMMARY_TRANSITION_MS} />
+		<BlurLine text={toolText} keyValue={toolText} />
 	</span>
 {/if}
