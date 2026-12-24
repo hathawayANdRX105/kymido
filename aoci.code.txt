@@ -274,16 +274,11 @@ en.json[EL7L]: F:Provides the English message catalogue for every console page |
 zh.json[EL7L]: F:Provides the Chinese message catalogue for every console page | R:code:ui/i18n/index.svelte.ts | A:- | S:Key sets must match the English catalogue, because a missing key falls back to the raw key name on screen; the composer placeholder uses a kaomoji face with the old one kept as a comment
 
 ===/<repository>/ui/icon/animated/===
-index.ts[LA4T]: F:Re-exports the animated icon components, the spinner and the thinking orb with their types | R:code:ui/icon/animated/spinner/index.ts,code:ui/icon/animated/thinking-orb/index.ts | A:- | S:-
+index.ts[LA3T]: F:Re-exports the animated icon components with their types | R:code:ui/icon/animated/spinner/index.ts | A:- | S:-
 
 ===/<repository>/ui/icon/animated/spinner/===
 index.ts[LA3T]: F:Re-exports the inline Spinner component as the family entry | R:code:ui/icon/animated/spinner/spinner.svelte | A:- | S:-
 spinner.svelte[EA3T]: F:Renders the single shared inline progress spinner stroke | R:code:ui/icon/animated/spinner/index.ts | A:- | S:Buttons and dock menus share this one SVG
-
-===/<repository>/ui/icon/animated/thinking-orb/===
-index.ts[LA4T]: F:Re-exports the ThinkingOrb component, its phase mapping and the runeglow option types | R:code:ui/icon/animated/thinking-orb/thinking_orb.svelte,code:ui/icon/animated/thinking-orb/mapping.ts | A:- | S:-
-mapping.ts[EA4T]: F:Maps each chat activity phase to its runeglow orb animation state | R:code:ui/icon/animated/thinking-orb/thinking_orb.svelte | A:- | S:Swapping an animation means editing this one table; done, stopped and idle all share the breathing state
-thinking_orb.svelte[EA5T]: F:Renders the runeglow canvas dot-orb thinking indicator | R:code:ui/icon/animated/thinking-orb/mapping.ts | A:- | S:runeglow is a reviewed one-component exception to the animation policy; the effect destroys the animation loop on unmount
 
 ===/<repository>/ui/icon/cat/bongo/===
 cat_bongo.svelte[EA5S]: F:Animates two cat paws alternating on keyboard keys | R:code:ui/icon/cat/index.ts | A:- | S:The tap loop stops and resets whenever the icon leaves the viewport, the page hides, or reduced motion is on

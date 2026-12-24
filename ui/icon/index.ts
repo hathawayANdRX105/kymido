@@ -1,6 +1,6 @@
 // 图标族统一入口：普通字形与 LLM 标记的公共出口。
 // 猫形与动图各有独立入口（./cat/index.js、./animated/index.js），
-// 避免普通图标消费方连带打包猫形与思考球。
+// 避免普通图标消费方连带打包猫形与转圈等动图。
 export { GlyphSlot, Icon, ActionIcon, DataIcon, NavigationIcon } from './common/index.js'
 export { LlmIcon, modelIcon } from './llm/index.js'
 export { default as DomainIcon } from './domain_icon.svelte'
