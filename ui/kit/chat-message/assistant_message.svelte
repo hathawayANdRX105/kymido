@@ -230,6 +230,14 @@
 							{children}
 						</ChainEntry>
 					{/each}
+					<!-- 列表末尾的折叠按钮：滚到底也能直接收起，不用再滚回顶部。 -->
+					<button
+						type="button"
+						class="flex w-full items-center justify-center rounded-md py-1.5 text-xs text-muted-foreground"
+						onclick={() => (chainOpenChoice = null)}
+					>
+						{t('kit.chat.collapse_chain')}
+					</button>
 				</ChainOfThoughtContent>
 			{/if}
 		</ChainOfThought>

@@ -1383,6 +1383,7 @@
       "copied": "Copied",
       "worked": "Finished",
       "chain": "Work log",
+      "collapse_chain": "Collapse",
       "think_count": "Think {n}",
       "tool_count": "Tool {n}",
       "tool_failed_count": "Failed {n}",

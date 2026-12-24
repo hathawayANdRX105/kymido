@@ -320,7 +320,10 @@
 		background-color: transparent;
 		pointer-events: none;
 	}
-	.chat-composer-footer :global(*) {
+	/* 只有输入区外框本身可点（里面的输入框、按钮随之继承）；透明包裹层
+	   保持穿透，不再当蒙版挡住背后会话里的按钮。锚点按钮、排队行等
+	   在 chat_composer_panel 里自带 pointer-events-auto。 */
+	.chat-composer-footer :global(.composer-beam) {
 		pointer-events: auto;
 	}
 	@media (max-width: 767px) {

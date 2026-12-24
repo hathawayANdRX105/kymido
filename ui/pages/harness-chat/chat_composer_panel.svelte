@@ -32,7 +32,7 @@
 <div class="mx-auto w-full max-w-3xl">
 	{#if error}
 		<div
-			class="mb-2 flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+			class="pointer-events-auto mb-2 flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
 			role="alert"
 		>
 			<Icon name="alert-circle" size={14} class="mt-0.5 shrink-0" />
@@ -40,7 +40,7 @@
 		</div>
 	{/if}
 	{#if queued.length > 0}
-		<div class="mb-1.5 flex max-h-28 flex-col gap-1 overflow-y-auto">
+		<div class="pointer-events-auto mb-1.5 flex max-h-28 flex-col gap-1 overflow-y-auto">
 			{#each queued as item, i (i)}
 				<div
 					class="flex items-center gap-2 rounded-lg border border-border/50 bg-muted/25 px-2 py-1 text-[0.68rem] text-muted-foreground"

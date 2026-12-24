@@ -9,6 +9,7 @@
 	import { Icon, type IconName } from '$ui/icon/index.js'
 	import { cn } from '$helper/utils.js'
 	import * as Collapsible from '$kit/collapsible/index.js'
+	import { getChainOfThoughtContext } from './chain_of_thought_context.svelte.js'
 
 	interface ChainOfThoughtStepProps extends HTMLAttributes<HTMLDivElement> {
 		icon?: IconName
@@ -22,6 +23,7 @@
 		/** false 时不渲染折叠触发器与面板，只显示摘要行（如思考过程单行播报）。 */
 		expandable?: boolean
 		class?: string
+		delay?: number
 	}
 
 	let {
@@ -33,9 +35,12 @@
 		children,
 		expandable = true,
 		class: className,
+		delay,
 		...restProps
 	}: ChainOfThoughtStepProps = $props()
 
+	const context = getChainOfThoughtContext()
+	let isVisible = $state(false)
 	// 本步骤自己的开合状态；不可折叠时不渲染触发器，状态保持 false。
 	let stepOpen = $state(false)
 
@@ -45,13 +50,31 @@
 		pending: 'text-muted-foreground/50',
 	}
 
+	$effect(() => {
+		if (context.isOpen) {
+			const timer = setTimeout(() => {
+				isVisible = true
+			}, delay ?? 0)
+			return () => clearTimeout(timer)
+		} else {
+			isVisible = false
+		}
+	})
+
 	const reduceMotion =
 		typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 </script>
 
 <div
 	data-chain-step
-	class={cn('flex gap-2 text-sm', statusStyles[status], className)}
+	class={cn(
+		'flex gap-2 text-sm transition-[opacity,transform] duration-300 ease-out',
+		/* 条目多时：离屏条目不参与布局/绘制，展开长列表不再卡。 */
+		'[content-visibility:auto] [contain-intrinsic-size:auto_1.5rem]',
+		statusStyles[status],
+		isVisible ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0',
+		className,
+	)}
 	{...restProps}
 >
 	<div class="relative mt-0.5 flex size-4 shrink-0 justify-center">
