@@ -14,7 +14,6 @@
 	import type { AliasUpdateRequest, AliasRouting, ChannelDto } from '$api'
 	import AliasRoutingPanel from './alias_routing_panel.svelte'
 	import { initialRouting, routingIsValid } from './routing_model.js'
-	import PresetPicker from '$ui/pages/presets/preset_picker.svelte'
 	import type { AliasRow } from './view_model.js'
 
 	// Props：页面注入保存/删除回调与可选渠道列表（供路由面板）。
@@ -145,10 +144,6 @@ let originalRouting = ''
 			<Field.Field>
 				<Field.Description class="text-xs" for="alias-description">{t('relay.aliases.form.description_desc')}</Field.Description>
 				<Textarea id="alias-description" rows={3} bind:value={description} />
-				<PresetPicker
-					kind="aliases.description"
-					onapply={(preset) => (description = preset.body)}
-				/>
 			</Field.Field>
 			<Field.Field>
 				<Field.Description class="text-xs">{t('relay.aliases.form.icon_desc')}</Field.Description>
@@ -161,18 +156,6 @@ let originalRouting = ''
 			/>
 		</FormPanel>
 		<!-- 分层路由面板（别名持有的渠道/模型路由） -->
-		<div class="px-4">
-			<PresetPicker
-				kind="aliases.routing"
-				onapply={(preset) => {
-					try {
-						routing = JSON.parse(preset.body)
-					} catch (cause) {
-						error = cause instanceof Error ? cause.message : String(cause)
-					}
-				}}
-			/>
-		</div>
 		<AliasRoutingPanel bind:routing {channels} aliasName={name} disabled={busy} />
 
 		{#if error}

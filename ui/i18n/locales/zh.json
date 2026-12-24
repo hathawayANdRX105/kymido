@@ -1,362 +1,44 @@
 {
   "home": {
-    "faq": {
-      "ask": "去社区聊一聊",
-      "description": "从第一次调用到更多探索，这里有一些开始前的小提示。",
-      "eyebrow": "FAQ / 常见问题",
-      "harness": {
-        "answer": "Harness 面向 Agent 任务，会话中除了文本响应，还能展示工具调用与执行过程。它需要部署方启用并连接 Harness 运行时，未启用时不会出现工作台入口。",
-        "question": "Harness 和普通模型对话有什么不同？"
-      },
-      "models": {
-        "answer": "可用模型取决于当前部署接入的渠道、模型目录以及你的账户权益。主页示例不代表某个模型已接入，请以部署方提供的信息和实际调用权限为准。",
-        "question": "可以调用哪些模型？"
-      },
-      "start": {
-        "answer": "注册并登录后，可以先在控制台创建 API 密钥，再按部署方提供的网关地址与可用模型发起请求。也可以进入论坛，看看大家的使用经验。",
-        "question": "第一次使用 Kymido，从哪里开始？"
-      },
-      "tavern": {
-        "answer": "还不可以。酒馆是规划中的角色对话与故事创作空间，主页角色卡仅展示概念，不是已经上线的角色库或可用服务。当前可以在论坛交流相关想法。",
-        "question": "现在可以使用酒馆吗？"
-      },
-      "theme": {
-        "answer": "支持。主页为手机与桌面分别调整了布局，右上角可以随时切换深浅色模式和中英文；选择会保存在当前浏览器，下次打开时继续使用。",
-        "question": "支持手机和深浅色模式吗？"
-      },
-      "title": "你可能还想知道。",
-      "usage": {
-        "answer": "登录后进入控制台的“用量”页面，可以查看你的请求记录、Token 用量与消耗。额度与可用权限可在“权益”中查看，具体计费以当前部署的配置为准。",
-        "question": "在哪里查看请求与用量？"
-      }
-    },
-    "features": {
-      "eyebrow": "探索 KYMIDO",
-      "title": "从调用，到创造。",
-      "description": "不必把每件事放在同一个对话框。为不同的想法，找到合适的空间。",
-      "models": {
-        "name": "模型请求",
-        "label": "01 / 模型请求",
-        "status": "API 接入",
-        "title": "好模型，让想法有回应。",
-        "description": "通过统一的 API 密钥连接模型，在用量面板查看请求记录与消耗，让每一次调用都有迹可循。",
-        "action": "管理我的 API 密钥",
-        "preview": "模型 API 请求与流式响应示意",
-        "request": "一次模型请求",
-        "stream": "流式响应"
-      },
-      "harness": {
-        "label": "02 / HARNESS",
-        "status": "需启用运行时",
-        "title": "不止回答，动手完成。",
-        "description": "把任务交给 Agent，在会话里跟进思考、工具调用和执行过程。从一句需求，走向具体的行动。",
-        "action": "打开 Harness",
-        "login": "登录查看可用能力",
-        "unavailable": "当前部署未启用 Harness 运行时。",
-        "preview": "Harness 会话与工具执行步骤示意",
-        "session": "任务工作空间",
-        "prompt": "帮我整理这个项目的结构",
-        "step_one": "读取项目文件",
-        "step_two": "整理模块与关系",
-        "step_three": "生成改动说明",
-        "branch": "项目结构整理",
-        "context": "保留会话上下文"
-      },
-      "tavern": {
-        "name": "酒馆",
-        "label": "03 / 酒馆",
-        "status": "规划中",
-        "title": "换个角色，走进故事。",
-        "description": "为角色对话与故事创作留一张桌子。这里将成为想象力相遇的地方，让对话拥有不同的世界。",
-        "unavailable": "酒馆正在规划，暂未开放使用。",
-        "preview": "尚未上线的酒馆角色卡概念示意",
-        "scene": "故事的另一面",
-        "concept": "概念示意",
-        "character_label": "角色卡 / 001",
-        "character": "夜行旅人",
-        "character_description": "收集沿途故事的旅人",
-        "tag_one": "世界探索",
-        "tag_two": "自由叙事",
-        "dialogue": "“今晚，你想听一个怎样的故事？”"
-      },
-      "forum": {
-        "name": "论坛",
-        "label": "04 / 社区论坛",
-        "status": "一起交流",
-        "title": "好想法，值得被看见。",
-        "description": "聊聊模型体验，分享使用心得，或只是提出一个新问题。在频道与讨论里，找到同样好奇的人。",
-        "action": "去论坛逛逛",
-        "preview": "论坛频道与讨论主题示意",
-        "channel": "正在发生的讨论",
-        "topic_models": "你最近在用哪个模型？",
-        "topic_workflow": "分享我的 Agent 协作工作流",
-        "topic_ideas": "一个值得试试的新想法",
-        "tag_models": "模型交流 · 体验与发现",
-        "tag_workflow": "实践分享 · 一起动手",
-        "tag_ideas": "综合讨论 · 灵感碰撞"
-      }
-    },
-    "footer": {
-      "copied": "已复制",
-      "copy": "复制链接",
-      "note": "模型 · 协作 · 故事 · 社区",
-      "tagline": "让每一个想法，走得更远。"
-    },
-    "hero": {
-      "answer": "连接合适的模型，把问题拆解，让每一次探索都有新的进展。",
-      "answer_title": "给灵感一个落脚的地方",
-      "art_label": "KYMIDO / 工作空间",
-      "connect": "连接",
-      "create": "创造",
-      "description": "调用模型、与 Agent 协作、探索故事、交流灵感。Kymido 从一个统一的入口，连接你的 AI 日常。",
-      "diagram": "产品界面示意：模型接入 Kymido，连接 Agent 协作与社区创作。示例不是实时运行结果。",
-      "explore": "看看能做什么",
-      "eyebrow": "为每一个想法，连接更多可能",
-      "footer": "你的想法，你的节奏",
-      "idea": "灵感",
-      "note": "模型与社区已上线 · 更多创作场景持续生长",
-      "prompt": "让这个想法，再向前一步。",
-      "ready": "示例",
-      "start": "开启你的探索",
-      "task": "整理思路与下一步",
-      "title_one": "让想法，",
-      "title_two": "不止于对话。",
-      "window": "从一个想法开始"
-    },
-    "intro": {
-      "title": "一个空间，四种探索方式。"
-    },
     "nav": {
-      "console": "进入控制台",
-      "dark": "切换深色模式",
-      "faq": "常见问题",
-      "features": "探索功能",
-      "home": "主页",
-      "language": "Switch to English",
-      "light": "切换浅色模式",
-      "login": "登录",
-      "sections": "主页导航",
-      "start": "开始使用"
-    },
-    "preview": "界面示意",
-    "success": {
-      "cheer": "哈！",
-      "done": "搞定！"
+      "language": "Switch to English"
     }
   },
   "relay": {
-    "currency": {
-      "title": "货币",
-      "description": "管理汇率与展示精度",
-      "empty": "暂无货币",
-      "empty_hint": "新建一种货币以管理汇率。",
-      "card": {
-        "code": "代码",
-        "name": "名称",
-        "rate": "汇率",
-        "kind": "类型",
-        "enabled": "启用"
-      },
-      "dialog": {
-        "create_title": "新建货币",
-        "edit_title": "编辑货币"
-      },
-      "form": {
-        "code": "代码",
-        "code_desc": "货币代码是什么？",
-        "name_desc": "货币名称是什么？",
-        "symbol_desc": "符号是什么？",
-        "kind_desc": "货币类型是什么？",
-        "rate_desc": "内部汇率是多少？",
-        "precision_desc": "精度是多少？",
-        "remark_desc": "备注是什么？",
-        "name": "名称",
-        "symbol": "符号",
-        "kind": "类型",
-        "enabled": "启用",
-        "internalRate": "内部汇率",
-        "precision": "精度",
-        "precision_invalid": "法定货币的精度至少为 1。",
-        "rate_invalid": "汇率必须是有效数字。",
-        "remark": "备注"
-      },
-      "notice": {
-        "ok_disabled_suffix": "已停用",
-        "err_code_required": "请填写货币代码",
-        "err_fiat_precision": "法定货币的精度至少为 1。",
-        "err_fiat_symbol": "法定货币必须填写符号",
-        "err_rate_positive": "新建货币的汇率必须大于 0"
-      }
-    },
-    "redemptions": {
-      "notice": {
-        "disabled": "已停用",
-        "generated": "兑换码已生成"
-      },
-      "title": "兑换码",
-      "description": "生成并管理一次性兑换码。",
-      "search": "搜索兑换码",
-      "empty": "暂无兑换码",
-      "empty_hint": "生成的兑换码会显示在这里。",
-      "card": {
-        "created": "创建于",
-        "quota": "额度"
-      },
-      "dialog": {
-        "create_title": "生成兑换码"
-      },
-      "form": {
-        "count": "数量",
-        "count_desc": "生成多少个？",
-        "quota_desc": "每个兑换码多少额度？",
-        "count_required": "数量必须为 1 到 100 的整数",
-        "quota": "额度",
-        "quota_required": "额度必须大于 0"
-      }
-    },
-    "brand": {
-      "name": "Ferrite",
-      "subtitle": "管理控制台"
-    },
     "nav": {
       "group": {
-        "admin": "管理",
-        "console": "账户",
         "insights": "总览",
         "settings": "设置",
         "harness": "Harness",
-        "forum": "论坛",
         "presets": "预设"
       },
       "item": {
-        "aliases": "别名",
-        "channels": "渠道",
-        "currency": "货币",
-        "gw_health": "网关健康",
-        "leaderboard": "排行榜",
-        "models": "模型",
         "overview": "总览",
-        "redemptions": "兑换",
-        "rewards": "邀请",
-        "settings": "账户设置",
-        "subscriptions": "订阅",
-        "system": "系统",
-        "usage": "用量",
-        "users": "用户",
-        "keys": "密钥",
-        "harness_chat": "对话",
-        "forum": "论坛",
-        "products": "商品",
-        "grants": "权益"
+        "harness_chat": "对话"
       },
       "section": {
         "overview": "总览",
-        "console": "控制台",
-        "harness": "工作区",
-        "forum": "频道",
-        "presets": "预设种类"
+        "harness": "工作区"
       }
     },
     "common": {
       "section_details": "基本信息",
       "section_access": "访问控制",
-      "refresh": "刷新",
       "create": "创建",
       "save": "保存",
-      "cancel": "取消",
       "delete": "删除",
-      "edit": "编辑",
       "close": "完成",
-      "copy": "复制",
-      "enabled": "启用",
-      "disabled": "停用",
-      "unlimited": "不限额度",
-      "never": "永不过期",
-      "none": "—",
-      "default": "默认",
-      "total": "条",
       "processing": "处理中…",
       "help": "帮助",
-      "sections": "章节",
-      "range_slider": "滑块",
       "range_value": "精确值"
     },
-    "keys": {
-      "title": "密钥",
-      "description": "创建和管理 API 访问密钥",
-      "create": "创建密钥",
-      "metric": {
-        "total": "密钥总数",
-        "enabled": "启用中",
-        "disabled": "已停用",
-        "used": "已用额度"
-      },
-      "table": {
-        "title": "密钥列表",
-        "search": "搜索名称或密钥",
-        "name": "名称",
-        "expires": "过期",
-        "actions": "操作",
-        "empty": "还没有密钥",
-        "empty_hint": "点击右上角“创建密钥”生成第一把访问密钥。",
-        "regenerate": "重新生成密钥",
-        "key": "密钥",
-        "usage": "用量",
-        "copy_hint": "复制密钥预览；完整密钥仅创建时显示",
-        "copied": "已复制"
-      },
-      "form": {
-        "name": "名称",
-        "name_required": "请填写名称",
-        "name_desc": "这个密钥叫什么？",
-        "quota_desc": "允许使用多少额度？",
-        "expires_desc": "什么时候过期？",
-        "section_details": "基本信息",
-        "section_access": "访问控制",
-        "quota": "内部额度",
-        "quota_invalid": "额度必须是大于等于 0 的整数",
-        "unlimited": "不限额度",
-        "expires": "过期时间",
-        "status": "启用",
-        "quota_range_invalid": "额度需为 0–9007199254740991 的整数，留空为 0。"
-      },
-      "dialog": {
-        "create_title": "创建密钥",
-        "edit_title": "编辑密钥",
-        "delete_title": "删除密钥",
-        "delete_hint": "删除后使用该密钥的客户端会立即失效，且无法恢复。",
-        "secret_title": "保存密钥",
-        "secret_hint": "这是密钥明文，只显示一次；关闭后无法再次查看。"
-      },
-      "notice": {
-        "saved": "已保存",
-        "deleted": "已删除"
-      }
-    },
     "aliases": {
-      "title": "模型别名",
-      "description": "管理模型别名与按量定价",
-      "create": "新建别名",
-      "search": "搜索别名",
-      "metric": {
-        "total": "个别名",
-        "type_total": "别名"
-      },
-      "pricing_note": "定价仅展示后端现有字段：按量输入、输出、倍率和上下文；按次、缓存、区间计价暂无 API。",
-      "empty": "没有别名",
-      "empty_hint": "创建别名以设置路由模型的定价。",
-      "card": {
-        "edit_aria": "编辑别名",
-        "channels_count": "渠道 {count}",
-        "models_count": "模型 {count}"
-      },
       "dialog": {
         "edit_title": "编辑别名",
         "create_title": "新建别名",
         "delete_title": "删除别名",
         "delete_hint": "删除别名 {name}？此操作不可撤销。",
-        "delete_action": "删除此别名",
-        "help": "别名是一个模型入口，拥有独立的每千次令牌价格。"
+        "delete_action": "删除此别名"
       },
       "form": {
         "name": "别名",
@@ -371,38 +53,21 @@
         "model_type_desc": "模型类型是什么？",
         "context_window_desc": "上下文窗口多大？",
         "base_url_desc": "Base URL 是什么？",
-        "input_price_desc": "输入价格是多少？",
-        "output_price_desc": "输出价格是多少？",
-        "multiplier_desc": "倍率是多少？",
         "owner": "归属",
         "api_key": "API 密钥",
         "show_api_key": "显示 API 密钥",
         "hide_api_key": "隐藏 API 密钥",
         "model_type": "模型类型",
         "base_url": "Base URL",
-        "input_per_1k": "输入价格",
-        "output_per_1k": "输出价格",
         "context_window": "上下文窗口",
         "owner_required": "请填写归属",
         "api_key_required": "请填写 API 密钥",
         "base_url_invalid": "Base URL 必须是 http(s) 地址",
         "status": "启用",
-        "input": "输入价格 /1M",
-        "output": "输出价格 /1M",
-        "multiplier": "倍率",
         "context": "上下文窗口",
-        "price_invalid": "价格必须是非负数，倍率必须大于 0",
         "context_invalid": "上下文窗口必须是大于等于 0 的整数",
-        "price_note": "按次 / 缓存 / 区间计价后端暂无字段，本期不提供编辑。",
-        "context_range_invalid": "上下文窗口必须是 0 到 1100000 之间的整数，留空可清除。",
-        "pricing_invalid": "价格必须是有限的非负数。",
         "section_identity": "基本信息",
         "section_pricing": "接入地址"
-      },
-      "notice": {
-        "saved": "已保存",
-        "created": "已创建",
-        "deleted": "已删除"
       },
       "routing": {
         "add_model": "添加模型",
@@ -415,14 +80,11 @@
         "context_label": "上下文",
         "copy_route": "复制模型名",
         "decrease": "减少",
-        "drag_hint": "长按拖拽",
         "empty_tier": "此层还没有路由",
         "filter": "筛选",
         "increase": "增加",
         "invalid": "请至少添加一条路由，并使用不同的非负分层边界。",
         "models_empty": "没有匹配的模型",
-        "move_down": "下移路由",
-        "move_up": "上移路由",
         "p2c": "P2C",
         "p2c_desc": "按实时质量分数挑选最健康、最快上游。",
         "priority": "优先级",
@@ -430,11 +92,9 @@
         "priority_duplicate": "优先级 {value} 已被其他分层使用。",
         "priority_label": "优先级",
         "priority_preset": "将优先级设为 {value}",
-        "remove_route": "移除路由",
         "remove_tier": "移除层",
         "round_robin": "轮询",
         "round_robin_desc": "接着上一次的位置轮转，不每次都从头开始。",
-        "route_actions": "路由操作",
         "route_number": "路由 #{value}",
         "same_layer": "同层选择策略",
         "search_models": "搜索模型",
@@ -442,7 +102,6 @@
         "selector_desc": "选择该层内调度模型的挑选方式。",
         "sequential": "顺序",
         "sequential_desc": "每次都从本层顶部开始，按列表顺序往下请求。",
-        "settings": "层设置",
         "strategy_desc": "选择分层的区分方式",
         "tier_routes": "第 {tier} 层路由",
         "title": "模型路由",
@@ -450,157 +109,10 @@
         "weighted_random_desc": "在本层内均匀随机挑选；权重固定为 1，不再单独配置。"
       }
     },
-    "models": {
-      "title": "模型总览",
-      "description": "在这里查看你想使用的模型详情",
-      "search": "搜索模型",
-      "empty": "没有找到模型",
-      "empty_hint": "已发布的模型别名会显示在这里。",
-      "no_protocols": "未关联渠道",
-      "model_multiplier_label": "模型",
-      "channels": "{count} 个上游",
-      "requests": "请求数",
-      "tokens": "Token 用量",
-      "tps": "TPS",
-      "first_token": "首 Token",
-      "latency": "平均延迟",
-      "availability": "可用率",
-      "health": {
-        "healthy": "运行中",
-        "unstable": "波动",
-        "unavailable": "不可用"
-      },
-      "radar_title": "请求表现",
-      "radar_axis": {
-        "requests": "请求",
-        "tokens": "Tokens",
-        "tps": "TPS",
-        "first_token": "首 Token",
-        "latency": "延迟",
-        "availability": "可用率"
-      },
-      "open_model": "查看模型 {name}",
-      "performance": "请求表现",
-      "protocol": {
-        "openai": "OpenAI",
-        "anthropic": "Anthropic Messages",
-        "gemini": "Google Gemini",
-        "azure": "Azure OpenAI",
-        "passthrough": "自定义"
-      },
-      "detail": {
-        "demo_badge": "演示数据",
-        "performance": "运行时",
-        "metric": {
-          "tps": "有效吞吐速率",
-          "first_token": "首 Token 等待",
-          "availability": "渠道稳定性",
-          "latency": "平均请求耗时"
-        },
-        "sample_requests": "请求样本",
-        "sample_tokens": "Token 用量",
-        "pricing": {
-          "title": "定价",
-          "input": "输入 Token",
-          "output": "输出 Token",
-          "cache": "缓存 Token"
-        },
-        "consumption_title": "用量分布",
-        "histogram_title": "24 小时消耗",
-        "histogram_empty": "最近 24 小时暂无小时级用量",
-        "period": {
-          "day": "24 小时",
-          "week": "7 天内",
-          "month": "30 天内"
-        },
-        "back": "返回列表",
-        "info_title": "模型",
-        "charts_title": "数据图表",
-        "info": {
-          "owner": "提供方",
-          "type": "模型类型",
-          "context": "上下文窗口",
-          "output": "最大输出",
-          "channels": "关联渠道",
-          "updated": "更新日期"
-        },
-        "consumption": {
-          "total": "总 Token",
-          "composition": "Token 构成",
-          "input": "输入",
-          "cache": "缓存读取",
-          "output": "输出",
-          "cache_hit": "缓存命中率",
-          "cache_write": "缓存写入",
-          "breakdown": "查看 Token 构成"
-        }
-      },
-      "card": {
-        "summary": "支持 {protocols} 协议，连接 {count} 个上游渠道。",
-        "unconnected": "模型已收录，尚未关联上游渠道。",
-        "unknown_owner": "提供方未设置",
-        "copy_name": "复制模型名称",
-        "input_price": "输入",
-        "output_price": "输出"
-      },
-      "capability": {
-        "text": "文字",
-        "vision": "图形",
-        "video": "视频",
-        "tools": "工具",
-        "audio": "语音"
-      },
-      "unit": {
-        "tokens": "tokens"
-      }
-    },
     "channels": {
-      "title": "渠道",
-      "description": "管理上游渠道与探测指标",
-      "create": "新建渠道",
-      "search": "搜索渠道或模型",
-      "metric": {
-        "total": "个渠道",
-        "type_keys": "密钥",
-        "type_total": "渠道"
-      },
-      "card": {
-        "edit_aria": "编辑渠道",
-        "keys": "个密钥",
-        "stability": "稳定",
-        "latency_chart": "延迟趋势",
-        "status_chart": "探测状态",
-        "no_probe": "暂无探测记录",
-        "models": "模型",
-        "groups": "分组",
-        "cache_rate": "缓存率",
-        "probe_window": "最近 30 天，最多 30 次探测",
-        "success_rate": "成功率",
-        "tps": "TPS",
-        "tps_value": "{value}/s",
-        "usage": "用量",
-        "usage_window": "全部消费日志",
-        "probe_now": "测活",
-        "weight": "权重 {weight}",
-        "keys_count": "密钥 x{count}",
-        "models_count": "模型 x{count}",
-        "protocol": {
-          "chat": "Chat",
-          "response": "Response",
-          "message": "Message",
-          "gemini": "Gemini",
-          "passthrough": "Passthrough"
-        }
-      },
-      "empty": "没有渠道",
-      "empty_hint": "新建一个上游渠道作为模型接入配置。",
-      "unit": {
-        "tokens": "tokens"
-      },
       "dialog": {
         "create_title": "新建渠道",
-        "edit_title": "编辑渠道",
-        "help": "渠道聚合上游接入地址、多密钥、协议、自定义请求头与调度模型。"
+        "edit_title": "编辑渠道"
       },
       "form": {
         "name_required": "请填写渠道名称",
@@ -614,7 +126,6 @@
         "parse_action": "解析",
         "paste_placeholder": "粘贴上游配置文本，自动解析 Base URL 与密钥",
         "paste_desc": "可以粘贴渠道信息在此解析",
-        "paste_failed": "剪贴板读取失败，请手动粘贴",
         "keys_hint": "每行一个密钥，自动去重；创建时至少需要一个。",
         "keys_edit_hint": "上游渠道的密钥是什么？",
         "keys_required": "创建渠道至少需要一个密钥",
@@ -636,11 +147,6 @@
         "fetched_empty": "没有匹配的模型",
         "headers": "请求头",
         "headers_hint": "发往上游要带哪些自定义请求头？",
-        "header_preset": "套用请求头预设",
-        "header_add": "添加请求头",
-        "header_remove": "删除该请求头",
-        "header_name": "Header 名称",
-        "header_value": "Header 值",
         "test_model_desc": "用哪个模型做测活？",
         "test_model_search": "搜索模型",
         "test_model_empty": "没有匹配的模型",
@@ -653,16 +159,10 @@
         "monitor_empty": "暂无探活记录",
         "section_advanced": "测活",
         "models_route_note": "此处的映射用于提供可选上游模型；请在别名编辑器中配置路由分层和选择策略。"
-      },
-      "notice": {
-        "saved": "已保存",
-        "created": "已创建"
       }
     },
     "presets": {
       "title": "预设",
-      "search": "搜索预设",
-      "description": "管理可复用的文本与结构化配置预设",
       "format_label": "格式",
       "name": "预设名称",
       "name_desc": "这个预设叫什么？",
@@ -670,22 +170,12 @@
       "create": "新建预设",
       "create_title": "新建预设",
       "edit_title": "编辑预设",
-      "save": "保存",
-      "cancel": "取消",
       "edit": "编辑",
       "delete": "删除",
       "empty": "这个种类还没有预设",
-      "empty_hint": "新建一个预设供字段套用。",
-      "notice": {
-        "saved": "已保存",
-        "created": "已创建",
-        "deleted": "已删除"
-      },
       "kind": {
-        "descriptions": "别名描述",
         "headers": "请求头",
         "probe_prompt": "测活提示词",
-        "routing": "别名路由",
         "model_config": "模型配置"
       },
       "format": {
@@ -699,18 +189,12 @@
         "headers": "预设的请求头 JSON 对象是什么？",
         "json": "预设的 JSON 配置是什么？",
         "options": "预设的选项配置是什么？"
-      },
-      "picker": {
-        "apply": "套用预设",
-        "empty": "暂无预设",
-        "save_current": "存为预设"
       }
     },
     "overview": {
       "title": "总览",
       "description": "平台用量与消耗概览",
       "metric": {
-        "quota": "消耗",
         "calls": "请求",
         "total_usage": "总用量",
         "active_users": "使用人数"
@@ -718,22 +202,10 @@
       "footer": {
         "vs_previous": "较上一周期 {delta}",
         "no_baseline": "上一周期没有记录",
-        "window_quota": "近 {days} 天以来的消耗",
         "window_calls": "近 {days} 天以来的请求",
         "window_usage": "近 {days} 天以来的用量",
         "window_users": "近 {days} 天以来用过的用户",
         "users_capped": "用户数已触达统计上限 50"
-      },
-      "chart": {
-        "title": "消耗趋势",
-        "description": "近 {days} 天共 {total}",
-        "range_7": "近 7 天",
-        "range_30": "近 30 天",
-        "range_90": "近 90 天",
-        "others": "其他",
-        "unattributed": "未标注模型",
-        "empty": "该区间没有消耗记录",
-        "range_label": "时间区间"
       },
       "freshness": "数据截至 {date}",
       "refresh": "刷新数据",
@@ -741,417 +213,23 @@
         "metrics": "用量概览"
       }
     },
-    "subscriptions": {
-      "notice": {
-        "saved": "套餐已保存"
-      },
-      "title": "订阅套餐",
-      "description": "管理套餐价格与额度。",
-      "empty": "暂无套餐",
-      "empty_hint": "新建套餐以开始售卖订阅。",
-      "card": {
-        "price": "价格",
-        "quota": "额度"
-      },
-      "dialog": {
-        "create_title": "新建订阅",
-        "edit_title": "编辑订阅",
-        "delete_hint": "删除套餐“{name}”？此操作不可撤销。"
-      },
-      "form": {
-        "name": "名称",
-        "name_required": "请填写订阅名称",
-        "price": "价格",
-        "currency": "货币",
-        "duration": "天数",
-        "quota": "额度",
-        "maxPurchases": "每人限购",
-        "enabled": "启用",
-        "name_desc": "套餐名称是什么？",
-        "price_desc": "价格是多少？",
-        "currency_desc": "使用什么货币？",
-        "duration_desc": "有效期多少天？",
-        "quota_desc": "包含多少额度？",
-        "maxPurchases_desc": "每人最多购买多少次？",
-        "quota_invalid": "请输入大于等于 0 的有效额度。"
-      }
-    },
     "api": {
       "decode_failed": "响应不是合法 JSON",
-      "request_failed": "请求失败",
       "transport_failed": "网络请求失败",
       "session_expired": "登录已过期，请重新登录"
-    },
-    "gwHealth": {
-      "card": {
-        "cooldown": "剩余冷却",
-        "edit_aria": "渠道健康",
-        "slowStart": "缓启动系数"
-      },
-      "description": "查看渠道冷却与缓启动状态。",
-      "empty": "暂无渠道健康数据",
-      "empty_hint": "刷新以查看渠道健康数据。",
-      "notice": {
-        "refresh": "健康状态已刷新"
-      },
-      "refresh": "刷新",
-      "state": {
-        "cooling": "冷却中",
-        "ok": "就绪",
-        "slow_start": "缓启动"
-      },
-      "title": "网关健康"
-    },
-    "leaderboard": {
-      "col": {
-        "calls": "请求数",
-        "model": "模型",
-        "quota": "消耗",
-        "rank": "排名",
-        "tokens": "Token 数"
-      },
-      "description": "按用量查看模型排名。",
-      "empty": "暂无模型用量记录",
-      "refresh": "刷新",
-      "title": "排行榜"
-    },
-    "settings": {
-      "changePassword": "修改密码",
-      "description": "管理个人资料与偏好设置。",
-      "displayName": "显示名称",
-      "language": "语言",
-      "languageHint": "首选语言代码，如 en 或 zh。",
-      "loading": "正在加载资料…",
-      "newPassword": "新密码",
-      "notice": {
-        "saved": "已保存"
-      },
-      "notifications": "通知",
-      "notificationsHint": "保存通知偏好设置。",
-      "originalPassword": "当前密码",
-      "password": "密码",
-      "prefs": "偏好设置",
-      "profile": "个人资料",
-      "saveDisplayName": "保存显示名称",
-      "title": "账户设置"
-    },
-    "system": {
-      "description": "查看运行状态与配置。",
-      "option": {
-        "key": "配置项",
-        "updatedAt": "更新时间",
-        "value": "值"
-      },
-      "panel": {
-        "entities": "资源数量",
-        "environment": "环境信息",
-        "options": "配置",
-        "overview": "运行状态"
-      },
-      "refresh": "刷新",
-      "stat": {
-        "arch": "架构",
-        "channels": "渠道",
-        "cpu": "CPU 负载，1 分钟",
-        "database": "数据库",
-        "hostname": "主机名",
-        "memory": "已用内存",
-        "models": "模型",
-        "os": "操作系统",
-        "pool": "连接池大小",
-        "tokens": "API 密钥",
-        "uptime": "运行时长",
-        "users": "用户",
-        "version": "版本"
-      },
-      "title": "系统"
-    },
-    "usage": {
-      "col": {
-        "context": "请求",
-        "latency": "延迟",
-        "request": "模型",
-        "response": "响应",
-        "spend": "消耗",
-        "token": "令牌"
-      },
-      "description": "查看个人 API 请求与用量。",
-      "empty": "没有找到用量记录",
-      "field": {
-        "cacheHit": "缓存命中",
-        "cacheRate": "缓存率",
-        "direct": "直连",
-        "input": "输入",
-        "output": "输出",
-        "reasoningTokens": "思考",
-        "stream": "流式",
-        "timeToFirstToken": "首字",
-        "tokensPerSecond": "吞吐",
-        "total": "总计",
-        "totalDuration": "耗时"
-      },
-      "noResponse": "无响应",
-      "pagination": {
-        "range": "第 {from}–{to} 条，共 {total} 条"
-      },
-      "refresh": "刷新",
-      "stat": {
-        "quota": "消耗",
-        "requests": "请求数",
-        "rpm": "请求/分钟",
-        "tpm": "Tokens/分钟"
-      },
-      "title": "用量",
-      "detail": {
-        "title": "请求详情",
-        "overview": "概览",
-        "request": "请求",
-        "response": "响应",
-        "open": "查看请求详情",
-        "not_recorded": "未知",
-        "sse": "SSE 流式",
-        "non_stream": "非流式",
-        "ttft": "首 Token",
-        "ttft_note": "等待回复开始生成所用的时间",
-        "duration": "总耗时",
-        "duration_note": "从发起请求到接收结束的总时间",
-        "rate": "平均输出速率",
-        "rate_note": "本次请求平均每秒输出的 Token 数",
-        "cost": "本次消耗",
-        "cost_note": "这次请求结算的美元费用",
-        "request_info": "请求信息",
-        "client": "客户端",
-        "reasoning": "思考强度",
-        "transport": "传输方式",
-        "method": "请求方法",
-        "channel": "渠道标识",
-        "rhythm": "采样",
-        "no_samples": "尚未采集分块时间采样",
-        "rhythm_note": "当前版本未采集分块时间，暂时无法显示真实输出过程。",
-        "tokens": "Token",
-        "key": "使用密钥",
-        "request_panel": "请求详情",
-        "response_panel": "响应详情",
-        "method_path": "请求方法与路径",
-        "http_status": "HTTP 状态",
-        "finish_reason": "结束原因",
-        "headers": "报文头",
-        "request_body_absent": "未保存请求正文",
-        "response_body_absent": "未保存响应正文",
-        "body_note": "当前日志不保存原始报文，可切换到数据标签查看已记录的信息。",
-        "record_note": "当前日志记录的数据，不是原始请求或响应报文。",
-        "copy_record": "复制数据",
-        "copy_failed": "复制失败，请检查浏览器剪贴板权限。",
-        "back_to_list": "返回列表",
-        "log_id": "日志 ID",
-        "copied": "已复制",
-        "request_data": "请求数据",
-        "response_data": "响应数据",
-        "request_body": "请求正文",
-        "response_body": "响应正文",
-        "output_rate": "输出 Token/秒",
-        "rate_unit": "tok/s",
-        "token_unit": "Token"
-      }
-    },
-    "users": {
-      "card": {
-        "edit_aria": "编辑用户",
-        "quota": "额度",
-        "status": "状态",
-        "used": "已用额度"
-      },
-      "description": "管理用户角色。",
-      "dialog": {
-        "create_title": "创建用户",
-        "edit_title": "编辑用户"
-      },
-      "empty": "没有找到用户",
-      "empty_hint": "创建用户或调整筛选条件。",
-      "form": {
-        "email": "邮箱，选填",
-        "password": "密码",
-        "password_required": "请填写密码",
-        "role": "角色",
-        "user_missing": "该用户已不可用，请刷新列表后重试。",
-        "username": "用户名",
-        "username_desc": "用户名是什么？",
-        "password_desc": "密码是什么？",
-        "email_desc": "邮箱是什么？",
-        "role_desc": "角色是什么？",
-        "username_required": "请填写用户名"
-      },
-      "metric": {
-        "enabled": "已启用",
-        "total": "个用户"
-      },
-      "notice": {
-        "action_err": "操作失败，请重试。",
-        "created": "用户已创建",
-        "saved": "用户已保存"
-      },
-      "search": "搜索用户",
-      "title": "用户"
-    },
-    "rewards": {
-      "available": "可用余额",
-      "col": {
-        "amount": "金额",
-        "created": "创建时间",
-        "joined": "加入时间",
-        "name": "用户",
-        "order": "订单号",
-        "reward": "奖励",
-        "state": "状态"
-      },
-      "description": "查看钱包余额、邀请奖励与充值记录",
-      "dialog": {
-        "hint": "输入兑换码，将对应额度添加到账户。",
-        "placeholder": "请输入兑换码",
-        "title": "兑换码"
-      },
-      "invitees": "受邀用户",
-      "invites": "邀请人数",
-      "loading": "加载中…",
-      "noInvitees": "暂无受邀用户",
-      "noTopup": "暂无充值记录",
-      "redeem": "兑换",
-      "referral": "邀请",
-      "refresh": "刷新",
-      "reward": "累计奖励",
-      "title": "邀请",
-      "topupRecords": "充值记录",
-      "wallet": "钱包"
-    },
-    "forum": {
-      "description": "闲聊与讨论的地方。选择左侧频道，发起一个话题。",
-      "loading": "加载中…",
-      "empty_title": "未选择频道",
-      "empty_hint": "从侧边栏选择一个频道，查看它的帖子。",
-      "post": {
-        "title": "标题",
-        "body": "写点什么…",
-        "create": "发帖"
-      },
-      "posts": {
-        "empty": "暂无帖子",
-        "empty_hint": "成为这个频道的第一个发帖人。"
-      },
-      "comments": {
-        "title": "评论",
-        "empty": "暂无评论。",
-        "placeholder": "写评论…",
-        "submit": "评论"
-      },
-      "pagination": {
-        "range": "第 {from}–{to} 条，共 {total} 条"
-      }
-    },
-    "products": {
-      "title": "商品",
-      "desc": "货架目录：类目、Access 规则、消费限额与价格行。",
-      "new": "新建商品",
-      "grant": "发放权益",
-      "col_name": "名称",
-      "col_category": "类目",
-      "col_access": "Access",
-      "col_limits": "限额",
-      "col_prices": "价格",
-      "col_visibility": "可见性",
-      "col_status": "状态",
-      "col_actions": "操作",
-      "empty": "还没有商品。",
-      "unrestricted": "不限制",
-      "none": "无",
-      "enabled": "启用",
-      "disabled": "停用",
-      "dialog": {
-        "create_title": "新建商品",
-        "edit_title": "编辑商品",
-        "name": "名称",
-        "name_required": "名称必填",
-        "category": "类目",
-        "category_required": "至少选一个类目",
-        "priority": "优先级",
-        "priority_desc": "数值越大越优先；用户同时持有多条权益时用它决定谁生效。",
-        "auto_grant": "注册自动发放",
-        "auto_grant_desc": "开启后，新用户注册即获得该商品权益。",
-        "visibility": "可见性",
-        "validity": "有效期",
-        "validity_never": "永不过期",
-        "validity_duration": "领取后 N 秒",
-        "validity_absolute": "固定到期时间",
-        "validity_seconds": "秒数",
-        "validity_seconds_required": "时长必填且 > 0",
-        "validity_expires": "到期时间 (ISO)",
-        "validity_expires_required": "到期时间格式应为 YYYY-MM-DDThh:mm:ssZ",
-        "access": "Access 规则",
-        "access_desc": "每行一个模型模式；留空表示不限制。尾部 * 为通配（claude-*）。",
-        "access_pattern": "模型模式",
-        "access_add": "加一行",
-        "access_empty": "留空 = 不限制",
-        "limits": "消费限额",
-        "limits_desc": "每行一条；多条同时生效（AND）。",
-        "limit_target": "目标资源",
-        "limit_unit": "单位",
-        "limit_period": "周期",
-        "limit_value": "上限",
-        "limit_add": "加一行",
-        "prices": "价格行",
-        "prices_desc": "命中模型模式时用商品价；可留空走基准价。",
-        "price_pattern": "模型模式",
-        "price_currency": "币种",
-        "price_input": "输入 $/M",
-        "price_output": "输出 $/M",
-        "price_cache": "缓存 $/M",
-        "price_multiplier": "倍率",
-        "price_add": "加一行",
-        "grant_title": "发放权益",
-        "grant_user": "用户 key",
-        "grant_user_required": "用户 key 必填",
-        "grant_submit": "发放",
-        "description": "描述",
-        "status": "状态",
-        "status_enabled": "启用",
-        "status_disabled": "停用",
-        "credit_units": "额度单位",
-        "limit_window": "窗口（秒）"
-      }
-    },
-    "grants": {
-      "title": "我的权益",
-      "desc": "你持有的权益及预算快照。",
-      "refresh": "刷新",
-      "col_product": "商品",
-      "col_source": "来源",
-      "col_expires": "到期",
-      "col_budgets": "预算",
-      "empty": "还没有权益。",
-      "never": "永不过期",
-      "budget_used": "已用",
-      "simulate": "模拟请求",
-      "simulate_done": "已结算一次 ✓"
     }
   },
   "sidebar": {
-    "account_menu": "账户菜单",
-    "breadcrumb": "当前位置",
-    "logout": "退出登录",
     "mobile_description": "移动端导航菜单",
     "mobile_title": "导航",
     "search_empty": "没有匹配的页面",
     "search_placeholder": "搜索页面…",
-    "search_shortcut": "⌘K",
-    "search_title": "跳转到页面",
     "theme": {
       "toggle": "切换主题"
     },
     "toggle": "切换侧栏"
   },
   "shell": {
-    "msg": {
-      "logout": "退出登录"
-    },
     "nav": {
       "loading": "加载中"
     },
@@ -1178,7 +256,6 @@
     "actions": "页面操作",
     "aria": "移动导航",
     "detail_aria": "详情操作",
-    "harness": "Harness",
     "more": "更多操作"
   },
   "error": {
@@ -1197,64 +274,21 @@
     "under_maintenance": {
       "title": "维护中",
       "hint": "服务当前不可用，请稍后再试。"
-    },
-    "contact_us": "联系我们"
+    }
   },
   "auth": {
-    "checking_session": "正在检查登录会话…",
-    "code_incomplete": "请输入邮箱收到的 6 位验证码。",
-    "code_sent": "验证码已发送至你的邮箱。",
-    "confirm_password_desc": "再次输入密码，确认无误",
-    "create_account": "创建账户",
-    "email_desc": "你希望哪个邮箱登录？",
-    "email_login_desc": "请输入你的邮箱",
-    "email_required_for_code": "请先输入有效的邮箱地址。",
-    "hide_password": "隐藏密码",
-    "login_title": "欢迎回来",
-    "otp_desc": "查收邮箱里的 6 位数字验证码，10 分钟内有效。",
-    "otp_digit": "第 {n} 位，共 {length} 位",
-    "otp_label": "邮箱验证码",
-    "password_desc": "请输入你的密码",
-    "password_changed": "密码已更新，请重新登录。",
-    "password_mismatch": "两次输入的密码不一致。",
-    "remember": "保持登录",
-    "resend_code_in": "{seconds} 秒后重发",
-    "retry_connection": "重试连接",
-    "send_code": "发送验证码",
-    "sending_code": "发送中…",
-    "show_password": "显示密码",
-    "sign_in": "登录",
-    "signup_title": "欢迎加入",
-    "storage_unavailable": "无法在浏览器存储中保存本次登录会话。",
-    "submitting": "正在提交…",
-    "switch_login": "已有账户？登录",
-    "switch_signup": "还没有账户？注册",
-    "username_desc": "你希望用什么用户名来展示自己？"
+    "storage_unavailable": "无法在浏览器存储中保存本次登录会话。"
   },
   "common": {
-    "back_to_top": "返回顶部",
     "cancel": "取消",
     "close": "关闭",
     "confirm": "确定",
     "create": "创建",
     "delete": "删除",
-    "disabled": "已停用",
-    "edit": "编辑",
-    "enabled": "已启用",
-    "filter": "筛选",
-    "go_to_bottom": "直接到底部",
-    "next": "下一页",
-    "prev": "上一页",
     "save": "保存",
-    "total": "条",
     "scroll_navigation": "分区导航",
     "expand": "展开",
     "collapse": "收起"
-  },
-  "users": {
-    "notice": {
-      "action_err": "操作失败，请重试。"
-    }
   },
   "chat": {
     "transcript": "对话内容",
@@ -1315,17 +349,13 @@
       },
       "create": {
         "title": "新建会话",
-        "name_placeholder": "修复失败的测试",
         "pick_dir": "选择工作目录",
         "loading_dirs": "正在加载目录…"
-      },
-      "rename_title": "重命名会话"
+      }
     },
     "models": {
       "title": "选择模型",
       "search": "搜索模型或渠道…",
-      "all_channels": "全部渠道",
-      "manage": "管理模型…",
       "tab": {
         "models": "模型",
         "channels": "渠道",
@@ -1333,7 +363,6 @@
       },
       "channels_empty": "暂无渠道",
       "empty": "没有匹配的模型",
-      "context": "上下文窗口",
       "effort": {
         "title": "思考程度",
         "faster": "更快",
@@ -1349,11 +378,6 @@
         "ultra": "ultra"
       },
       "config": {
-        "title": "模型配置",
-        "fetch": "获取模型",
-        "save_channel": "保存渠道",
-        "fetch_empty": "上游没有返回模型",
-        "fetch_failed": "获取模型失败",
         "context_window": "上下文窗口多大？",
         "output_limit": "单次最多输出多少 token？",
         "effort": "支持哪些推理强度？",
@@ -1364,8 +388,6 @@
         "vision": "图片",
         "save": "保存更改",
         "cancel": "取消",
-        "model_count": "x{count}",
-        "icon": "渠道图标",
         "add_channel": "添加渠道",
         "add_combo": "添加 combo"
       }
@@ -1376,7 +398,6 @@
       "thinking": "正在思考",
       "reasoning_active": "Thinking",
       "reasoning_done": "Thought",
-      "error": "错误",
       "stopped": "已停止",
       "max_iters": "已达到轮次上限，未生成最终回答。",
       "copy": "复制",
@@ -1401,7 +422,6 @@
       },
       "composer": {
         "placeholder": "请在这里输入内容 (⁰▿⁰)",
-        "hint": "Enter 发送 · Shift+Enter 换行",
         "tokens": "约 {count} tokens",
         "send": "发送",
         "running": "运行中"
@@ -1436,7 +456,6 @@
     "markdown": {
       "copy": "复制",
       "copied": "已复制",
-      "toggle": "展开或收起",
       "as_table": "切换为表格",
       "as_list": "切换为列表"
     }

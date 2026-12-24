@@ -13,7 +13,6 @@
 	import { t } from '$i18n/index.svelte.js'
 	import type { AliasCreateRequest } from '$api'
 	import { isBlankNumericInput, parseNumericInput, type NumericInput } from '$helper/number_input.js'
-	import PresetPicker from '$ui/pages/presets/preset_picker.svelte'
 
 	// Props：页面注入 onsubmit，写库与成功提示由页面掌管。
 	let { onsubmit }: { onsubmit: (body: AliasCreateRequest) => Promise<void> } = $props()
@@ -148,10 +147,6 @@
 					{t('relay.aliases.form.description_desc')}
 				</Field.Description>
 				<Textarea id="alias-create-description" rows={3} bind:value={description} />
-				<PresetPicker
-					kind="aliases.description"
-					onapply={(preset) => (description = preset.body)}
-				/>
 				<Field.Description class="text-xs">{t('relay.aliases.form.icon_desc')}</Field.Description>
 				<IconPicker bind:value={iconSelection} category="llm" />
 				<Field.Description

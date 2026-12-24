@@ -5,8 +5,6 @@
 import type { NavItem } from '$router/nav.js'
 import OverviewSkeleton from '$ui/pages/overview/overview_skeleton.svelte'
 import HarnessChatSkeleton from '$ui/pages/harness-chat/harness_chat_skeleton.svelte'
-import AliasesSkeleton from '$ui/pages/relay-aliases/aliases_skeleton.svelte'
-import ChannelsSkeleton from '$ui/pages/relay-channels/channels_skeleton.svelte'
 
 export const pageItems = {
 	overview: {
@@ -23,22 +21,6 @@ export const pageItems = {
 		icon: 'sparkles',
 		page: () => import('$ui/pages/harness-chat/index.svelte'),
 		skeleton: HarnessChatSkeleton,
-		requiresAdmin: true,
-	},
-	aliases: {
-		id: 'aliases',
-		labelKey: 'relay.nav.item.aliases',
-		icon: 'signpost',
-		page: () => import('$ui/pages/relay-aliases/index.svelte'),
-		skeleton: AliasesSkeleton,
-		requiresAdmin: true,
-	},
-	channels: {
-		id: 'channels',
-		labelKey: 'relay.nav.item.channels',
-		icon: 'network',
-		page: () => import('$ui/pages/relay-channels/index.svelte'),
-		skeleton: ChannelsSkeleton,
 		requiresAdmin: true,
 	},
 } satisfies Record<string, NavItem>

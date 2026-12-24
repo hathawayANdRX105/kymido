@@ -2,11 +2,12 @@
 //
 // 这里只组装页面目录与共享页面域；role 过滤与 harness 侧栏都在
 // `ui`，产品入口不接触具体 DTO 或权限规则。
+// 别名 / 渠道 / 预设的独立页面已移除：渠道与 combo 在聊天页模型配置
+// 抽屉里管理，预设是同一个抽屉里的 tab。
 import type { NavDomain } from '$router/nav.js'
 import { filterNavDomainsForRole } from '$router/nav.js'
 import { pageItems } from '$router/nav_pages.js'
 import { harnessDomain } from '$ui/pages/harness-chat/nav.js'
-import { presetsDomain } from '$ui/pages/presets/nav.js'
 
 /** 拉取导航规格所需的后端数据。 */
 export async function loadNavData(): Promise<void> {}
@@ -28,23 +29,6 @@ export function navDomains(harnessEnabled = true): NavDomain[] {
 			],
 			defaultItem: null,
 		},
-		{
-			id: 'admin',
-			labelKey: 'relay.nav.group.admin',
-			icon: 'cat-admin',
-			sections: [
-				{
-					id: 'admin',
-					labelKey: 'relay.nav.group.admin',
-					items: [
-						pageItems.aliases,
-						pageItems.channels,
-					],
-				},
-			],
-			defaultItem: null,
-		},
-		presetsDomain(),
 	]
 }
 

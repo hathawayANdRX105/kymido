@@ -1,6 +1,6 @@
 // 渠道图标保留稳定的设置键；展示一律走 icon 家的 LLM 图标。
 // 预设优先使用具体模型标记，也允许直接保存厂商回退标记。
-import { NO_LOGO, parseLlmIconName, type LlmIconName } from '$ui/icon/index.js'
+import { NO_LOGO, parseLlmIconName, type LlmIconName } from '../catalog.js'
 
 export interface ChannelIconPreset {
 	id: string

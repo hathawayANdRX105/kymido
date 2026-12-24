@@ -32,7 +32,6 @@ done >/dev/null 2>&1 || true
 
 echo "[seed] creating presets ..."
 auth_post "/api/presets" '{"kind":"channels.headers","name":"演示请求头","format":"headers","body":"{\"X-Custom-1\":\"value-1\",\"X-Trace-Id\":\"dev-demo\"}"}'
-auth_post "/api/presets" '{"kind":"aliases.description","name":"演示描述","format":"text","body":"用于本地开发演示的模型别名"}'
 
 
 echo "[seed] dev data ready"

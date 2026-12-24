@@ -15,13 +15,6 @@ export interface PresetKind {
 
 export const PRESET_KINDS: readonly PresetKind[] = [
 	{
-		kind: 'aliases.description',
-		format: 'text',
-		apply: 'replace',
-		labelKey: 'relay.presets.kind.descriptions',
-		icon: 'tag',
-	},
-	{
 		kind: 'channels.headers',
 		format: 'headers',
 		apply: 'merge',
@@ -34,13 +27,6 @@ export const PRESET_KINDS: readonly PresetKind[] = [
 		apply: 'replace',
 		labelKey: 'relay.presets.kind.probe_prompt',
 		icon: 'shield',
-	},
-	{
-		kind: 'aliases.routing',
-		format: 'json',
-		apply: 'load',
-		labelKey: 'relay.presets.kind.routing',
-		icon: 'route',
 	},
 	{
 		kind: 'harness.model_config',

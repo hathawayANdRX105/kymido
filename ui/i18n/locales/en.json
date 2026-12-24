@@ -1,362 +1,44 @@
 {
   "home": {
-    "faq": {
-      "ask": "Ask the community",
-      "description": "From your first model call to your next exploration, here are a few pointers to get started.",
-      "eyebrow": "FAQ / GOOD TO KNOW",
-      "harness": {
-        "answer": "Harness is designed for agent tasks. Sessions can show tool calls and execution alongside text responses. An operator must enable and connect a Harness runtime; the workspace entry is hidden when it is not enabled.",
-        "question": "How is Harness different from a normal chat?"
-      },
-      "models": {
-        "answer": "Available models depend on the channels, model catalog, and account grants configured for this deployment. Homepage examples do not guarantee access to a particular model. Check with your operator and your actual permissions.",
-        "question": "Which models can I use?"
-      },
-      "start": {
-        "answer": "Create an account and sign in, then create an API key in the console. Use the gateway address and available models provided by your operator to make a request. Or visit the forum to learn from the community.",
-        "question": "Where should I start with Kymido?"
-      },
-      "tavern": {
-        "answer": "Not yet. Tavern is a planned space for character conversations and storytelling. The character card is only a concept, not an available character library or service. You can discuss ideas for it in the forum today.",
-        "question": "Can I use Tavern now?"
-      },
-      "theme": {
-        "answer": "Yes. The homepage adapts its layout for phones and desktops. Use the controls at the top right to switch themes or languages. Your preferences are saved in this browser and restored on your next visit.",
-        "question": "Does it work on mobile and in light or dark mode?"
-      },
-      "title": "A few things to know.",
-      "usage": {
-        "answer": "After signing in, open Usage in the console for request history, token usage, and consumption. Grants shows your allowance and permissions. Actual billing follows the configuration of this deployment.",
-        "question": "Where can I see my requests and usage?"
-      }
-    },
-    "features": {
-      "eyebrow": "EXPLORE KYMIDO",
-      "title": "From a call to a creation.",
-      "description": "Not every idea belongs in the same chat box. Find the right space for what you have in mind.",
-      "models": {
-        "name": "Model requests",
-        "label": "01 / MODEL API",
-        "status": "API access",
-        "title": "Good ideas deserve a response.",
-        "description": "Connect to models with a unified API key. Review request history and consumption in the usage panel, keeping every call in view.",
-        "action": "Manage my API keys",
-        "preview": "Illustration of a model API request and streaming response",
-        "request": "A model request",
-        "stream": "Streaming"
-      },
-      "harness": {
-        "label": "02 / HARNESS",
-        "status": "Runtime required",
-        "title": "Beyond answers. Into action.",
-        "description": "Work with an agent and follow its reasoning, tool calls, and execution in a session. Move from a request to something tangible.",
-        "action": "Open Harness",
-        "login": "Sign in to check availability",
-        "unavailable": "Harness is not enabled on this deployment.",
-        "preview": "Illustration of a Harness session and tool execution steps",
-        "session": "Task workspace",
-        "prompt": "Help me map this project",
-        "step_one": "Read project files",
-        "step_two": "Map modules and relationships",
-        "step_three": "Summarize the changes",
-        "branch": "Project overview",
-        "context": "Session context retained"
-      },
-      "tavern": {
-        "name": "Tavern",
-        "label": "03 / TAVERN",
-        "status": "Planned",
-        "title": "Another character. Another world.",
-        "description": "A table reserved for character conversations and storytelling. A future space for imaginations to meet and different worlds to unfold.",
-        "unavailable": "Tavern is being planned and is not yet available.",
-        "preview": "Concept illustration of a future Tavern character card",
-        "scene": "The other side of a story",
-        "concept": "Concept preview",
-        "character_label": "CHARACTER / 001",
-        "character": "Night wanderer",
-        "character_description": "A traveler collecting stories",
-        "tag_one": "World exploration",
-        "tag_two": "Open storytelling",
-        "dialogue": "“What kind of story shall we tell tonight?”"
-      },
-      "forum": {
-        "name": "Forum",
-        "label": "04 / COMMUNITY",
-        "status": "Join the conversation",
-        "title": "Ideas are better when shared.",
-        "description": "Discuss models, share what works, or simply ask a new question. Find people who are just as curious in community channels and discussions.",
-        "action": "Explore the forum",
-        "preview": "Illustration of forum channels and discussion topics",
-        "channel": "Conversations in the making",
-        "topic_models": "Which model are you using lately?",
-        "topic_workflow": "My agent collaboration workflow",
-        "topic_ideas": "A new idea worth trying",
-        "tag_models": "Models · Experiences and discoveries",
-        "tag_workflow": "Practice · Building together",
-        "tag_ideas": "General · Where ideas meet"
-      }
-    },
-    "footer": {
-      "copied": "Copied",
-      "copy": "Copy link",
-      "note": "Models · Agents · Stories · Community",
-      "tagline": "Take every idea a little further."
-    },
-    "hero": {
-      "answer": "Connect to the right model, break down a problem, and make progress with each exploration.",
-      "answer_title": "A place for your next idea",
-      "art_label": "KYMIDO / WORKSPACE",
-      "connect": "CONNECT",
-      "create": "CREATE",
-      "description": "Connect to models, work with agents, imagine stories, and share what you discover. Kymido brings your everyday AI explorations into one place.",
-      "diagram": "Product illustration: model access connects to Kymido, agent collaboration, and community. The examples are not live results.",
-      "explore": "See what is possible",
-      "eyebrow": "MORE POSSIBILITIES FOR EVERY IDEA",
-      "footer": "Your ideas. Your pace.",
-      "idea": "IDEA",
-      "note": "Models and community, with more spaces taking shape",
-      "prompt": "Take this idea a little further.",
-      "ready": "Example",
-      "start": "Start exploring",
-      "task": "Outline the next steps",
-      "title_one": "Your ideas,",
-      "title_two": "beyond the chat.",
-      "window": "It starts with an idea"
-    },
-    "intro": {
-      "title": "One space. Four ways to explore."
-    },
     "nav": {
-      "console": "Open console",
-      "dark": "Switch to dark mode",
-      "faq": "FAQ",
-      "features": "Explore",
-      "home": "Home",
-      "language": "切换到中文",
-      "light": "Switch to light mode",
-      "login": "Sign in",
-      "sections": "Homepage navigation",
-      "start": "Start"
-    },
-    "preview": "UI preview",
-    "success": {
-      "cheer": "Hah!",
-      "done": "Done!"
+      "language": "切换到中文"
     }
   },
   "relay": {
-    "currency": {
-      "dialog": {
-        "create_title": "New currency",
-        "edit_title": "Edit currency"
-      },
-      "form": {
-        "code": "Code",
-        "code_desc": "What is the currency code?",
-        "name_desc": "What is the currency name?",
-        "symbol_desc": "What is the symbol?",
-        "kind_desc": "What kind of currency is it?",
-        "rate_desc": "What is the internal rate?",
-        "precision_desc": "What precision should it use?",
-        "remark_desc": "What note should be kept?",
-        "name": "Name",
-        "symbol": "Symbol",
-        "kind": "Type",
-        "enabled": "Enabled",
-        "internalRate": "Internal rate",
-        "precision": "Precision",
-        "precision_invalid": "Fiat precision must be at least 1.",
-        "rate_invalid": "Rate must be a valid number.",
-        "remark": "Remark"
-      },
-      "notice": {
-        "err_code_required": "Currency code is required",
-        "err_fiat_precision": "Fiat precision must be at least 1.",
-        "err_fiat_symbol": "Fiat currencies need a symbol",
-        "err_rate_positive": "New currency rate must be greater than 0",
-        "ok_disabled_suffix": "disabled"
-      },
-      "title": "Currencies",
-      "description": "Manage exchange rates and display precision",
-      "card": {
-        "code": "Code",
-        "name": "Name",
-        "rate": "Rate",
-        "kind": "Type",
-        "enabled": "Enabled"
-      },
-      "empty": "No currencies yet",
-      "empty_hint": "Create a currency to start managing rates."
-    },
-    "redemptions": {
-      "dialog": {
-        "create_title": "Generate redemption codes"
-      },
-      "form": {
-        "count": "Count",
-        "count_desc": "How many should be generated?",
-        "quota_desc": "How much quota per code?",
-        "count_required": "Count must be an integer from 1 to 100",
-        "quota": "Quota",
-        "quota_required": "Quota must be greater than 0"
-      },
-      "title": "Redemption codes",
-      "description": "Generate and manage one-time redemption codes.",
-      "search": "Search codes",
-      "empty": "No codes yet",
-      "empty_hint": "Generated codes appear here.",
-      "card": {
-        "created": "Created",
-        "quota": "Quota"
-      },
-      "notice": {
-        "disabled": "disabled",
-        "generated": "Codes generated"
-      }
-    },
-    "brand": {
-      "name": "Ferrite",
-      "subtitle": "Admin Console"
-    },
     "nav": {
       "group": {
-        "admin": "Admin",
-        "console": "Account",
         "insights": "Overview",
         "settings": "Settings",
         "harness": "Harness",
-        "forum": "Forum",
         "presets": "Presets"
       },
       "item": {
-        "aliases": "Aliases",
-        "channels": "Channels",
-        "currency": "Currency",
-        "gw_health": "Gateway health",
-        "leaderboard": "Leaderboard",
-        "models": "Models",
         "overview": "Overview",
-        "redemptions": "Redemptions",
-        "rewards": "Rewards",
-        "settings": "Account settings",
-        "subscriptions": "Subscriptions",
-        "system": "System",
-        "usage": "Usage",
-        "users": "Users",
-        "keys": "API keys",
-        "harness_chat": "Chat",
-        "forum": "Forum",
-        "products": "Products",
-        "grants": "Grants"
+        "harness_chat": "Chat"
       },
       "section": {
         "overview": "Overview",
-        "console": "Console",
-        "harness": "Workspace",
-        "forum": "Channels",
-        "presets": "Preset kinds"
+        "harness": "Workspace"
       }
     },
     "common": {
       "section_details": "Basic info",
       "section_access": "Access control",
-      "refresh": "Refresh",
       "create": "Create",
       "save": "Save",
-      "cancel": "Cancel",
       "delete": "Delete",
-      "edit": "Edit",
       "close": "Done",
-      "copy": "Copy",
-      "enabled": "Enabled",
-      "disabled": "Disabled",
-      "unlimited": "Unlimited",
-      "never": "Never expires",
-      "none": "—",
-      "default": "Default",
-      "total": "items",
       "processing": "Working…",
       "help": "Help",
-      "sections": "Sections",
-      "range_slider": "slider",
       "range_value": "exact value"
     },
-    "keys": {
-      "title": "API keys",
-      "description": "Create and manage API access keys",
-      "create": "Create key",
-      "metric": {
-        "total": "Total keys",
-        "enabled": "Enabled",
-        "disabled": "Disabled",
-        "used": "Quota used"
-      },
-      "table": {
-        "title": "Key list",
-        "search": "Search name or key",
-        "name": "Name",
-        "expires": "Expires",
-        "actions": "Actions",
-        "empty": "No keys yet",
-        "empty_hint": "Use “Create key” in the top right to generate the first access key.",
-        "regenerate": "Regenerate key",
-        "key": "Key",
-        "usage": "Usage",
-        "copy_hint": "Copy key preview; full key shown only at creation",
-        "copied": "Copied"
-      },
-      "form": {
-        "name": "Name",
-        "name_required": "Name is required",
-        "name_desc": "What should this key be called?",
-        "quota_desc": "How much quota can this key use?",
-        "expires_desc": "When should this key expire?",
-        "section_details": "Basic info",
-        "section_access": "Access control",
-        "quota": "Internal quota",
-        "quota_invalid": "Quota must be an integer greater than or equal to 0",
-        "unlimited": "Unlimited",
-        "expires": "Expires at",
-        "status": "Enabled",
-        "quota_range_invalid": "Quota must be an integer from 0 to 9007199254740991; blank means 0."
-      },
-      "dialog": {
-        "create_title": "Create key",
-        "edit_title": "Edit key",
-        "delete_title": "Delete key",
-        "delete_hint": "Clients using this key stop working immediately and the key cannot be restored.",
-        "secret_title": "Save key",
-        "secret_hint": "This plaintext key is shown once; it cannot be viewed again after closing."
-      },
-      "notice": {
-        "saved": "Saved",
-        "deleted": "Deleted"
-      }
-    },
     "aliases": {
-      "title": "Model aliases",
-      "description": "Manage model aliases and per-token pricing",
-      "create": "New alias",
-      "search": "Search alias",
-      "metric": {
-        "total": "aliases",
-        "type_total": "Aliases"
-      },
-      "pricing_note": "Pricing shows only existing backend fields: per-token input, output, multiplier, and context. Per-call, cache and tiered pricing have no API yet.",
-      "empty": "No aliases",
-      "empty_hint": "Create an alias to set pricing for a routed model.",
-      "card": {
-        "edit_aria": "Edit alias",
-        "channels_count": "Channels {count}",
-        "models_count": "Models {count}"
-      },
       "dialog": {
         "edit_title": "Edit alias",
         "create_title": "New alias",
         "delete_title": "Delete alias",
         "delete_hint": "Delete alias {name}? This cannot be undone.",
-        "delete_action": "Delete this alias",
-        "help": "An alias is a model entry with its own per-1K prices."
+        "delete_action": "Delete this alias"
       },
       "form": {
         "name": "Alias",
@@ -371,38 +53,21 @@
         "model_type_desc": "What is the model type?",
         "context_window_desc": "How large is the context window?",
         "base_url_desc": "What is the Base URL?",
-        "input_price_desc": "What is the input price?",
-        "output_price_desc": "What is the output price?",
-        "multiplier_desc": "What is the multiplier?",
         "owner": "Owner",
         "api_key": "API key",
         "show_api_key": "Show API key",
         "hide_api_key": "Hide API key",
         "model_type": "Model type",
         "base_url": "Base URL",
-        "input_per_1k": "Input price",
-        "output_per_1k": "Output price",
         "context_window": "Context window",
         "owner_required": "Owner is required",
         "api_key_required": "API key is required",
         "base_url_invalid": "Base URL must be an http(s) URL",
         "status": "Enabled",
-        "input": "Input price /1M",
-        "output": "Output price /1M",
-        "multiplier": "Multiplier",
         "context": "Context window",
-        "price_invalid": "Prices must be non-negative and the multiplier must be greater than 0",
         "context_invalid": "Context window must be an integer greater than or equal to 0",
-        "price_note": "Per-call / cache / tiered pricing has no backend field and is not editable here.",
-        "context_range_invalid": "Context window must be an integer between 0 and 1100000, or empty to clear.",
-        "pricing_invalid": "Prices must be finite, non-negative numbers.",
         "section_identity": "Identity",
         "section_pricing": "Endpoint"
-      },
-      "notice": {
-        "saved": "Saved",
-        "created": "Created",
-        "deleted": "Deleted"
       },
       "routing": {
         "add_model": "Add model",
@@ -415,14 +80,11 @@
         "context_label": "Context",
         "copy_route": "Copy model name",
         "decrease": "Decrease",
-        "drag_hint": "Long-press to drag",
         "empty_tier": "No routes in this layer",
         "filter": "Filter",
         "increase": "Increase",
         "invalid": "Add at least one route; use distinct non-negative layer boundaries.",
         "models_empty": "No matching models",
-        "move_down": "Move route down",
-        "move_up": "Move route up",
         "p2c": "p2c",
         "p2c_desc": "Picks the healthiest and fastest upstream by live quality score.",
         "priority": "Priority",
@@ -430,11 +92,9 @@
         "priority_duplicate": "Priority {value} is already used by another layer.",
         "priority_label": "Priority",
         "priority_preset": "Set priority to {value}",
-        "remove_route": "Remove route",
         "remove_tier": "Remove layer",
         "round_robin": "round robin",
         "round_robin_desc": "Continues from the last chosen route; cycles through the layer in order.",
-        "route_actions": "Route actions",
         "route_number": "Route #{value}",
         "same_layer": "Same-layer selection",
         "search_models": "Search models",
@@ -442,7 +102,6 @@
         "selector_desc": "Choose how dispatch models inside this layer are selected.",
         "sequential": "sequential",
         "sequential_desc": "Always starts from the top of the layer; falls through in list order.",
-        "settings": "Layer settings",
         "strategy_desc": "Choose how layers are distinguished",
         "tier_routes": "Routes in layer {tier}",
         "title": "Model routing",
@@ -450,157 +109,10 @@
         "weighted_random_desc": "Uniform random pick across the layer; weights are fixed internally."
       }
     },
-    "models": {
-      "title": "Models",
-      "description": "Browse the details of the model you want to use here",
-      "search": "Search model",
-      "empty": "No models found",
-      "empty_hint": "Models appear here when they are published in the alias catalog.",
-      "no_protocols": "No linked channels",
-      "model_multiplier_label": "Model",
-      "channels": "{count} upstreams",
-      "requests": "Requests",
-      "tokens": "Token usage",
-      "tps": "TPS",
-      "first_token": "First token",
-      "latency": "Avg latency",
-      "availability": "Availability",
-      "health": {
-        "healthy": "Running",
-        "unstable": "Unstable",
-        "unavailable": "Unavailable"
-      },
-      "radar_title": "Request profile",
-      "radar_axis": {
-        "requests": "Requests",
-        "tokens": "Tokens",
-        "tps": "TPS",
-        "first_token": "First token",
-        "latency": "Latency",
-        "availability": "Availability"
-      },
-      "open_model": "View model {name}",
-      "performance": "Request performance",
-      "protocol": {
-        "openai": "OpenAI",
-        "anthropic": "Anthropic Messages",
-        "gemini": "Google Gemini",
-        "azure": "Azure OpenAI",
-        "passthrough": "Custom"
-      },
-      "detail": {
-        "demo_badge": "Demo data",
-        "performance": "Runtime",
-        "metric": {
-          "tps": "Effective throughput",
-          "first_token": "First token wait",
-          "availability": "Channel stability",
-          "latency": "Avg request duration"
-        },
-        "sample_requests": "Request samples",
-        "sample_tokens": "Token usage",
-        "pricing": {
-          "title": "Pricing",
-          "input": "Input tokens",
-          "output": "Output tokens",
-          "cache": "Cache tokens"
-        },
-        "consumption_title": "Usage distribution",
-        "histogram_title": "24-hour usage",
-        "histogram_empty": "No hourly usage in the last 24 hours",
-        "period": {
-          "day": "24 hours",
-          "week": "Within 7 days",
-          "month": "Within 30 days"
-        },
-        "back": "Back to models",
-        "info_title": "Model",
-        "charts_title": "Usage charts",
-        "info": {
-          "owner": "Provider",
-          "type": "Model type",
-          "context": "Context window",
-          "output": "Max output",
-          "channels": "Linked channels",
-          "updated": "Updated"
-        },
-        "consumption": {
-          "total": "Total tokens",
-          "composition": "Token composition",
-          "input": "Input",
-          "cache": "Cache read",
-          "output": "Output",
-          "cache_hit": "Cache hit rate",
-          "cache_write": "Cache write",
-          "breakdown": "View token breakdown"
-        }
-      },
-      "card": {
-        "summary": "Supports {protocols} through {count} upstream channels.",
-        "unconnected": "Catalogued model with no linked upstream channels yet.",
-        "unknown_owner": "Provider not set",
-        "copy_name": "Copy model name",
-        "input_price": "Input",
-        "output_price": "Output"
-      },
-      "capability": {
-        "text": "Text",
-        "vision": "Image",
-        "video": "Video",
-        "tools": "Tools",
-        "audio": "Audio"
-      },
-      "unit": {
-        "tokens": "tokens"
-      }
-    },
     "channels": {
-      "title": "Channels",
-      "description": "Manage upstream channels and probe metrics",
-      "create": "New channel",
-      "search": "Search channel or model",
-      "metric": {
-        "total": "channels",
-        "type_keys": "Keys",
-        "type_total": "Channels"
-      },
-      "card": {
-        "edit_aria": "Edit channel",
-        "success_rate": "Success rate",
-        "cache_rate": "Cache rate",
-        "tps": "TPS",
-        "tps_value": "{value}/s",
-        "usage": "Usage",
-        "probe_window": "Last 30 days, up to 30 probes",
-        "usage_window": "All consumption logs",
-        "weight": "Weight {weight}",
-        "groups": "Groups",
-        "keys": "Keys",
-        "latency_chart": "Latency trend",
-        "models": "Models",
-        "no_probe": "No probe records",
-        "stability": "Stability",
-        "status_chart": "Probe status",
-        "probe_now": "Probe",
-        "keys_count": "Keys x{count}",
-        "models_count": "Models x{count}",
-        "protocol": {
-          "chat": "Chat",
-          "response": "Response",
-          "message": "Message",
-          "gemini": "Gemini",
-          "passthrough": "Passthrough"
-        }
-      },
-      "empty": "No channels",
-      "empty_hint": "Create an upstream channel configuration.",
-      "unit": {
-        "tokens": "tokens"
-      },
       "dialog": {
         "create_title": "New channel",
-        "edit_title": "Edit channel",
-        "help": "A channel configures an upstream endpoint, API keys, protocol, headers, and models."
+        "edit_title": "Edit channel"
       },
       "form": {
         "name_required": "Channel name is required",
@@ -614,7 +126,6 @@
         "parse_action": "Parse",
         "paste_placeholder": "Paste upstream config text; URL and keys are parsed automatically",
         "paste_desc": "Paste channel information here to parse it",
-        "paste_failed": "Failed to read clipboard; paste manually",
         "keys_hint": "One key per line; duplicates are removed; at least one is required on create.",
         "keys_edit_hint": "What are this upstream channel's API keys?",
         "keys_required": "Creating a channel requires at least one key",
@@ -636,11 +147,6 @@
         "fetched_empty": "No matching models",
         "headers": "Headers",
         "headers_hint": "Which custom headers should be sent upstream?",
-        "header_preset": "Apply preset",
-        "header_add": "Add header",
-        "header_remove": "Remove this header",
-        "header_name": "Header name",
-        "header_value": "Header value",
         "test_model_desc": "Which model should be probed?",
         "test_model_search": "Search models",
         "test_model_empty": "No matching models",
@@ -653,16 +159,10 @@
         "monitor_empty": "No probe records yet",
         "section_advanced": "Probe",
         "models_route_note": "These mappings make upstream models available. Configure alias layers and selection in the alias editor."
-      },
-      "notice": {
-        "saved": "Saved",
-        "created": "Created"
       }
     },
     "presets": {
       "title": "Presets",
-      "search": "Search presets",
-      "description": "Manage reusable text and structured configuration presets",
       "format_label": "Format",
       "name": "Preset name",
       "name_desc": "What should this preset be called?",
@@ -670,22 +170,12 @@
       "create": "New preset",
       "create_title": "New preset",
       "edit_title": "Edit preset",
-      "save": "Save",
-      "cancel": "Cancel",
       "edit": "Edit",
       "delete": "Delete",
       "empty": "No presets of this kind yet",
-      "empty_hint": "Create a preset for fields to reuse.",
-      "notice": {
-        "saved": "Saved",
-        "created": "Created",
-        "deleted": "Deleted"
-      },
       "kind": {
-        "descriptions": "Alias descriptions",
         "headers": "Request headers",
         "probe_prompt": "Probe prompt",
-        "routing": "Alias routing",
         "model_config": "Model config"
       },
       "format": {
@@ -699,18 +189,12 @@
         "headers": "Which JSON object of request headers does this preset hold?",
         "json": "Which JSON configuration does this preset hold?",
         "options": "Which options configuration does this preset hold?"
-      },
-      "picker": {
-        "apply": "Apply preset",
-        "empty": "No presets",
-        "save_current": "Save as preset"
       }
     },
     "overview": {
       "title": "Overview",
       "description": "Platform usage and spend at a glance",
       "metric": {
-        "quota": "Spend",
         "calls": "Requests",
         "total_usage": "Total usage",
         "active_users": "Active users"
@@ -718,22 +202,10 @@
       "footer": {
         "vs_previous": "{delta} vs previous period",
         "no_baseline": "No data in the previous period",
-        "window_quota": "Spend over the last {days} days",
         "window_calls": "Requests over the last {days} days",
         "window_usage": "Usage over the last {days} days",
         "window_users": "Users active over the last {days} days",
         "users_capped": "User count reached the reporting cap of 50"
-      },
-      "chart": {
-        "title": "Spend trend",
-        "description": "{total} over the last {days} days",
-        "range_7": "Last 7 days",
-        "range_30": "Last 30 days",
-        "range_90": "Last 90 days",
-        "others": "Others",
-        "unattributed": "Unattributed",
-        "empty": "No spend recorded in this window",
-        "range_label": "Time range"
       },
       "freshness": "Data as of {date}",
       "refresh": "Refresh",
@@ -741,417 +213,23 @@
         "metrics": "Usage overview"
       }
     },
-    "subscriptions": {
-      "dialog": {
-        "create_title": "New subscription",
-        "edit_title": "Edit subscription",
-        "delete_hint": "Delete plan “{name}”? This cannot be undone."
-      },
-      "form": {
-        "name": "Name",
-        "name_required": "Plan name is required",
-        "price": "Price",
-        "currency": "Currency",
-        "duration": "Duration in days",
-        "quota": "Quota",
-        "maxPurchases": "Max purchases per user",
-        "enabled": "Enabled",
-        "name_desc": "What is the plan name?",
-        "price_desc": "What is the price?",
-        "currency_desc": "Which currency is used?",
-        "duration_desc": "How many days does it last?",
-        "quota_desc": "How much quota is included?",
-        "maxPurchases_desc": "How many times can each user purchase?",
-        "quota_invalid": "Enter a valid quota of 0 or more."
-      },
-      "title": "Subscriptions",
-      "description": "Manage plan pricing and quotas.",
-      "empty": "No plans yet",
-      "empty_hint": "Create a plan to start selling subscriptions.",
-      "card": {
-        "price": "Price",
-        "quota": "Quota"
-      },
-      "notice": {
-        "saved": "Plan saved"
-      }
-    },
     "api": {
       "decode_failed": "Response is not valid JSON",
-      "request_failed": "Request failed",
       "transport_failed": "Network request failed",
       "session_expired": "Session expired, please sign in again"
-    },
-    "gwHealth": {
-      "card": {
-        "cooldown": "Cooldown left",
-        "edit_aria": "Channel health",
-        "slowStart": "Slow-start factor"
-      },
-      "description": "Live channel cooldown and slow-start status.",
-      "empty": "No channel health data",
-      "empty_hint": "Refresh to check for channel health data.",
-      "notice": {
-        "refresh": "Health refreshed"
-      },
-      "refresh": "Refresh",
-      "state": {
-        "cooling": "Cooling down",
-        "ok": "Ready",
-        "slow_start": "Slow start"
-      },
-      "title": "Gateway health"
-    },
-    "leaderboard": {
-      "col": {
-        "calls": "Requests",
-        "model": "Model",
-        "quota": "Spend",
-        "rank": "Rank",
-        "tokens": "Tokens"
-      },
-      "description": "Models ranked by usage.",
-      "empty": "No model usage recorded",
-      "refresh": "Refresh",
-      "title": "Leaderboard"
-    },
-    "settings": {
-      "changePassword": "Change password",
-      "description": "Manage your profile and preferences.",
-      "displayName": "Display name",
-      "language": "Language",
-      "languageHint": "Preferred language code, such as en or zh.",
-      "loading": "Loading profile…",
-      "newPassword": "New password",
-      "notice": {
-        "saved": "Saved"
-      },
-      "notifications": "Notifications",
-      "notificationsHint": "Save your notification preference.",
-      "originalPassword": "Current password",
-      "password": "Password",
-      "prefs": "Preferences",
-      "profile": "Profile",
-      "saveDisplayName": "Save display name",
-      "title": "Account settings"
-    },
-    "system": {
-      "description": "Runtime diagnostics and configuration.",
-      "option": {
-        "key": "Key",
-        "updatedAt": "Updated",
-        "value": "Value"
-      },
-      "panel": {
-        "entities": "Entity counts",
-        "environment": "Environment",
-        "options": "Configuration",
-        "overview": "Runtime health"
-      },
-      "refresh": "Refresh",
-      "stat": {
-        "arch": "Architecture",
-        "channels": "Channels",
-        "cpu": "CPU load, 1 min",
-        "database": "Database",
-        "hostname": "Hostname",
-        "memory": "Memory used",
-        "models": "Models",
-        "os": "Operating system",
-        "pool": "Pool size",
-        "tokens": "API keys",
-        "uptime": "Uptime",
-        "users": "Users",
-        "version": "Version"
-      },
-      "title": "System"
-    },
-    "usage": {
-      "col": {
-        "context": "Request",
-        "latency": "Latency",
-        "request": "Model",
-        "response": "Response",
-        "spend": "Cost",
-        "token": "Token"
-      },
-      "description": "Your API requests and usage.",
-      "empty": "No usage logs found",
-      "field": {
-        "cacheHit": "cache hit",
-        "cacheRate": "cache rate",
-        "direct": "direct",
-        "input": "input",
-        "output": "output",
-        "reasoningTokens": "thinking",
-        "stream": "stream",
-        "timeToFirstToken": "ttft",
-        "tokensPerSecond": "tps",
-        "total": "total",
-        "totalDuration": "e2e"
-      },
-      "noResponse": "No response",
-      "pagination": {
-        "range": "{from}–{to} of {total}"
-      },
-      "refresh": "Refresh",
-      "stat": {
-        "quota": "Spend",
-        "requests": "Requests",
-        "rpm": "Requests/min",
-        "tpm": "Tokens/min"
-      },
-      "title": "Usage",
-      "detail": {
-        "title": "Request detail",
-        "overview": "Overview",
-        "request": "Request",
-        "response": "Response",
-        "open": "View request detail",
-        "not_recorded": "Unknown",
-        "sse": "SSE stream",
-        "non_stream": "Non-streaming",
-        "ttft": "First token",
-        "ttft_note": "How long you waited for the reply to begin",
-        "duration": "Total duration",
-        "duration_note": "Total time from sending the request to completion",
-        "rate": "Average output rate",
-        "rate_note": "Average output tokens per second for this request",
-        "cost": "Request cost",
-        "cost_note": "Amount charged for this request in USD",
-        "request_info": "Request information",
-        "client": "Client",
-        "reasoning": "Reasoning effort",
-        "transport": "Transport",
-        "method": "Method",
-        "channel": "Channel identifier",
-        "rhythm": "Sampling",
-        "no_samples": "Chunk sampling is not collected",
-        "rhythm_note": "This version does not collect chunk timing, so the request timeline is unavailable.",
-        "tokens": "Token",
-        "key": "API key",
-        "request_panel": "Request details",
-        "response_panel": "Response details",
-        "method_path": "Method and path",
-        "http_status": "HTTP status",
-        "finish_reason": "Finish reason",
-        "headers": "Headers",
-        "request_body_absent": "Request body not stored",
-        "response_body_absent": "Response body not stored",
-        "body_note": "Raw payloads are not stored. Switch to the data tab to inspect recorded information.",
-        "record_note": "Recorded log data, not the original request or response payload.",
-        "copy_record": "copy data",
-        "copy_failed": "Copy failed. Check browser clipboard permissions.",
-        "back_to_list": "Back to list",
-        "log_id": "Log ID",
-        "copied": "Copied",
-        "request_data": "request data",
-        "response_data": "response data",
-        "request_body": "request body",
-        "response_body": "response body",
-        "output_rate": "output tokens/s",
-        "rate_unit": "tok/s",
-        "token_unit": "tokens"
-      }
-    },
-    "users": {
-      "card": {
-        "edit_aria": "Edit user",
-        "quota": "Quota",
-        "status": "Status",
-        "used": "Quota used"
-      },
-      "description": "Manage user roles.",
-      "dialog": {
-        "create_title": "Create user",
-        "edit_title": "Edit user"
-      },
-      "empty": "No users found",
-      "empty_hint": "Create a user or adjust the filters.",
-      "form": {
-        "email": "Email, optional",
-        "password": "Password",
-        "password_required": "Password is required",
-        "role": "Role",
-        "user_missing": "This user is no longer available. Refresh the list and try again.",
-        "username": "Username",
-        "username_desc": "What is the username?",
-        "password_desc": "What is the password?",
-        "email_desc": "What is the email?",
-        "role_desc": "What is the role?",
-        "username_required": "Username is required"
-      },
-      "metric": {
-        "enabled": "enabled",
-        "total": "users"
-      },
-      "notice": {
-        "created": "User created",
-        "saved": "User saved",
-        "action_err": "Action failed. Please try again."
-      },
-      "search": "Search users",
-      "title": "Users"
-    },
-    "rewards": {
-      "available": "Available balance",
-      "col": {
-        "amount": "Amount",
-        "created": "Created",
-        "joined": "Joined",
-        "name": "User",
-        "order": "Order",
-        "reward": "Reward",
-        "state": "Status"
-      },
-      "description": "View wallet balances, referral rewards and top-up records",
-      "dialog": {
-        "hint": "Enter a redemption code to add credit to your account.",
-        "placeholder": "Enter redemption code",
-        "title": "Redeem code"
-      },
-      "invitees": "Invitees",
-      "invites": "Invites",
-      "loading": "Loading…",
-      "noInvitees": "No invitees yet",
-      "noTopup": "No top-up records",
-      "redeem": "Redeem",
-      "referral": "Referrals",
-      "refresh": "Refresh",
-      "reward": "Total rewards",
-      "title": "Rewards",
-      "topupRecords": "Top-up records",
-      "wallet": "Wallet"
-    },
-    "forum": {
-      "description": "A place to talk. Pick a channel and start a thread.",
-      "loading": "Loading…",
-      "empty_title": "No channel selected",
-      "empty_hint": "Choose a channel from the sidebar to see its posts.",
-      "post": {
-        "title": "Title",
-        "body": "Write something…",
-        "create": "Post"
-      },
-      "posts": {
-        "empty": "No posts yet",
-        "empty_hint": "Be the first to post in this channel."
-      },
-      "comments": {
-        "title": "Comments",
-        "empty": "No comments yet.",
-        "placeholder": "Write a comment…",
-        "submit": "Comment"
-      },
-      "pagination": {
-        "range": "{from}–{to} of {total}"
-      }
-    },
-    "products": {
-      "title": "Products",
-      "desc": "Catalog entries: category, access rules, consumption limits and price rows.",
-      "new": "New product",
-      "grant": "Issue grant",
-      "col_name": "Name",
-      "col_category": "Category",
-      "col_access": "Access",
-      "col_limits": "Limits",
-      "col_prices": "Prices",
-      "col_visibility": "Visibility",
-      "col_status": "Status",
-      "col_actions": "Actions",
-      "empty": "No products yet.",
-      "unrestricted": "Unrestricted",
-      "none": "None",
-      "enabled": "Enabled",
-      "disabled": "Disabled",
-      "dialog": {
-        "create_title": "New product",
-        "edit_title": "Edit product",
-        "name": "Name",
-        "name_required": "Name is required",
-        "category": "Category",
-        "category_required": "Pick one category",
-        "priority": "Priority",
-        "priority_desc": "Higher wins when a user holds several grants.",
-        "auto_grant": "Grant on signup",
-        "auto_grant_desc": "New users receive this product automatically.",
-        "visibility": "Visibility",
-        "validity": "Validity",
-        "validity_never": "Never expires",
-        "validity_duration": "N seconds after issue",
-        "validity_absolute": "Fixed expiry",
-        "validity_seconds": "Seconds",
-        "validity_seconds_required": "Seconds is required and must be > 0",
-        "validity_expires": "Expires at (ISO)",
-        "validity_expires_required": "Expected YYYY-MM-DDThh:mm:ssZ",
-        "access": "Access rules",
-        "access_desc": "One model pattern per row; empty means unrestricted. Trailing * is a wildcard.",
-        "access_pattern": "Model pattern",
-        "access_add": "Add row",
-        "access_empty": "Empty = unrestricted",
-        "limits": "Limits",
-        "limits_desc": "One row each; multiple rows all apply (AND).",
-        "limit_target": "Target",
-        "limit_unit": "Unit",
-        "limit_period": "Period",
-        "limit_value": "Value",
-        "limit_add": "Add row",
-        "prices": "Price rows",
-        "prices_desc": "Matching patterns use the product price; empty falls back to base pricing.",
-        "price_pattern": "Model pattern",
-        "price_currency": "Currency",
-        "price_input": "Input $/M",
-        "price_output": "Output $/M",
-        "price_cache": "Cache $/M",
-        "price_multiplier": "Multiplier",
-        "price_add": "Add row",
-        "grant_title": "Issue grant",
-        "grant_user": "User key",
-        "grant_user_required": "User key is required",
-        "grant_submit": "Issue",
-        "description": "Description",
-        "status": "Status",
-        "status_enabled": "Enabled",
-        "status_disabled": "Disabled",
-        "credit_units": "Credit units",
-        "limit_window": "Window (seconds)"
-      }
-    },
-    "grants": {
-      "title": "My grants",
-      "desc": "Entitlements you hold, with their budget snapshots.",
-      "col_product": "Product",
-      "col_source": "Source",
-      "col_expires": "Expires",
-      "col_budgets": "Budgets",
-      "empty": "No grants yet.",
-      "never": "Never",
-      "budget_used": "used",
-      "simulate": "Simulate request",
-      "simulate_done": "Settled once ✓",
-      "refresh": "Refresh"
     }
   },
   "sidebar": {
-    "account_menu": "Account menu",
-    "breadcrumb": "Breadcrumb",
-    "logout": "Sign out",
     "mobile_description": "Mobile navigation menu",
     "mobile_title": "Navigation",
     "search_empty": "No pages found",
     "search_placeholder": "Search pages…",
-    "search_shortcut": "⌘K",
-    "search_title": "Go to page",
     "theme": {
       "toggle": "Toggle theme"
     },
     "toggle": "Toggle sidebar"
   },
   "shell": {
-    "msg": {
-      "logout": "Sign out"
-    },
     "nav": {
       "loading": "Loading"
     },
@@ -1178,7 +256,6 @@
     "actions": "Page actions",
     "aria": "Mobile navigation",
     "detail_aria": "Detail actions",
-    "harness": "Harness",
     "more": "More actions"
   },
   "error": {
@@ -1197,64 +274,21 @@
     "under_maintenance": {
       "title": "Under Maintenance",
       "hint": "The service is currently unavailable. Please try again later."
-    },
-    "contact_us": "Contact Us"
+    }
   },
   "auth": {
-    "checking_session": "Checking your session…",
-    "create_account": "Create account",
-    "login_title": "Welcome back",
-    "password_changed": "Password updated. Sign in again.",
-    "password_mismatch": "Passwords do not match.",
-    "remember": "Keep me signed in",
-    "retry_connection": "Retry connection",
-    "sign_in": "Sign in",
-    "signup_title": "Welcome aboard",
-    "storage_unavailable": "Unable to save this login session in browser storage.",
-    "submitting": "Submitting…",
-    "switch_login": "Already have an account? Sign in",
-    "switch_signup": "Need an account? Sign up",
-    "code_incomplete": "Enter the 6-digit verification code sent to your email.",
-    "code_sent": "Verification code sent to your email.",
-    "confirm_password_desc": "Type your password again, just to be sure it matches.",
-    "email_desc": "Which email do you want to sign in with?",
-    "email_login_desc": "Enter your email",
-    "email_required_for_code": "Enter a valid email address first.",
-    "hide_password": "Hide password",
-    "otp_desc": "Check your inbox for the 6-digit code. It expires in 10 minutes.",
-    "otp_digit": "Digit {n} of {length}",
-    "otp_label": "Email verification code",
-    "password_desc": "Enter your password",
-    "resend_code_in": "Resend in {seconds}s",
-    "send_code": "Send code",
-    "sending_code": "Sending…",
-    "show_password": "Show password",
-    "username_desc": "What username do you want to show as?"
+    "storage_unavailable": "Unable to save this login session in browser storage."
   },
   "common": {
-    "back_to_top": "Back to top",
     "cancel": "Cancel",
     "close": "Close",
     "confirm": "Confirm",
     "create": "Create",
     "delete": "Delete",
-    "disabled": "Disabled",
-    "edit": "Edit",
-    "enabled": "Enabled",
-    "filter": "Filter",
-    "go_to_bottom": "Go to bottom",
-    "next": "Next",
-    "prev": "Previous",
     "save": "Save",
-    "total": "items",
     "scroll_navigation": "Section navigation",
     "expand": "Show more",
     "collapse": "Show less"
-  },
-  "users": {
-    "notice": {
-      "action_err": "Action failed. Please try again."
-    }
   },
   "chat": {
     "transcript": "Conversation",
@@ -1315,17 +349,13 @@
       },
       "create": {
         "title": "Create session",
-        "name_placeholder": "Fix the failing tests",
         "pick_dir": "Select working directory",
         "loading_dirs": "Loading directories…"
-      },
-      "rename_title": "Rename session"
+      }
     },
     "models": {
       "title": "Select model",
       "search": "Search models or channels…",
-      "all_channels": "All channels",
-      "manage": "Manage models…",
       "tab": {
         "models": "Models",
         "channels": "Channels",
@@ -1333,7 +363,6 @@
       },
       "channels_empty": "No channels",
       "empty": "No matching models",
-      "context": "Context window",
       "effort": {
         "title": "Effort",
         "faster": "Faster",
@@ -1349,11 +378,6 @@
         "ultra": "Ultra"
       },
       "config": {
-        "title": "Model configuration",
-        "fetch": "Fetch models",
-        "save_channel": "Save channel",
-        "fetch_empty": "Upstream returned no models",
-        "fetch_failed": "Failed to fetch models",
         "context_window": "How large is the context window?",
         "output_limit": "What is the maximum output per reply?",
         "effort": "Which reasoning efforts are supported?",
@@ -1364,8 +388,6 @@
         "vision": "Vision",
         "save": "Save changes",
         "cancel": "Cancel",
-        "model_count": "x{count}",
-        "icon": "Channel icon",
         "add_channel": "Add channel",
         "add_combo": "Add combo"
       }
@@ -1376,7 +398,6 @@
       "thinking": "Thinking",
       "reasoning_active": "Thinking",
       "reasoning_done": "Thought",
-      "error": "Error",
       "stopped": "Stopped",
       "max_iters": "Reached the turn limit without a final answer.",
       "copy": "Copy",
@@ -1401,7 +422,6 @@
       },
       "composer": {
         "placeholder": "Type your message here (⁰▿⁰)",
-        "hint": "Enter to send · Shift+Enter for newline",
         "tokens": "~{count} tokens",
         "send": "Send",
         "running": "Running"
@@ -1436,7 +456,6 @@
     "markdown": {
       "copy": "Copy",
       "copied": "Copied",
-      "toggle": "Expand or collapse",
       "as_table": "Show as table",
       "as_list": "Show as list"
     }

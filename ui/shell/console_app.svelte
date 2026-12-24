@@ -5,25 +5,16 @@
 	import { onMount } from 'svelte'
 	import ConsoleShell from '$shell/console_shell.svelte'
 	import { router } from '$router/router.svelte.js'
-	import { domainDefaultHash, resolveHash } from '$router/nav.js'
-	import { navDomains, navDomainsForRole, loadNavData } from '$app-nav'
+	import { domainDefaultHash } from '$router/nav.js'
+	import { navDomainsForRole, loadNavData } from '$app-nav'
 	import faviconUrl from '$ui/icon/cat/favicon.svg?url&no-inline'
 	import { harnessStatus } from '$api'
-	import {
-		Forbidden,
-		InternalServerError,
-		NotFound,
-		Unauthorized,
-		UnderMaintenance,
-	} from '$kit/error/index.js'
+	import { ErrorPage } from '$kit/error/index.js'
 
 	let { devOffline = false }: { devOffline?: boolean } = $props()
 	const user = { role: 100 }
 	let harnessEnabled = $state(false)
-	const allDomains = $derived(navDomains(harnessEnabled))
 	const domains = $derived(navDomainsForRole(user.role, harnessEnabled))
-	const deniedRoute = $derived(router.errorStatus === 'not_found'
-		&& resolveHash(allDomains, router.requestedHash) !== null)
 
 	async function refreshHarnessCapability(): Promise<void> {
 		if (devOffline) {
@@ -55,16 +46,8 @@
 	<link rel="icon" type="image/svg+xml" href={faviconUrl} />
 </svelte:head>
 
-{#if deniedRoute || router.errorStatus === 'forbidden'}
-	<Forbidden onHome={goHome} />
-{:else if router.errorStatus === 'unauthorized'}
-	<Unauthorized onHome={goHome} />
-{:else if router.errorStatus === 'not_found'}
-	<NotFound onHome={goHome} />
-{:else if router.errorStatus === 'internal_server_error'}
-	<InternalServerError onHome={goHome} />
-{:else if router.errorStatus === 'under_maintenance'}
-	<UnderMaintenance onHome={goHome} />
+{#if router.errorStatus}
+	<ErrorPage status={router.errorStatus} onHome={goHome} />
 {:else}
 	<ConsoleShell {domains} />
 {/if}

@@ -3,6 +3,14 @@
 // 避免普通图标消费方连带打包猫形与转圈等动图。
 export { GlyphSlot, Icon, ActionIcon, DataIcon, NavigationIcon } from './common/index.js'
 export { LlmIcon, modelIcon } from './llm/index.js'
+export { default as ChannelIcon } from './channel/channel_icon.svelte'
+export {
+	channelIconFor,
+	channelIconPresets,
+	channelIdForIcon,
+	resolveChannelPreset,
+} from './channel/channel_icons.js'
+export type { ChannelIconPreset } from './channel/channel_icons.js'
 export { default as DomainIcon } from './domain_icon.svelte'
 export {
 	ICON_CATALOG,

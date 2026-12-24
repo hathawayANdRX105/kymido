@@ -10,6 +10,8 @@
 	import { themeState, toggleTheme } from '$theme/index.svelte.js'
 	import { usePageActions } from './page_actions.svelte.js'
 	import { navMenu } from './nav_menu.svelte.js'
+	import { presetsMenu } from '$ui/pages/presets/presets_menu.svelte.js'
+	import PresetsSheet from '$ui/pages/presets/presets_sheet.svelte'
 
 	const actions = usePageActions()
 
@@ -72,6 +74,22 @@
 				</div>
 			{/if}
 
+			<p class="nav-menu-group">{t('relay.nav.group.presets')}</p>
+			<div class="nav-menu-grid">
+				<button
+					type="button"
+					class="nav-menu-item"
+					data-testid="nav-presets"
+					onclick={() => {
+						navMenu.open = false
+						presetsMenu.show()
+					}}
+				>
+					<NavigationIcon name="settings" size={16} />
+					<span>{t('relay.presets.title')}</span>
+				</button>
+			</div>
+
 			<p class="nav-menu-group">{t('relay.nav.group.settings')}</p>
 			<div class="nav-menu-grid">
 				<button type="button" class="nav-menu-item" onclick={toggleTheme}>
@@ -82,6 +100,9 @@
 		</div>
 	</Sheet.Content>
 </Sheet.Root>
+
+<!-- 预设抽屉：独立业务，从导航菜单打开；与模型配置抽屉互不相干。 -->
+<PresetsSheet />
 
 <style>
 	.nav-menu-group {

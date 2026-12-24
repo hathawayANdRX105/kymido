@@ -57,9 +57,6 @@ vi.mock('$kit/textarea/index.js', () => ({
 		return {}
 	},
 }))
-vi.mock('$ui/pages/presets/preset_picker.svelte', () => ({
-	default: seam.passThrough,
-}))
 vi.mock('$kit/form-panel/index.js', () => ({
 	FormPanel: seam.passThrough,
 }))
