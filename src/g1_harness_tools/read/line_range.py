@@ -66,9 +66,8 @@ def iter_lines(contents: str) -> Iterator[Line]:
 
 def parse(args: dict[str, Any]) -> Range | None:
     """省略范围表示全文，只传起点表示一行，数量不能独立出现。"""
-    # 旧名 start_line/line_count 静默忽略会把 write 变成整文件覆盖，必须显式拒绝。
     if "start_line" in args or "line_count" in args:
-        raise RangeError("RenamedRangeArguments")
+        raise RangeError("InvalidRange")
     offset_value = args.get("offset")
     limit_value = args.get("limit")
     if offset_value is None:

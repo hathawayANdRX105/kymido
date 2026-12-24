@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-12-23T00:11:06Z",
-  "updated_at": "2026-12-24T06:22:46Z",
+  "updated_at": "2026-12-24T07:05:50Z",
   "files": {
     ".agent/skill/python-pro/SKILL.md": {
       "role": "index",
@@ -155,9 +155,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "71fa139934a1a7eea2966fef5d59f45f28d9fbe6c7181461de182f99d19d4596",
-      "size": 180538,
-      "normalized_sha256": "71fa139934a1a7eea2966fef5d59f45f28d9fbe6c7181461de182f99d19d4596"
+      "sha256": "fe8595bc799937e08462a220f7589811ac5139ea0585868c7b0a414bea384e6f",
+      "size": 180543,
+      "normalized_sha256": "fe8595bc799937e08462a220f7589811ac5139ea0585868c7b0a414bea384e6f"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -611,15 +611,15 @@
     },
     "src/g1_harness_tools/read/file_version.py": {
       "role": "index",
-      "sha256": "96f112659dc86c10ffb7e169125709f2c40c1740b644eb2c4d09e78c74a7736f",
-      "size": 5377,
-      "normalized_sha256": "96f112659dc86c10ffb7e169125709f2c40c1740b644eb2c4d09e78c74a7736f"
+      "sha256": "b2ce54663e1ef10440eff3819b4eb2ec368cfeecf7277a99bf86b65b117e8dd6",
+      "size": 5257,
+      "normalized_sha256": "b2ce54663e1ef10440eff3819b4eb2ec368cfeecf7277a99bf86b65b117e8dd6"
     },
     "src/g1_harness_tools/read/line_range.py": {
       "role": "index",
-      "sha256": "9dffa62919d992a563de9879b613c5a1c531e08456610b99718059d767932652",
-      "size": 4397,
-      "normalized_sha256": "9dffa62919d992a563de9879b613c5a1c531e08456610b99718059d767932652"
+      "sha256": "ff627de2b2566c60da90f2b251e061a7fa0747395e1fa5c098fb66013b247c38",
+      "size": 4282,
+      "normalized_sha256": "ff627de2b2566c60da90f2b251e061a7fa0747395e1fa5c098fb66013b247c38"
     },
     "src/g1_harness_tools/read/read.py": {
       "role": "index",
@@ -1103,9 +1103,9 @@
     },
     "tests/g1_harness_tools/test_g1_harness_tools_read_write.py": {
       "role": "index",
-      "sha256": "117231506306dbf9aef5081104f69b06d61eaf3ad7df62381d29b8962a1ef6f5",
-      "size": 12794,
-      "normalized_sha256": "117231506306dbf9aef5081104f69b06d61eaf3ad7df62381d29b8962a1ef6f5"
+      "sha256": "7025fd31e57d03279592ff3afed5d67b3ef3a90d4dac991c89c7cabe1f274270",
+      "size": 12822,
+      "normalized_sha256": "7025fd31e57d03279592ff3afed5d67b3ef3a90d4dac991c89c7cabe1f274270"
     },
     "tests/g1_harness_tools/test_g1_harness_tools_shell.py": {
       "role": "index",

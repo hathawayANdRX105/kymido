@@ -73,18 +73,18 @@ def test_read_empty_and_invalid_ranges(tmp_path: Path) -> None:
 
 
 def test_legacy_range_arguments_rejected(tmp_path: Path) -> None:
-    """旧参数名 start_line/line_count 被显式拒绝，write 不会静默变成整文件覆盖。"""
+    """旧参数名 start_line/line_count 报普通 InvalidRange 错误，write 不会静默变成整文件覆盖。"""
     target = tmp_path / "text.txt"
     target.write_text("a\nb\nc\n", encoding="utf-8")
     env = Env(str(tmp_path))
     digest = file_version.hash_text("a\nb\nc\n")
     read_old = call_read(env, '{"path":"text.txt","start_line":2,"line_count":1}')
-    assert read_old.failed and "offset and limit" in read_old.output
+    assert read_old.failed and read_old.output.startswith("invalid range:")
     write_old = call_write(
         env,
         f'{{"path":"text.txt","content":"X\\n","start_line":2,"line_count":1,"expected_hash":"{digest}"}}',
     )
-    assert write_old.failed and "offset and limit" in write_old.output
+    assert write_old.failed and write_old.output.startswith("invalid range:")
     assert target.read_text(encoding="utf-8") == "a\nb\nc\n"
 
 
