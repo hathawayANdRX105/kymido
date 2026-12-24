@@ -58,7 +58,7 @@ jobs:
         run: "python3 -m pip install --only-binary=:all: --target src/.deps aiohttp pytest ty"
 
       - name: Pytest
-        run: PYTHONDONTWRITEBYTECODE=1 python3 -m pytest tests/
+        run: PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src/.deps python3 -m pytest tests/
 
       - name: ty check
         run: src/.deps/bin/ty check --extra-search-path src/.deps
