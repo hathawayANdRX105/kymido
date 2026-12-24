@@ -1,7 +1,7 @@
 <script lang="ts">
 	// 工具调用的展开内容：输入在上、输出在下，装在同一个面板里。
 	// 输入按参数条目分行（过长折行），文字比输出亮一档（text-foreground vs text-foreground/70）。
-	// 折叠态只显示前几行（输入 7 行 / 输出 10 行）；历史消息只带预览，
+	// 折叠态只显示前 7 行（输入、输出相同）；历史消息只带预览，
 	// 点「还有 N 行」后的展开文字按钮（ActionIcon）时才向后端取全文，加载中按钮里转圈。
 	import { cn } from '$helper/utils.js'
 	import { formatKey, t } from '$i18n/index.svelte.js'
@@ -10,8 +10,8 @@
 	import { previewLines, splitLines, toolInputText } from './tool_summary.js'
 	import type { ChatToolCall, ChatToolDetailLoader } from './types.js'
 
-	const INPUT_PREVIEW_LINES = 7
-	const OUTPUT_PREVIEW_LINES = 10
+	// 折叠态预览 7 行；展开后可视区高 11 行（20px/行 + pt-2 8px = max-h-57），更长在区内滚动。
+	const PREVIEW_LINES = 7
 
 	let {
 		tool,
@@ -39,13 +39,13 @@
 	const inputTruncated = $derived(splitLines(inputText).length < inputTotal)
 	const outputTruncated = $derived(splitLines(outputText).length < outputTotal)
 
-	const inputRemaining = $derived(Math.max(0, inputTotal - INPUT_PREVIEW_LINES))
-	const outputRemaining = $derived(Math.max(0, outputTotal - OUTPUT_PREVIEW_LINES))
+	const inputRemaining = $derived(Math.max(0, inputTotal - PREVIEW_LINES))
+	const outputRemaining = $derived(Math.max(0, outputTotal - PREVIEW_LINES))
 	const inputShown = $derived(
-		inputView.open ? (inputView.full ?? inputText) : previewLines(inputText, INPUT_PREVIEW_LINES),
+		inputView.open ? (inputView.full ?? inputText) : previewLines(inputText, PREVIEW_LINES),
 	)
 	const outputShown = $derived(
-		outputView.open ? (outputView.full ?? outputText) : previewLines(outputText, OUTPUT_PREVIEW_LINES),
+		outputView.open ? (outputView.full ?? outputText) : previewLines(outputText, PREVIEW_LINES),
 	)
 
 	/** 三角按钮的动作：收起；或展开（只有预览时先向后端取全文）。 */
@@ -94,7 +94,7 @@
 			{#if inputText}
 				<pre
 					class={cn(
-						'max-h-56 w-full overflow-auto px-2.5 pt-2 font-mono text-xs leading-5 [overflow-wrap:anywhere] whitespace-pre-wrap text-foreground',
+						'max-h-57 w-full overflow-auto px-2.5 pt-2 font-mono text-xs leading-5 [overflow-wrap:anywhere] whitespace-pre-wrap text-foreground',
 						inputRemaining === 0 && 'pb-2',
 					)}>{inputShown}</pre>
 				{#if inputRemaining > 0}
@@ -104,7 +104,7 @@
 			{#if outputText}
 				<pre
 					class={cn(
-						'max-h-56 w-full overflow-auto px-2.5 pt-2 font-mono text-xs leading-5 [overflow-wrap:anywhere] whitespace-pre-wrap text-foreground/70',
+						'max-h-57 w-full overflow-auto px-2.5 pt-2 font-mono text-xs leading-5 [overflow-wrap:anywhere] whitespace-pre-wrap text-foreground/70',
 						inputText && 'border-t border-border',
 						outputRemaining === 0 && 'pb-2',
 					)}>{outputShown}</pre>

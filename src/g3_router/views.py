@@ -27,9 +27,9 @@ from g2_harness_runtime.workspace import Listing
 
 from .event import preview_arg, stop_error, stop_wire, tool_kind
 
-# history 里工具输入/输出只带前几行预览；展开查看时再走 tool_detail 取全文。
+# history 里工具输入/输出只带前几行预览（均 7 行）；展开查看时再走 tool_detail 取全文。
 TOOL_INPUT_PREVIEW_LINES = 7
-TOOL_OUTPUT_PREVIEW_LINES = 10
+TOOL_OUTPUT_PREVIEW_LINES = 7
 
 
 def _tool_input_text(arguments: str) -> str:

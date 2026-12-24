@@ -312,7 +312,7 @@ def test_http_tool_preview_and_full_detail(tmp_path: Path) -> None:
                 assert call["toolInputLines"] == 13 and len(call_lines) == 7
                 assert call_lines[0] == "command: echo hi" and call_lines[1] == "content: row 0"
                 result = messages[2]
-                assert result["toolOutputLines"] == 30 and len(result["toolOutput"].splitlines()) == 10
+                assert result["toolOutputLines"] == 30 and len(result["toolOutput"].splitlines()) == 7
                 assert result["toolOutput"].splitlines()[0] == "line 0"
 
                 r = await client.post(
