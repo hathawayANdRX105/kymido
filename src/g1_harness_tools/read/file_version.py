@@ -78,7 +78,8 @@ def parse_expected_hash(args: dict[str, object]) -> str | None:
 
 _FAILURE_MESSAGES: dict[str, str] = {
     "InvalidArguments": "invalid arguments: expected a non-empty path and valid tool arguments",
-    "InvalidRange": "invalid range: start_line must be positive; line_count requires start_line and must be positive for read or non-negative for write",
+    "InvalidRange": "invalid range: offset must be positive; limit requires offset and must be positive for read or non-negative for write",
+    "RenamedRangeArguments": "range arguments were renamed: use offset and limit instead of start_line and line_count",
     "RangeOutOfBounds": "line range is outside the file; read the current file and retry",
     "InvalidHash": "expected_hash must contain all 64 hexadecimal characters from read's file_hash",
     "HashRequired": "expected_hash is required to modify an existing file; read it first",

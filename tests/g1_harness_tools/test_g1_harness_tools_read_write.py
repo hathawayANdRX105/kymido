@@ -48,8 +48,8 @@ def test_read_range_paging_preserves_crlf_and_hash(tmp_path: Path) -> None:
     env = Env(str(tmp_path))
     digest = file_version.hash_text(contents)
     for arguments, body in (
-        ('{"path":"text.txt","start_line":2}', "lines: 2-2/3\n2: 乙\n"),
-        ('{"path":"text.txt","start_line":2,"line_count":100}', "lines: 2-3/3\n2: 乙\n3: 丙\n"),
+        ('{"path":"text.txt","offset":2}', "lines: 2-2/3\n2: 乙\n"),
+        ('{"path":"text.txt","offset":2,"limit":100}', "lines: 2-3/3\n2: 乙\n3: 丙\n"),
     ):
         res = call_read(env, arguments)
         assert not res.failed
@@ -57,19 +57,35 @@ def test_read_range_paging_preserves_crlf_and_hash(tmp_path: Path) -> None:
 
 
 def test_read_empty_and_invalid_ranges(tmp_path: Path) -> None:
-    """空文件可读；非法 start_line/line_count 组合被拒绝。"""
+    """空文件可读；非法 offset/limit 组合被拒绝。"""
     (tmp_path / "empty.txt").write_text("", encoding="utf-8")
     env = Env(str(tmp_path))
     empty = call_read(env, '{"path":"empty.txt"}')
     assert not empty.failed and empty.output.endswith("lines: 0-0/0\n")
     for arguments in (
-        '{"path":"empty.txt","line_count":2}',
-        '{"path":"empty.txt","start_line":0}',
-        '{"path":"empty.txt","start_line":1}',
-        '{"path":"empty.txt","start_line":1,"line_count":0}',
-        '{"path":"empty.txt","start_line":"1"}',
+        '{"path":"empty.txt","limit":2}',
+        '{"path":"empty.txt","offset":0}',
+        '{"path":"empty.txt","offset":1}',
+        '{"path":"empty.txt","offset":1,"limit":0}',
+        '{"path":"empty.txt","offset":"1"}',
     ):
         assert call_read(env, arguments).failed
+
+
+def test_legacy_range_arguments_rejected(tmp_path: Path) -> None:
+    """旧参数名 start_line/line_count 被显式拒绝，write 不会静默变成整文件覆盖。"""
+    target = tmp_path / "text.txt"
+    target.write_text("a\nb\nc\n", encoding="utf-8")
+    env = Env(str(tmp_path))
+    digest = file_version.hash_text("a\nb\nc\n")
+    read_old = call_read(env, '{"path":"text.txt","start_line":2,"line_count":1}')
+    assert read_old.failed and "offset and limit" in read_old.output
+    write_old = call_write(
+        env,
+        f'{{"path":"text.txt","content":"X\\n","start_line":2,"line_count":1,"expected_hash":"{digest}"}}',
+    )
+    assert write_old.failed and "offset and limit" in write_old.output
+    assert target.read_text(encoding="utf-8") == "a\nb\nc\n"
 
 
 def test_read_oversized_line_errors(tmp_path: Path) -> None:
@@ -86,16 +102,16 @@ def test_read_large_file_index_and_reuse(tmp_path: Path) -> None:
     (tmp_path / "large.txt").write_text(contents, encoding="utf-8")
     env = Env(str(tmp_path))
     first = call_read(env, '{"path":"large.txt"}')
-    assert not first.failed and "next_start_line:" in first.output
+    assert not first.failed and "next_offset:" in first.output
 
-    ranged = call_read(env, '{"path":"large.txt","start_line":120000,"line_count":2}')
+    ranged = call_read(env, '{"path":"large.txt","offset":120000,"limit":2}')
     assert not ranged.failed
     assert ranged.output.startswith("file_hash: ")
     assert "120000: " in ranged.output
 
     changed = "b" + contents[1:]
     (tmp_path / "large.txt").write_text(changed, encoding="utf-8")
-    refreshed = call_read(env, '{"path":"large.txt","start_line":120000,"line_count":1}')
+    refreshed = call_read(env, '{"path":"large.txt","offset":120000,"limit":1}')
     assert not refreshed.failed
     assert refreshed.output.startswith(f"file_hash: {file_version.hash_text(changed)}\n")
 
@@ -110,7 +126,7 @@ def test_read_rejects_directory_and_oversized_file(tmp_path: Path) -> None:
     oversized = tmp_path / "oversized.txt"
     with open(oversized, "wb") as handle:
         handle.truncate(file_version.MAX_FILE_BYTES + 1)
-    res = call_read(env, '{"path":"oversized.txt","start_line":1}')
+    res = call_read(env, '{"path":"oversized.txt","offset":1}')
     assert res.failed and res.output == "file or generated content exceeds 512 MiB"
 
 
@@ -129,13 +145,13 @@ def test_write_hash_roundtrip_and_range_edit(tmp_path: Path) -> None:
     """read 的 hash 支持行块改写与全文覆盖，新 hash 可连续使用，附近换行风格保留。"""
     (tmp_path / "text.txt").write_bytes(b"before\r\nold\r\nafter\r\n")
     env = Env(str(tmp_path))
-    issued = call_read(env, '{"path":"text.txt","start_line":2}')
+    issued = call_read(env, '{"path":"text.txt","offset":2}')
     assert not issued.failed
     initial_hash = issued.output[len("file_hash: ") :][:64]
 
     changed = call_write(
         env,
-        f'{{"path":"text.txt","content":"甲\\n乙\\n","start_line":2,"expected_hash":"{initial_hash}"}}',
+        f'{{"path":"text.txt","content":"甲\\n乙\\n","offset":2,"expected_hash":"{initial_hash}"}}',
     )
     assert not changed.failed
     assert (tmp_path / "text.txt").read_bytes() == "before\r\n甲\r\n乙\r\nafter\r\n".encode()
@@ -158,10 +174,10 @@ def test_write_rejects_bad_hash_and_range_keeps_file(tmp_path: Path) -> None:
         f'{{"path":"text.txt","content":"lost","expected_hash":"{file_version.hash_text("stale")}"}}',
         '{"path":"text.txt","content":"lost","expected_hash":"bad"}',
         '{"path":"text.txt","content":"lost","expected_hash":"' + "z" * 64 + '"}',
-        f'{{"path":"text.txt","content":"lost","start_line":2,"line_count":2,"expected_hash":"{digest}"}}',
-        f'{{"path":"text.txt","content":"lost","start_line":0,"expected_hash":"{digest}"}}',
-        f'{{"path":"text.txt","content":"lost","line_count":1,"expected_hash":"{digest}"}}',
-        f'{{"path":"text.txt","content":"lost","start_line":1,"line_count":-1,"expected_hash":"{digest}"}}',
+        f'{{"path":"text.txt","content":"lost","offset":2,"limit":2,"expected_hash":"{digest}"}}',
+        f'{{"path":"text.txt","content":"lost","offset":0,"expected_hash":"{digest}"}}',
+        f'{{"path":"text.txt","content":"lost","limit":1,"expected_hash":"{digest}"}}',
+        f'{{"path":"text.txt","content":"lost","offset":1,"limit":-1,"expected_hash":"{digest}"}}',
     ]
     for arguments in requests:
         res = call_write(env, arguments)
@@ -170,13 +186,13 @@ def test_write_rejects_bad_hash_and_range_keeps_file(tmp_path: Path) -> None:
 
 
 def test_write_insert_delete_and_eof_newline_semantics(tmp_path: Path) -> None:
-    """插入（line_count=0）与删除保持行语义与 EOF 换行状态。"""
+    """插入（limit=0）与删除保持行语义与 EOF 换行状态。"""
     target = tmp_path / "text.txt"
     target.write_text("a\nb", encoding="utf-8")
     env = Env(str(tmp_path))
     inserted = call_write(
         env,
-        '{"path":"text.txt","content":"c\\n","start_line":3,"line_count":0,"expected_hash":"' + file_version.hash_text("a\nb") + '"}',
+        '{"path":"text.txt","content":"c\\n","offset":3,"limit":0,"expected_hash":"' + file_version.hash_text("a\nb") + '"}',
     )
     assert not inserted.failed
     assert target.read_text(encoding="utf-8") == "a\nb\nc"
@@ -184,7 +200,7 @@ def test_write_insert_delete_and_eof_newline_semantics(tmp_path: Path) -> None:
     current = target.read_text(encoding="utf-8")
     deleted = call_write(
         env,
-        '{"path":"text.txt","content":"","start_line":2,"line_count":1,"expected_hash":"' + file_version.hash_text(current) + '"}',
+        '{"path":"text.txt","content":"","offset":2,"limit":1,"expected_hash":"' + file_version.hash_text(current) + '"}',
     )
     assert not deleted.failed
     assert target.read_text(encoding="utf-8") == "a\nc"
@@ -222,7 +238,7 @@ def test_line_range_counts() -> None:
     span = line_range.select("甲\r\n乙\r\n丙", line_range.Range(2, 1), Selection.WRITE)
     assert "甲\r\n乙\r\n丙"[span.start : span.end] == "乙\r\n"
     tail = line_range.select("甲\n乙", line_range.Range(2, 10**18), Selection.READ)
-    assert tail.line_count == 1
+    assert tail.limit == 1
     with pytest.raises(RangeError):
         line_range.select("甲\n乙", line_range.Range(2, 2), Selection.WRITE)
     with pytest.raises(RangeError):
@@ -241,7 +257,7 @@ def test_write_force_streaming_path(monkeypatch: pytest.MonkeyPatch, tmp_path: P
     monkeypatch.setattr(write_module, "STREAM_THRESHOLD", 0)
     res = call_write(
         env,
-        '{"path":"big.txt","content":"X\\nY\\nZ","start_line":2,"line_count":2,"expected_hash":"' + digest + '"}',
+        '{"path":"big.txt","content":"X\\nY\\nZ","offset":2,"limit":2,"expected_hash":"' + digest + '"}',
     )
     assert not res.failed, res.output
     assert target.read_bytes() == b"l1\r\nX\r\nY\r\nZ\r\nl4"

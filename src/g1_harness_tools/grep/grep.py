@@ -8,7 +8,8 @@
 
 预算与输出格式（两条路径共用）：
 - match 行为 `path:line: text`，context 行为 `path-line- text`，上下文组之间
-  输出 `--`；全局最多 200 条、64 KiB，超限在末尾追加恢复建议；
+  输出 `--`；全局最多 limit 条（默认与上限 200，上下文行也计入）、
+  64 KiB，超限在末尾追加恢复建议；
 - 默认跳过隐藏路径与 .gitignore 命中的路径；`include_hidden_and_ignored=true`
   时两者都纳入，但仍排除 `.git`、`node_modules`、`zig-cache`、`.zig-cache`
   及常见二进制扩展名；
@@ -47,7 +48,8 @@ TOOL_DESCRIPTION = (
     "Every call MUST include pattern (regex), path (file or directory inside the session cwd), and glob (candidate-file filter). "
     "Directories are searched recursively; glob filters files, not directory traversal, so narrow path first. "
     "Example: {\"pattern\":\"TODO\",\"path\":\"src/tool\",\"glob\":\"*.py\"}. "
-    "Optional: fixed_strings=true matches literal text; context=N adds surrounding lines; matching is case-insensitive by default, "
+    "Optional: fixed_strings=true matches literal text; context=N adds surrounding lines; limit=N caps returned output lines including context (default 200); "
+    "matching is case-insensitive by default, "
     "with case_insensitive=false for exact case. Directory traversal skips hidden and ignore-excluded entries by default; "
     "include_hidden_and_ignored=true includes both within the same path/glob, without lifting binary, size, or fixed directory exclusions. "
     "Example: {\"pattern\":\"timeout\",\"path\":\"src/.config\",\"glob\":\"*.toml\",\"include_hidden_and_ignored\":true}. "
@@ -71,6 +73,7 @@ PARAMETERS = Parameters(
         ),
         Property("fixed_strings", Kind.BOOLEAN, "Optional. Treat pattern as literal text instead of a regex."),
         Property("context", Kind.INTEGER, "Optional. Include this many surrounding lines on each side; defaults to 0, maximum 100."),
+        Property("limit", Kind.INTEGER, "Optional. Maximum output lines to return (context lines included); defaults to 200, which is also the cap."),
         Property("case_insensitive", Kind.BOOLEAN, "Match without case sensitivity; defaults to true."),
         Property(
             "include_hidden_and_ignored",
@@ -119,13 +122,22 @@ class _Options:
     case_insensitive: bool
     include_hidden_and_ignored: bool
     context: int
+    limit: int = MAX_MATCHES
     path: str = "."
 
 
-class _Output:
-    """全局输出预算：最多 MAX_MATCHES 条、MAX_OUTPUT_BYTES 字节。"""
+def _clamp_limit(value: int | None) -> int:
+    """limit 不传时为上限；非正数回落到上限，超过上限按上限。"""
+    if value is None or value <= 0:
+        return MAX_MATCHES
+    return min(value, MAX_MATCHES)
 
-    def __init__(self) -> None:
+
+class _Output:
+    """全局输出预算：最多 limit 条（默认 MAX_MATCHES）、MAX_OUTPUT_BYTES 字节。"""
+
+    def __init__(self, match_limit: int = MAX_MATCHES) -> None:
+        self.match_limit = match_limit
         self.entries = 0
         self.text = ""
         self.truncated = False
@@ -136,7 +148,7 @@ class _Output:
     def add_line(self, line: str) -> bool:
         """在配额内追加一行输出；超过条数或字节上限返回 False。"""
         size = len(line.encode("utf-8"))
-        if self.entries >= MAX_MATCHES or size > MAX_OUTPUT_BYTES - self._size:
+        if self.entries >= self.match_limit or size > MAX_OUTPUT_BYTES - self._size:
             self.truncated = True
             return False
         self.text += line
@@ -211,7 +223,7 @@ def _run_rg(rg: str, root: str, base: str, opts: _Options, deadline: float) -> _
             check=False,
         )
     except subprocess.TimeoutExpired:
-        out = _Output()
+        out = _Output(opts.limit)
         out.timed_out = True
         return out
     except OSError:
@@ -242,7 +254,7 @@ def _run_rg(rg: str, root: str, base: str, opts: _Options, deadline: float) -> _
     # 与回退路径同一顺序：先按展示路径，再按行号；match 先于同行的 context。
     records.sort(key=lambda item: (item[0], item[1], item[2]))
 
-    out = _Output()
+    out = _Output(opts.limit)
     last_path: str | None = None
     last_line = 0
     for display, line_number, is_context, text in records:
@@ -515,7 +527,7 @@ def _scan_file(path: str, display: str, matcher: re.Pattern[str], context: int, 
 def _run_python(root: str, base: str, opts: _Options, deadline: float) -> _Output:
     matcher = _compile_matcher(opts)
     glob_re, exclude = _compile_glob(opts.glob)
-    out = _Output()
+    out = _Output(opts.limit)
     if os.path.isfile(root):
         if not _glob_matches(base, root, glob_re, exclude):
             return out
@@ -601,6 +613,7 @@ def _parse_options(call: Call) -> "_Options":
         case_insensitive=True if case_insensitive is None else case_insensitive,
         include_hidden_and_ignored=bool(arg_boolean(args, "include_hidden_and_ignored")),
         context=max(0, min(context_raw, MAX_CONTEXT_LINES)),
+        limit=_clamp_limit(arg_integer(args, "limit")),
         path=path,
     )
 
@@ -614,7 +627,7 @@ def _search(resolved: str, base: str, opts: "_Options", deadline: float) -> "_Ou
     if os.path.isfile(resolved):
         glob_re, exclude = _compile_glob(opts.glob)
         if not _glob_matches(base, resolved, glob_re, exclude):
-            return _Output()
+            return _Output(opts.limit)
     return _run_rg(rg, resolved, base, opts, deadline)
 
 

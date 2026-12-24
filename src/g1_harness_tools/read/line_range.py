@@ -20,8 +20,8 @@ class RangeError(ValueError):
 class Range:
     """起点从 1 开始，数量为 0 时表示写入前的插入位置。"""
 
-    start_line: int
-    line_count: int
+    offset: int
+    limit: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,8 +39,8 @@ class Span:
 
     start: int
     end: int
-    start_line: int
-    line_count: int
+    offset: int
+    limit: int
 
 
 class Selection(Enum):
@@ -66,23 +66,26 @@ def iter_lines(contents: str) -> Iterator[Line]:
 
 def parse(args: dict[str, Any]) -> Range | None:
     """省略范围表示全文，只传起点表示一行，数量不能独立出现。"""
-    start_value = args.get("start_line")
-    count_value = args.get("line_count")
-    if start_value is None:
-        if count_value is not None:
+    # 旧名 start_line/line_count 静默忽略会把 write 变成整文件覆盖，必须显式拒绝。
+    if "start_line" in args or "line_count" in args:
+        raise RangeError("RenamedRangeArguments")
+    offset_value = args.get("offset")
+    limit_value = args.get("limit")
+    if offset_value is None:
+        if limit_value is not None:
             raise RangeError("InvalidRange")
         return None
-    if isinstance(start_value, bool) or not isinstance(start_value, int):
+    if isinstance(offset_value, bool) or not isinstance(offset_value, int):
         raise RangeError("InvalidRange")
-    if count_value is None:
-        line_count_value = 1
-    elif isinstance(count_value, bool) or not isinstance(count_value, int):
+    if limit_value is None:
+        limit = 1
+    elif isinstance(limit_value, bool) or not isinstance(limit_value, int):
         raise RangeError("InvalidRange")
     else:
-        line_count_value = count_value
-    if start_value < 1 or line_count_value < 0:
+        limit = limit_value
+    if offset_value < 1 or limit < 0:
         raise RangeError("InvalidRange")
-    return Range(start_value, line_count_value)
+    return Range(offset_value, limit)
 
 
 def count(contents: str) -> int:
@@ -94,18 +97,18 @@ def count(contents: str) -> int:
 
 def selected_count(requested: Range, total_lines: int, selection: Selection) -> int:
     """读取范围在 EOF 收尾，写入范围必须完整落在文件内。"""
-    if requested.start_line == 0:
+    if requested.offset == 0:
         raise RangeError("InvalidRange")
-    skipped = requested.start_line - 1
+    skipped = requested.offset - 1
     if skipped > total_lines:
         raise RangeError("RangeOutOfBounds")
-    if selection is Selection.READ and requested.line_count == 0:
+    if selection is Selection.READ and requested.limit == 0:
         raise RangeError("InvalidRange")
-    if requested.line_count != 0 and skipped == total_lines:
+    if requested.limit != 0 and skipped == total_lines:
         raise RangeError("RangeOutOfBounds")
-    if selection is Selection.WRITE and requested.line_count > total_lines - skipped:
+    if selection is Selection.WRITE and requested.limit > total_lines - skipped:
         raise RangeError("RangeOutOfBounds")
-    return min(requested.line_count, total_lines - skipped)
+    return min(requested.limit, total_lines - skipped)
 
 
 def select(contents: str, rng: Range | None, selection: Selection) -> Span:
@@ -114,7 +117,7 @@ def select(contents: str, rng: Range | None, selection: Selection) -> Span:
     if rng is None:
         return Span(0, len(contents), 0 if total == 0 else 1, total)
     selected = selected_count(rng, total, selection)
-    skipped = rng.start_line - 1
+    skipped = rng.offset - 1
     lines = iter_lines(contents)
     offset = 0
     for _ in range(skipped):
@@ -128,4 +131,4 @@ def select(contents: str, rng: Range | None, selection: Selection) -> Span:
         if line is None:
             break
         offset = line.end
-    return Span(start, offset, rng.start_line, selected)
+    return Span(start, offset, rng.offset, selected)

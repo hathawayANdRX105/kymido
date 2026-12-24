@@ -104,9 +104,53 @@ def test_global_quota_truncates_in_order(tmp_path: Path) -> None:
     assert "[truncated: more matches exist]" in res.output
 
 
+@pytest.mark.parametrize("use_rg", ["1", "0"])
+def test_limit_caps_returned_matches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, use_rg: str) -> None:
+    """limit 限制返回的输出行数并标记截断；快路径与回退路径一致。"""
+    monkeypatch.setenv("KYMIDO_GREP_USE_RG", use_rg)
+    write(tmp_path, "lines.txt", "needle\nneedle\nneedle\nneedle\n")
+    res = invoke(Env(str(tmp_path)), '{"pattern":"needle","path":".","glob":"*.txt","limit":2}')
+    assert not res.failed
+    lines = res.output.splitlines()
+    assert lines[:2] == ["lines.txt:1: needle", "lines.txt:2: needle"]
+    assert "lines.txt:3:" not in res.output
+    assert "[truncated: more matches exist]" in res.output
+
+
+def test_limit_bounds_and_context_counting(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """limit 非正数回落默认、超上限按上限；上下文行也计入输出配额。"""
+    monkeypatch.setenv("KYMIDO_GREP_USE_RG", "0")
+    env = Env(str(tmp_path))
+    write(tmp_path, "lines.txt", "needle\nneedle\nneedle\nneedle\n")
+    zero = invoke(env, '{"pattern":"needle","path":".","glob":"*.txt","limit":0}')
+    assert not zero.failed and zero.output == "lines.txt:1: needle\nlines.txt:2: needle\nlines.txt:3: needle\nlines.txt:4: needle\n"
+    negative = invoke(env, '{"pattern":"needle","path":".","glob":"*.txt","limit":-1}')
+    assert negative.output == zero.output
+
+    # 超过上限 200：按 200 输出并标记截断。
+    body = "needle\n" * MAX_MATCHES_PER_FILE
+    for index in range(11):
+        write(tmp_path, f"cap{index:02d}.txt", body)
+    capped = invoke(env, '{"pattern":"needle","path":".","glob":"cap*.txt","limit":9999}')
+    matched = [line for line in capped.output.splitlines() if line.startswith("cap")]
+    assert len(matched) == 200
+    assert "[truncated: more matches exist]" in capped.output
+
+    # 上下文行同样消耗配额：limit=3 时两行上下文 + 一个匹配就停。
+    write(tmp_path, "ctx.txt", "before\nneedle\nmid\nneedle\nafter\n")
+    ctx = invoke(env, '{"pattern":"needle","path":".","glob":"ctx.txt","context":1,"limit":3}')
+    assert not ctx.failed
+    assert ctx.output.splitlines()[:3] == [
+        "ctx.txt-1- before",
+        "ctx.txt:2: needle",
+        "ctx.txt-3- mid",
+    ]
+    assert "[truncated: more matches exist]" in ctx.output
+
+
 def test_rejects_invalid_regex_and_outside_cwd(tmp_path: Path) -> None:
-    """非法正则与 cwd 越界都显式失败，越界消息固定。"""
-    res = invoke(Env(str(tmp_path)), '{"pattern":"(?=needle)","path":".","glob":"**/*"}')
+    """非法正则（两种引擎都不接受）与 cwd 越界都显式失败，越界消息固定。"""
+    res = invoke(Env(str(tmp_path)), '{"pattern":"(","path":".","glob":"**/*"}')
     assert res.failed
     res = invoke(Env(str(tmp_path)), '{"pattern":"needle","path":"../outside","glob":"**/*"}')
     assert res.failed and res.output == "path is outside the session cwd"

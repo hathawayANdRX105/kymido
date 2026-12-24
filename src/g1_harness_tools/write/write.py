@@ -27,9 +27,9 @@ TOOL_DESCRIPTION = (
     "{\"path\":\"note.txt\",\"content\":\"hello\\n\"} creates a file and missing parent directories. "
     "For an existing file, read it first and pass its file_hash as expected_hash. Omit both range "
     "fields to replace the whole file. "
-    "{\"path\":\"note.txt\",\"start_line\":2,\"line_count\":2,\"content\":\"first\\nsecond\\nthird\",\"expected_hash\":\"<file_hash>\"} "
-    "replaces two lines with three. Set line_count to 0 to insert before start_line. To append, use "
-    "the total line count from read plus 1 as start_line and set line_count to 0. Copy content without "
+    "{\"path\":\"note.txt\",\"offset\":2,\"limit\":2,\"content\":\"first\\nsecond\\nthird\",\"expected_hash\":\"<file_hash>\"} "
+    "replaces two lines with three. Set limit to 0 to insert before offset. To append, use "
+    "the total line count from read plus 1 as offset and set limit to 0. Copy content without "
     "read's line-number prefixes. Empty content deletes the selected lines or empties the whole file "
     "when no range is given. Range edits keep nearby line endings and the file's final newline state. "
     "Writes are atomic, and success returns a file_hash for the next edit. If the hash or range is stale, "
@@ -48,14 +48,14 @@ PARAMETERS = Parameters(
             "Required replacement text. Without range fields, replaces the whole file. In range mode, replaces the selected lines and may contain any number of lines. Empty text deletes the selected range.",
         ),
         Property(
-            "start_line",
+            "offset",
             Kind.INTEGER,
-            "Optional first line, starting at 1. Requires an existing file. Omit it and line_count to replace the whole file.",
+            "Optional first line, starting at 1. Requires an existing file. Omit it and limit to replace the whole file.",
         ),
         Property(
-            "line_count",
+            "limit",
             Kind.INTEGER,
-            "Optional nonnegative count. Requires start_line and defaults to 1. Zero inserts before start_line. For append, use total_lines+1 from read with zero. The range must fit in the file.",
+            "Optional nonnegative count. Requires offset and defaults to 1. Zero inserts before offset. For append, use total_lines+1 from read with zero. The range must fit in the file.",
         ),
         Property(
             "expected_hash",

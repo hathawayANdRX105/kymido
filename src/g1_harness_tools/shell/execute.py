@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 from dataclasses import dataclass
@@ -12,7 +13,8 @@ from g0_core.harness_types.tool_contract import Call, Env, Result
 from ..results import make_result
 
 MAX_OUTPUT_BYTES = 32 * 1024
-TIMEOUT_SECONDS = 30
+DEFAULT_TIMEOUT_MS = 180_000
+MAX_TIMEOUT_MS = 600_000
 
 
 class HostOs(Enum):
@@ -46,19 +48,34 @@ def _decode_limited(data: bytes, limit: int) -> tuple[str, bool]:
     return text, True
 
 
+def _timeout_ms(call: Call) -> int:
+    """调用可传 timeout（毫秒）覆盖默认 180000 毫秒（3 分钟）；非正数回落默认，超过上限按上限。"""
+    try:
+        args = json.loads(call.arguments)
+    except (ValueError, TypeError):
+        return DEFAULT_TIMEOUT_MS
+    if not isinstance(args, dict):
+        return DEFAULT_TIMEOUT_MS
+    requested = args.get("timeout")
+    if isinstance(requested, bool) or not isinstance(requested, int) or requested <= 0:
+        return DEFAULT_TIMEOUT_MS
+    return min(requested, MAX_TIMEOUT_MS)
+
+
 def run_process(argv: list[str], env: Env, call: Call) -> Result:
     """在会话 cwd 下执行命令：返回 stdout，stderr 以 `[stderr]` 段附在末尾。"""
+    timeout_ms = _timeout_ms(call)
     try:
         proc = subprocess.run(
             argv,
             cwd=env.cwd,
             capture_output=True,
-            timeout=TIMEOUT_SECONDS,
+            timeout=timeout_ms / 1000.0,
             check=False,
             stdin=subprocess.DEVNULL,
         )
     except subprocess.TimeoutExpired:
-        return make_result(call, f"command timed out after {TIMEOUT_SECONDS}s", failed=True)
+        return make_result(call, f"command timed out after {timeout_ms}ms", failed=True)
     except FileNotFoundError:
         return make_result(call, f"command not found: {argv[0]}", failed=True)
     except OSError as exc:
