@@ -1383,12 +1383,21 @@
       "copied": "已复制",
       "worked": "运行结束",
       "chain": "工作记录",
+      "collapse_chain": "收起",
+      "detail_loading": "正在加载全文…",
+      "detail_failed": "加载失败，点此重试",
+      "think_count": "思考 {n}",
+      "tool_count": "工具 {n}",
+      "tool_failed_count": "失败 {n}",
       "tool": {
         "running": "运行中",
         "completed": "完成",
         "failed": "失败",
         "input": "参数",
-        "output": "输出"
+        "output": "输出",
+        "expand": "展开",
+        "collapse": "收起",
+        "more_lines": "还有 {n} 行"
       },
       "composer": {
         "placeholder": "请在这里输入内容 (⁰▿⁰)",

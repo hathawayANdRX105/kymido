@@ -216,3 +216,87 @@ describe('按会话保存滚动状态', () => {
 		expect(viewport.scrollTop).toBe(392)
 	})
 })
+
+describe('内容折叠展开时的滚动', () => {
+	function clickableViewport(): {
+		viewport: HTMLElement & { scrollHeight: number }
+		fire: (type: string, event: unknown) => void
+	} {
+		const handlers = new Map<string, Array<(event: unknown) => void>>()
+		const viewport = {
+			scrollTop: 120,
+			scrollHeight: 1_000,
+			clientHeight: 300,
+			addEventListener: (type: string, handler: (event: unknown) => void) => {
+				handlers.set(type, [...(handlers.get(type) ?? []), handler])
+			},
+			removeEventListener: () => {},
+			getBoundingClientRect: () => ({ top: 0 }),
+		} as unknown as HTMLElement & { scrollHeight: number }
+		const fire = (type: string, event: unknown): void => {
+			for (const handler of handlers.get(type) ?? []) handler(event)
+		}
+		return { viewport, fire }
+	}
+
+	function stubBrowserWithResize(onResize: (callback: () => void) => void): void {
+		vi.stubGlobal('document', {
+			visibilityState: 'visible',
+			hasFocus: () => true,
+			addEventListener: () => {},
+			removeEventListener: () => {},
+		})
+		vi.stubGlobal('window', { addEventListener: () => {}, removeEventListener: () => {} })
+		vi.stubGlobal(
+			'ResizeObserver',
+			class {
+				constructor(callback: () => void) {
+					onResize(callback)
+				}
+				observe() {}
+				disconnect() {}
+			},
+		)
+		vi.stubGlobal(
+			'MutationObserver',
+			class {
+				observe() {}
+				disconnect() {}
+			},
+		)
+	}
+
+	const triggerClick = {
+		target: {
+			closest: (selector: string) =>
+				selector === '[data-slot="collapsible-trigger"]' ? {} : null,
+		},
+	}
+
+	it('点开折叠触发器后不再追底：点击位置不动，内容向下展开', () => {
+		let notifyResize = (): void => {}
+		stubBrowserWithResize((callback) => (notifyResize = callback))
+		const { viewport, fire } = clickableViewport()
+		const scroll = new TranscriptScroll({ viewport: () => viewport })
+		scroll.attach(fakeContent(viewport), viewport)
+
+		fire('click', triggerClick)
+		viewport.scrollHeight = 1_400
+		notifyResize()
+
+		expect(viewport.scrollTop).toBe(120)
+	})
+
+	it('未点开时贴底跟随仍在：内容变高后追到底部', () => {
+		let notifyResize = (): void => {}
+		stubBrowserWithResize((callback) => (notifyResize = callback))
+		const { viewport } = clickableViewport()
+		const scroll = new TranscriptScroll({ viewport: () => viewport })
+		scroll.attach(fakeContent(viewport), viewport)
+
+		viewport.scrollHeight = 1_400
+		notifyResize()
+
+		expect(viewport.scrollTop).toBe(1_100)
+	})
+})

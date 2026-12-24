@@ -193,8 +193,11 @@
 		padding: 1em;
 		white-space: pre;
 		overflow-wrap: normal;
-		scrollbar-width: thin;
-		scrollbar-color: color-mix(in oklch, var(--foreground) 18%, transparent) transparent;
+		/* 可横向滚动，但隐藏滚动条。 */
+		scrollbar-width: none;
+	}
+	.markdown :global(pre::-webkit-scrollbar) {
+		display: none;
 	}
 	.markdown :global(.markdown-block pre) {
 		border: 0;
@@ -224,8 +227,10 @@
 	.markdown :global(.markdown-table) {
 		max-width: 100%;
 		overflow: hidden;
-		scrollbar-width: thin;
-		scrollbar-color: color-mix(in oklch, var(--foreground) 18%, transparent) transparent;
+		scrollbar-width: none;
+	}
+	.markdown :global(.markdown-table::-webkit-scrollbar) {
+		display: none;
 	}
 	.markdown :global(thead th) {
 		position: sticky;

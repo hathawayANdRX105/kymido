@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from typing import Any
 
@@ -25,6 +26,74 @@ from g2_harness_runtime import Runtime as Host
 from g2_harness_runtime.workspace import Listing
 
 from .event import preview_arg, stop_error, stop_wire, tool_kind
+
+# history 只带简略预览：思考条目取首行前 TEXT_PREVIEW_CHARS 字符，
+# 工具输入/输出取前几行；展开查看某条时再走 entry_detail 取全文。
+# assistant 正文不截断：无 final 的消息（stopped / final_missing / error）靠它展示与复制。
+TEXT_PREVIEW_CHARS = 200
+TOOL_INPUT_PREVIEW_LINES = 7
+TOOL_OUTPUT_PREVIEW_LINES = 7
+
+
+def _estimate_tokens(text: str) -> int:
+    """与前端 token_estimate.ts 同口径的 token 估算：CJK 逐字，其余约 4:1。
+
+    两侧测试共用同一张样例表 ui/kit/chat-message/parity_samples.json。
+    """
+    cjk = 0
+    other = 0
+    for char in text.strip():
+        code = ord(char)
+        if 0x3400 <= code <= 0x9FFF or 0xF900 <= code <= 0xFAFF:
+            cjk += 1
+        else:
+            other += 1
+    return cjk + (other + 3) // 4
+
+
+def _text_fields(text: str) -> dict[str, Any]:
+    """思考条目的简略投影：首行预览 + 全文统计。"""
+    lines = text.splitlines()
+    first = lines[0] if lines else ""
+    preview = first[:TEXT_PREVIEW_CHARS]
+    return {
+        "text": preview,
+        "preview": preview != text,
+        "textChars": len(text),
+        "textLines": len(lines),
+        "textTokens": _estimate_tokens(text),
+    }
+
+
+def _tool_input_text(arguments: str) -> str:
+    """工具参数 JSON → `key: value` 逐行文本（与前端 toolInputText 同构；非对象原样返回）。
+
+    两侧测试共用同一张样例表 ui/kit/chat-message/parity_samples.json。
+    """
+    text = arguments.strip()
+    if not text.startswith("{"):
+        return text
+    try:
+        record = json.loads(text)
+    except ValueError:
+        return text
+    if not isinstance(record, dict):
+        return text
+    if not record:
+        return ""
+    rows: list[str] = []
+    for key, value in record.items():
+        shown = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+        rows.append(f"{key}: {shown}")
+    return "\n".join(rows)
+
+
+def _clip_lines(text: str, limit: int) -> tuple[str, int]:
+    """取前 limit 行作预览，并返回全文总行数。"""
+    lines = text.splitlines()
+    if len(lines) <= limit:
+        return text, len(lines)
+    return "\n".join(lines[:limit]), len(lines)
 
 
 def git_root(cwd: str) -> str | None:
@@ -131,8 +200,10 @@ def _history_message(host: Host, session_id: int, record: Any, turn_started_at: 
         case Final(text):
             return {**base, "kind": "final", "text": text}
         case Reasoning(text):
-            return {**base, "kind": "reasoning", "text": text}
+            return {**base, "kind": "reasoning", **_text_fields(text)}
         case ToolCallPart(call):
+            full = _tool_input_text(call.arguments)
+            preview, lines = _clip_lines(full, TOOL_INPUT_PREVIEW_LINES)
             return {
                 **base,
                 "kind": "tool_call",
@@ -140,14 +211,19 @@ def _history_message(host: Host, session_id: int, record: Any, turn_started_at: 
                 "toolName": call.name,
                 "toolKind": tool_kind(call.name),
                 "toolTitle": f"{call.name} {preview_arg(call.arguments)}",
-                "toolInput": call.arguments,
+                "toolInput": preview,
+                "toolInputLines": lines,
+                "toolInputChars": len(full),
             }
         case ToolResultPart(result):
+            preview, lines = _clip_lines(result.output, TOOL_OUTPUT_PREVIEW_LINES)
             return {
                 **base,
                 "kind": "tool_result",
                 "toolCallId": result.call_id,
-                "toolOutput": result.output,
+                "toolOutput": preview,
+                "toolOutputLines": lines,
+                "toolOutputChars": len(result.output),
                 "toolFailed": result.failed,
             }
         case TurnEnd(reason):
@@ -180,6 +256,46 @@ def history(host: Host, session_id: int) -> list[dict[str, Any]]:
         if message is not None:
             messages.append(message)
     return messages
+
+
+def entry_detail(host: Host, session_id: int, seq: int) -> dict[str, Any] | None:
+    """按条目 seq 取全文：history 只带预览，展开查看某条时来取具体内容。
+
+    tool_call 条目一并带出配对 tool_result 的完整输出（前端一次请求填输入+输出）。
+    """
+    host.is_archived(session_id)  # 会话不存在时抛 SessionNotFound
+    records = host.load_history(session_id)
+    index = next((i for i, record in enumerate(records) if record.id == seq), None)
+    if index is None:
+        return None
+    target = records[index]
+    base: dict[str, Any] = {"seq": seq}
+    part = target.part
+    match part:
+        case Input(text):
+            return {**base, "kind": "input", "text": text}
+        case Assistant(text):
+            return {**base, "kind": "assistant", "text": text}
+        case Final(text):
+            return {**base, "kind": "final", "text": text}
+        case Reasoning(text):
+            return {**base, "kind": "reasoning", "text": text}
+        case ToolCallPart(call):
+            detail: dict[str, Any] = {**base, "kind": "tool_call", "toolInput": _tool_input_text(call.arguments)}
+            # call id 不保证全会话唯一（兼容网关常从 call_0 递增）：只往同一 turn 内
+            # 目标记录之后找，第一份配对的 tool_result 才是这次调用的输出。
+            for record in records[index + 1 :]:
+                if record.turn_id != target.turn_id:
+                    break
+                other = record.part
+                if isinstance(other, ToolResultPart) and other.result.call_id == call.id:
+                    detail["toolOutput"] = other.result.output
+                    break
+            return detail
+        case ToolResultPart(result):
+            return {**base, "kind": "tool_result", "toolOutput": result.output}
+        case _:
+            return None
 
 
 def directories(listing: Listing) -> dict[str, Any]:

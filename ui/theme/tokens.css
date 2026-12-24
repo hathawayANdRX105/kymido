@@ -233,7 +233,7 @@
         "Geist Mono", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC",
         ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
-    /* ── 调色板原语（Geist） ───────────────────────────────── */
+    /* ── 调色板原语（Geist） ──────────────────────────────── */
     /* Geist color scales — source: https://vercel.com/geist/colors
    * sRGB fallback values from the site CSS (`--ds-*`); P3 lab/oklch
    * overrides are intentionally omitted. Steps 100..1000 map to Geist 1..10:
@@ -423,7 +423,7 @@
 }
 
 @theme inline {
-    /* ── 字体族：font-sans / font-mono / font-display ───────── */
+    /* ── 字体族：font-sans / font-mono / font-display ─────── */
     --font-sans: var(--ui-font-sans);
     --font-mono: var(--ui-font-mono);
     --font-display: var(--ui-font-display);
@@ -525,6 +525,13 @@
             transparent
         );
     }
+    /* 隐藏滚动条但保留滚动（Sidebar.Content / command list 等用）。 */
+    .no-scrollbar {
+        scrollbar-width: none;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+        display: none;
+    }
     /* 选中策略：控制台不是文档。全站不允许选中文字（移动端选区手柄跨面板乱飘
      * 是主要 bug 来源）；复制一律走显式按钮。输入框保留原生选中，编辑需要。 */
     /* 横向不回弹：Android Chrome 的过度滚动会触发“滑动返回”，
@@ -550,7 +557,7 @@
     }
 }
 
-/* ── Self-hosted fonts (ui/assets/fonts, OFL-1.1) ── */
+/* ── Self-hosted fonts (ui/assets/fonts, OFL-1.1) ─────── */
 @font-face {
     font-family: "Geist";
     src: url("/fonts/geist-variable.woff2") format("woff2");

@@ -205,6 +205,23 @@ def test_reasoning_echo_in_content_is_not_resent_as_text() -> None:
     assert agent.records[4].part == Final("thought")
 
 
+def test_reasoning_deltas_are_forwarded_live_and_not_repeated_on_flush() -> None:
+    """思考增量送达 sink 时立即转发（界面才能实时播报），收尾 flush 不重发整段。"""
+
+    class StreamingModel:
+        def request(self, value: Request) -> ModelResponse:
+            assert value.sink is not None
+            value.sink(("reasoning", "思"))
+            value.sink(("reasoning", "考"))
+            return Response("report", reasoning="思考", tool_calls=(_complete(),))
+
+    recorder = Recorder()
+    agent = Agent(1)
+    reason = run_turn(agent, StreamingModel(), recorder=recorder)  # type: ignore[arg-type]
+    assert isinstance(reason, Completed)
+    assert [v for k, v in recorder.deltas if k == "reasoning"] == ["思", "考"]
+
+
 def test_reasoning_echo_candidate_released_as_text_on_failure() -> None:
     """终局失败时扣住的回声候选按文本交付：live 与历史都是同一段正文，不丢内容。"""
     recorder = Recorder()

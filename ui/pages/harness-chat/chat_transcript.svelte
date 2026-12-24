@@ -4,7 +4,7 @@
 	import { onMount } from 'svelte'
 	import { t } from '$i18n/index.svelte.js'
 	import { ChatMessage } from '$kit/chat-message/index.js'
-	import type { ChatMessageState } from '$kit/chat-message/index.js'
+	import type { ChatMessageState, ChatDetailLoader } from '$kit/chat-message/index.js'
 	import { Markdown } from '$kit/markdown/index.js'
 	import { useMainPaneScroll } from '$shell/main_pane_scroll.svelte.js'
 	import ChatEmptyState from './chat_empty_state.svelte'
@@ -22,6 +22,7 @@
 		onselect,
 		onedit,
 		onversion,
+		onloaddetail,
 	}: {
 		messages: ChatMessageState[]
 		loading: boolean
@@ -36,6 +37,8 @@
 		onedit?: (message: ChatMessageState, text: string) => void
 		/** 切换用户消息的分支版本。 */
 		onversion?: (message: ChatMessageState, direction: 'prev' | 'next') => void
+		/** 展开被截断的工具内容时取全文的入口。 */
+		onloaddetail?: ChatDetailLoader
 	} = $props()
 	const mainPane = useMainPaneScroll()
 	let content = $state<HTMLElement | null>(null)
@@ -130,6 +133,7 @@
 											{message}
 											{onedit}
 											{onversion}
+											{onloaddetail}
 											collapseWork={scroll.collapseWork && message === messages.at(-1)}
 										>
 											{#snippet children(source: string)}

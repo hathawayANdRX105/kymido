@@ -41,7 +41,9 @@
 
 <style>
 	.chat-viewport {
-		scrollbar-color: var(--line-default) transparent;
-		scrollbar-width: thin;
+		scrollbar-width: none;
+	}
+	.chat-viewport::-webkit-scrollbar {
+		display: none;
 	}
 </style>

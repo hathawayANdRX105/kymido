@@ -7,7 +7,7 @@
 	// 会话列表与选择在 sidebar.svelte / session_state.svelte.ts；
 	import { onDestroy, onMount } from 'svelte'
 	import { formatKey, t } from '$i18n/index.svelte.js'
-	import { harnessCancelSession, harnessCheckoutSession, harnessRewindSession } from '$api'
+	import { harnessCancelSession, harnessCheckoutSession, harnessEntryDetail, harnessRewindSession } from '$api'
 	import type { ChatMessageState } from '$kit/chat-message/index.js'
 	import { Button } from '$kit/button/index.js'
 	import { Icon } from '$ui/icon/index.js'
@@ -206,6 +206,13 @@
 		}
 	}
 
+	/** 展开被截断的历史条目：按 seq 向后端取全文（思考 / 过程正文 / 工具输入输出）。 */
+	async function loadEntryDetail(seq: number) {
+		const session = harnessSessionState.selected
+		if (!session) return null
+		return await harnessEntryDetail(session.session_id, seq)
+	}
+
 	async function switchVersion(
 		message: ChatMessageState,
 		direction: 'prev' | 'next',
@@ -280,6 +287,7 @@
 		onselect={send}
 		onedit={editMessage}
 		onversion={switchVersion}
+		onloaddetail={loadEntryDetail}
 	/>
 	<!-- 最新内容与输入框之间留两行：内容接近输入框时自然停在它的上方。 -->
 	<div aria-hidden="true" class="h-10 shrink-0"></div>
@@ -312,7 +320,10 @@
 		background-color: transparent;
 		pointer-events: none;
 	}
-	.chat-composer-footer :global(*) {
+	/* 只有输入区外框本身可点（里面的输入框、按钮随之继承）；透明包裹层
+	   保持穿透，不再当蒙版挡住背后会话里的按钮。锚点按钮、排队行等
+	   在 chat_composer_panel 里自带 pointer-events-auto。 */
+	.chat-composer-footer :global(.composer-beam) {
 		pointer-events: auto;
 	}
 	@media (max-width: 767px) {

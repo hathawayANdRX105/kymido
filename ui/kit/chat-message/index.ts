@@ -10,6 +10,8 @@ export type {
 	ChatStatus,
 	ChatTextPart,
 	ChatToolCall,
+	ChatEntryDetail,
+	ChatDetailLoader,
 	ChatToolKind,
 	ChatToolPart,
 	ChatToolStatus,

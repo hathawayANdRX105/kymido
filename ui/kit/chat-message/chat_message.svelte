@@ -3,7 +3,7 @@
 	import type { Snippet } from 'svelte'
 	import AssistantMessage from './assistant_message.svelte'
 	import UserMessage from './user_message.svelte'
-	import { ChatMessageKind, chatMessageKind, type ChatMessage } from './types.js'
+	import { ChatMessageKind, chatMessageKind, type ChatMessage, type ChatDetailLoader } from './types.js'
 
 	let {
 		message,
@@ -11,6 +11,7 @@
 		collapseWork = false,
 		onedit,
 		onversion,
+		onloaddetail,
 	}: {
 		message: ChatMessage
 		children?: Snippet<[string]>
@@ -20,6 +21,8 @@
 		onedit?: (message: ChatMessage, text: string) => void
 		/** 分支版本切换；不传则不显示翻页。 */
 		onversion?: (message: ChatMessage, direction: 'prev' | 'next') => void
+		/** 展开被截断的工具内容时取全文的入口。 */
+		onloaddetail?: ChatDetailLoader
 	} = $props()
 
 	const kind = $derived(chatMessageKind(message.role))
@@ -28,5 +31,5 @@
 {#if kind === ChatMessageKind.User}
 	<UserMessage {message} {onedit} {onversion} />
 {:else}
-	<AssistantMessage {message} {children} {collapseWork} />
+	<AssistantMessage {message} {children} {collapseWork} {onloaddetail} />
 {/if}

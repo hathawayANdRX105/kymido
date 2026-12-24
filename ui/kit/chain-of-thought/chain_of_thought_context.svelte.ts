@@ -5,6 +5,8 @@ const CHAIN_OF_THOUGHT_CONTEXT_KEY = 'chain-of-thought-context'
 
 export class ChainOfThoughtContext {
 	#isOpen = $state(false)
+	/** 是否展开过：内容区首次展开才挂载，之后常驻 DOM 以支持收起过渡。 */
+	#openedOnce = $state(false)
 	#onOpenChange: ((open: boolean) => void) | undefined
 
 	constructor(
@@ -13,7 +15,9 @@ export class ChainOfThoughtContext {
 			onOpenChange?: (open: boolean) => void
 		} = {},
 	) {
-		this.#isOpen = options.isOpen ?? false
+		const initial = options.isOpen ?? false
+		this.#isOpen = initial
+		this.#openedOnce = initial
 		this.#onOpenChange = options.onOpenChange
 	}
 
@@ -21,8 +25,13 @@ export class ChainOfThoughtContext {
 		return this.#isOpen
 	}
 
+	get openedOnce() {
+		return this.#openedOnce
+	}
+
 	set isOpen(value: boolean) {
 		this.#isOpen = value
+		if (value) this.#openedOnce = true
 		this.#onOpenChange?.(value)
 	}
 	setIsOpen = (open: boolean) => {
@@ -32,6 +41,7 @@ export class ChainOfThoughtContext {
 	/** 外部受控值同步：不触发 onOpenChange，避免回环。 */
 	sync(value: boolean) {
 		this.#isOpen = value
+		if (value) this.#openedOnce = true
 	}
 
 	toggle() {

@@ -116,6 +116,123 @@ describe('聊天流有序 parts', () => {
 		expect(messages[1]?.text).toBe('我先查 README。**完成**')
 	})
 
+	it('历史工具预览带总行数：inputLines / outputLines 传到工具片段', () => {
+		const history: HarnessHistoryMessage[] = [
+			{ seq: 1, kind: 'input', text: '跑一下' },
+			{
+				seq: 2,
+				kind: 'tool_call',
+				text: '',
+				toolCallId: 'call-9',
+				toolName: 'bash',
+				toolKind: 'execute',
+				toolTitle: 'bash {"command":"ls"}',
+				toolInput: 'command: ls -la\ntimeout: 30',
+				toolInputLines: 12,
+			},
+			{
+				seq: 3,
+				kind: 'tool_result',
+				text: '',
+				toolCallId: 'call-9',
+				toolOutput: 'a\nb',
+				toolOutputLines: 30,
+				toolFailed: false,
+			},
+		]
+
+		const messages = messagesFromHistory(history)
+		expect(messages[1]?.parts[0]).toMatchObject({
+			type: 'tool',
+			tool: {
+				input: 'command: ls -la\ntimeout: 30',
+				inputLines: 12,
+				output: 'a\nb',
+				outputLines: 30,
+				seq: 2,
+			},
+		})
+	})
+
+	it('历史文本预览：preview / seq / 全文 token 与字符数传到片段', () => {
+		const history: HarnessHistoryMessage[] = [
+			{ seq: 1, kind: 'input', text: '解释一下' },
+			{
+				seq: 2,
+				kind: 'reasoning',
+				text: '先看目录',
+				preview: true,
+				textChars: 800,
+				textLines: 12,
+				textTokens: 420,
+			},
+			// assistant 正文不做预览截断：无 final 的消息靠它展示与复制。
+			{ seq: 3, kind: 'assistant', text: '第一行说明\n' + '完整过程正文'.repeat(40) },
+			{ seq: 4, kind: 'final', text: '完成。' },
+		]
+
+		const messages = messagesFromHistory(history)
+		expect(messages[1]?.parts[0]).toMatchObject({
+			type: 'reasoning',
+			text: '先看目录',
+			preview: true,
+			seq: 2,
+			chars: 800,
+			tokens: 420,
+		})
+		const assistant = messages[1]?.parts[1]
+		expect(assistant).toMatchObject({ type: 'text', seq: 3 })
+		if (assistant?.type !== 'text') throw new Error('expected text part')
+		expect(assistant.preview).toBeUndefined()
+		expect(assistant.chars).toBeUndefined()
+		expect(messages[1]?.text).toBe('第一行说明\n' + '完整过程正文'.repeat(40) + '完成。')
+	})
+
+	it('无 final 的历史消息：message.text 是完整 assistant 正文（复制不截断）', () => {
+		const full = '第一行说明\n' + '完整过程正文'.repeat(60)
+		const history: HarnessHistoryMessage[] = [
+			{ seq: 1, kind: 'input', text: '继续' },
+			{ seq: 2, kind: 'assistant', text: full },
+			{ seq: 3, kind: 'turn_end', text: '', stopReason: 'final_missing' },
+		]
+
+		const messages = messagesFromHistory(history)
+		const message = messages[1]
+		expect(message?.status).toBe('final_missing')
+		expect(message?.parts.some((part) => part.type === 'final')).toBe(false)
+		expect(message?.text).toBe(full)
+	})
+
+	it('上下文估算用后端给的全文长度（预览不把估算拉低）', () => {
+		const history: HarnessHistoryMessage[] = [
+			{ seq: 1, kind: 'input', text: '你好' },
+			{
+				seq: 2,
+				kind: 'reasoning',
+				text: '首行',
+				preview: true,
+				textChars: 400,
+				textLines: 10,
+			},
+			{
+				seq: 3,
+				kind: 'tool_call',
+				text: '',
+				toolCallId: 'c1',
+				toolName: 'bash',
+				toolKind: 'execute',
+				toolInput: 'command: ls',
+				toolInputLines: 1,
+				toolInputChars: 400,
+			},
+			{ seq: 4, kind: 'tool_result', text: '', toolCallId: 'c1', toolOutput: 'ok', toolOutputLines: 1, toolOutputChars: 400 },
+		]
+
+		const usage = estimateUsage(messagesFromHistory(history))
+		expect(usage.reasoningTokens).toBe(100)
+		expect(usage.outputTokens).toBe(200)
+	})
+
 	it('回合停止时收尾在途工具', () => {
 		let message = createAssistantMessage()
 		message = applyStreamEvent(message, {
@@ -251,7 +368,7 @@ describe('聊天流有序 parts', () => {
 		])
 		expect(missingFinal?.status).toBe('final_missing')
 		expect(missingFinal?.parts).toEqual([
-			{ id: expect.any(String), type: 'text', text: '准备中。' },
+			{ id: expect.any(String), type: 'text', text: '准备中。', seq: 2 },
 		])
 	})
 })

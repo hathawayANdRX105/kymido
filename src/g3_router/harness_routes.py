@@ -203,6 +203,20 @@ async def handle_history(request: web.Request) -> web.StreamResponse:
     return await handle_session_action(request, SessionAction.HISTORY)
 
 
+async def handle_entry_detail(request: web.Request) -> web.StreamResponse:
+    """POST /api/harness/session/entry：按条目 seq 取全文（history 只带预览）。"""
+    runtime = _runtime(request)
+    body = await _json(request)
+    session_id = _session_id_from(body)
+    seq = body.get("seq") if isinstance(body, dict) else None
+    if not isinstance(seq, int) or isinstance(seq, bool) or seq <= 0:
+        raise BadRequest()
+    detail = views.entry_detail(runtime.host, session_id, seq)
+    if detail is None:
+        return json_error("not_found", "entry not found", 404)
+    return web.json_response(detail)
+
+
 async def handle_read(request: web.Request) -> web.StreamResponse:
     """POST /api/harness/session/read：清除会话的未读终态（acknowledge）。"""
     return await handle_session_action(request, SessionAction.READ)
@@ -337,6 +351,7 @@ ROUTES: tuple[RouteSpec, ...] = (
     RouteSpec("POST", "/api/harness/session/unpin", _wrap(handle_unpin), Access.USER),
     RouteSpec("POST", "/api/harness/session/delete", _wrap(handle_delete), Access.USER),
     RouteSpec("POST", "/api/harness/session/history", _wrap(handle_history), Access.USER),
+    RouteSpec("POST", "/api/harness/session/entry", _wrap(handle_entry_detail), Access.USER),
     RouteSpec("POST", "/api/harness/session/read", _wrap(handle_read), Access.USER),
     RouteSpec("POST", "/api/harness/session/checkout", _wrap(handle_checkout), Access.USER),
     RouteSpec("POST", "/api/harness/session/rewind", _wrap(handle_rewind), Access.USER),

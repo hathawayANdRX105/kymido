@@ -24,6 +24,8 @@
 		expandable?: boolean
 		class?: string
 		delay?: number
+		/** 本步骤开合变化通知；展开时按需取全文用。 */
+		onOpenChange?: (open: boolean) => void
 	}
 
 	let {
@@ -36,6 +38,7 @@
 		expandable = true,
 		class: className,
 		delay,
+		onOpenChange,
 		...restProps
 	}: ChainOfThoughtStepProps = $props()
 
@@ -81,7 +84,14 @@
 	</div>
 	<div class="min-w-0 w-full flex-1">
 		{#if children && expandable}
-			<Collapsible.Root open={stepOpen} onOpenChange={(open) => (stepOpen = open)} class="max-w-full">
+			<Collapsible.Root
+				open={stepOpen}
+				onOpenChange={(open) => {
+					stepOpen = open
+					onOpenChange?.(open)
+				}}
+				class="max-w-full"
+			>
 				<!-- 折叠触发器：复用 kit Collapsible.Trigger（bits-ui 原语，自带
 				     aria-controls / aria-expanded 与点击/键盘处理），保留原 summary
 				     的摘要行布局。 -->

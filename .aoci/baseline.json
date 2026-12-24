@@ -1487,24 +1487,6 @@
       "size": 585,
       "normalized_sha256": "0d59c80476af4d6e40dd1b66fe20588bd0970178ccbee0bfff70d99374a7f0b5"
     },
-    "ui/icon/animated/thinking-orb/index.ts": {
-      "role": "index",
-      "sha256": "12c137913e9bd999995fb923083dd8377e1c0bff3a9a512fda44a24b092e6d1d",
-      "size": 317,
-      "normalized_sha256": "12c137913e9bd999995fb923083dd8377e1c0bff3a9a512fda44a24b092e6d1d"
-    },
-    "ui/icon/animated/thinking-orb/mapping.ts": {
-      "role": "index",
-      "sha256": "f6675804cf7bf2a3b83d45d6e8b4989a76a85b5893b44ed5bc440321342aacb2",
-      "size": 759,
-      "normalized_sha256": "f6675804cf7bf2a3b83d45d6e8b4989a76a85b5893b44ed5bc440321342aacb2"
-    },
-    "ui/icon/animated/thinking-orb/thinking_orb.svelte": {
-      "role": "index",
-      "sha256": "8a08fa6f08996534c2f77fdb06748f19d2e3f9ca1833e3e44ae1ca32aaa70ae5",
-      "size": 1531,
-      "normalized_sha256": "8a08fa6f08996534c2f77fdb06748f19d2e3f9ca1833e3e44ae1ca32aaa70ae5"
-    },
     "ui/icon/cat/bongo/cat_bongo.svelte": {
       "role": "index",
       "sha256": "28550739b9d0e20ec270f7b944ed2e796c1d00acb298bfb5ac3696b42e622bf6",

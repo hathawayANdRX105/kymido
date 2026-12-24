@@ -716,10 +716,15 @@
 		flex: 1 1 0%;
 		overflow-y: auto;
 		overflow-x: hidden;
+		/* 主面板滚动条隐藏：仍可滚动，只是不画条。 */
+		scrollbar-width: none;
 		/* 顶栏与状态条是浮层：给滚动加内边距，让静止的
 		 * 内容避开两者，同时滚动中的内容在其下淡出。 */
 		padding: calc(var(--header-height) + 1.5rem) 1rem 3rem;
 		font-size: var(--text-sm);
+	}
+	.app-panel-body::-webkit-scrollbar {
+		display: none;
 	}
 	/* 页面排版归属于承载滚动内容区的外壳。
 	 * 子页面元素需要 :global，因为 Svelte 会为其标记限定作用域。 */
