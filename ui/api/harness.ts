@@ -186,14 +186,14 @@ export interface HarnessVersion {
 export interface HarnessHistoryMessage {
 	seq: number
 	kind: 'input' | 'assistant' | 'final' | 'reasoning' | 'tool_call' | 'tool_result' | 'turn_end'
-	/** 文本内容；assistant / reasoning 条目可能只是首行预览（preview=true）。 */
+	/** 文本内容；assistant 条目是全文，reasoning 条目可能只是首行预览（preview=true）。 */
 	text: string
 	turnId?: number
 	/** 父条目 seq；编辑用户消息时从父节点重新分支。 */
 	parentSeq?: number | null
 	/** 用户消息在分支点上的版本。 */
 	version?: HarnessVersion | null
-	/** assistant / reasoning：text 只是预览，全文走 session/entry 取。 */
+	/** reasoning：text 只是预览，全文走 session/entry 取。 */
 	preview?: boolean
 	textChars?: number
 	textLines?: number

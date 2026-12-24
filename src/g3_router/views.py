@@ -27,15 +27,19 @@ from g2_harness_runtime.workspace import Listing
 
 from .event import preview_arg, stop_error, stop_wire, tool_kind
 
-# history 只带简略预览：文本类条目取首行前 TEXT_PREVIEW_CHARS 字符，
+# history 只带简略预览：思考条目取首行前 TEXT_PREVIEW_CHARS 字符，
 # 工具输入/输出取前几行；展开查看某条时再走 entry_detail 取全文。
+# assistant 正文不截断：无 final 的消息（stopped / final_missing / error）靠它展示与复制。
 TEXT_PREVIEW_CHARS = 200
 TOOL_INPUT_PREVIEW_LINES = 7
 TOOL_OUTPUT_PREVIEW_LINES = 7
 
 
 def _estimate_tokens(text: str) -> int:
-    """与前端 ReasoningTicker 同口径的 token 估算：CJK 逐字，其余约 4:1。"""
+    """与前端 token_estimate.ts 同口径的 token 估算：CJK 逐字，其余约 4:1。
+
+    两侧测试共用同一张样例表 ui/kit/chat-message/parity_samples.json。
+    """
     cjk = 0
     other = 0
     for char in text.strip():
@@ -48,7 +52,7 @@ def _estimate_tokens(text: str) -> int:
 
 
 def _text_fields(text: str) -> dict[str, Any]:
-    """文本类条目（思考 / 过程正文）的简略投影：首行预览 + 全文统计。"""
+    """思考条目的简略投影：首行预览 + 全文统计。"""
     lines = text.splitlines()
     first = lines[0] if lines else ""
     preview = first[:TEXT_PREVIEW_CHARS]
@@ -62,7 +66,10 @@ def _text_fields(text: str) -> dict[str, Any]:
 
 
 def _tool_input_text(arguments: str) -> str:
-    """工具参数 JSON → `key: value` 逐行文本（与前端 toolInputText 同构；非对象原样返回）。"""
+    """工具参数 JSON → `key: value` 逐行文本（与前端 toolInputText 同构；非对象原样返回）。
+
+    两侧测试共用同一张样例表 ui/kit/chat-message/parity_samples.json。
+    """
     text = arguments.strip()
     if not text.startswith("{"):
         return text
@@ -189,7 +196,7 @@ def _history_message(host: Host, session_id: int, record: Any, turn_started_at: 
                 "version": _version_view(host, session_id, record),
             }
         case Assistant(text):
-            return {**base, "kind": "assistant", **_text_fields(text)}
+            return {**base, "kind": "assistant", "text": text}
         case Final(text):
             return {**base, "kind": "final", "text": text}
         case Reasoning(text):
@@ -258,9 +265,10 @@ def entry_detail(host: Host, session_id: int, seq: int) -> dict[str, Any] | None
     """
     host.is_archived(session_id)  # 会话不存在时抛 SessionNotFound
     records = host.load_history(session_id)
-    target = next((record for record in records if record.id == seq), None)
-    if target is None:
+    index = next((i for i, record in enumerate(records) if record.id == seq), None)
+    if index is None:
         return None
+    target = records[index]
     base: dict[str, Any] = {"seq": seq}
     part = target.part
     match part:
@@ -274,7 +282,11 @@ def entry_detail(host: Host, session_id: int, seq: int) -> dict[str, Any] | None
             return {**base, "kind": "reasoning", "text": text}
         case ToolCallPart(call):
             detail: dict[str, Any] = {**base, "kind": "tool_call", "toolInput": _tool_input_text(call.arguments)}
-            for record in records:
+            # call id 不保证全会话唯一（兼容网关常从 call_0 递增）：只往同一 turn 内
+            # 目标记录之后找，第一份配对的 tool_result 才是这次调用的输出。
+            for record in records[index + 1 :]:
+                if record.turn_id != target.turn_id:
+                    break
                 other = record.part
                 if isinstance(other, ToolResultPart) and other.result.call_id == call.id:
                     detail["toolOutput"] = other.result.output

@@ -206,6 +206,10 @@
 								/>
 							</span>
 						{/each}
+						<!-- 统计为空又无耗时时（如只有过程正文的回合）：回退成文字标签，保证头部有名称、能展开。 -->
+						{#if message.status !== 'streaming' && stats.length === 0 && !elapsedLabel}
+							<span class="shrink-0">{t('kit.chat.chain')}</span>
+						{/if}
 						{#if elapsedLabel}
 							<span class="ml-auto shrink-0 whitespace-nowrap tabular-nums">{elapsedLabel}</span>
 						{/if}

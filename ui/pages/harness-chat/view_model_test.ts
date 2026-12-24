@@ -166,14 +166,8 @@ describe('聊天流有序 parts', () => {
 				textLines: 12,
 				textTokens: 420,
 			},
-			{
-				seq: 3,
-				kind: 'assistant',
-				text: '我先检查一下',
-				preview: true,
-				textChars: 300,
-				textLines: 4,
-			},
+			// assistant 正文不做预览截断：无 final 的消息靠它展示与复制。
+			{ seq: 3, kind: 'assistant', text: '第一行说明\n' + '完整过程正文'.repeat(40) },
 			{ seq: 4, kind: 'final', text: '完成。' },
 		]
 
@@ -186,13 +180,27 @@ describe('聊天流有序 parts', () => {
 			chars: 800,
 			tokens: 420,
 		})
-		expect(messages[1]?.parts[1]).toMatchObject({
-			type: 'text',
-			text: '我先检查一下',
-			preview: true,
-			seq: 3,
-			chars: 300,
-		})
+		const assistant = messages[1]?.parts[1]
+		expect(assistant).toMatchObject({ type: 'text', seq: 3 })
+		if (assistant?.type !== 'text') throw new Error('expected text part')
+		expect(assistant.preview).toBeUndefined()
+		expect(assistant.chars).toBeUndefined()
+		expect(messages[1]?.text).toBe('第一行说明\n' + '完整过程正文'.repeat(40) + '完成。')
+	})
+
+	it('无 final 的历史消息：message.text 是完整 assistant 正文（复制不截断）', () => {
+		const full = '第一行说明\n' + '完整过程正文'.repeat(60)
+		const history: HarnessHistoryMessage[] = [
+			{ seq: 1, kind: 'input', text: '继续' },
+			{ seq: 2, kind: 'assistant', text: full },
+			{ seq: 3, kind: 'turn_end', text: '', stopReason: 'final_missing' },
+		]
+
+		const messages = messagesFromHistory(history)
+		const message = messages[1]
+		expect(message?.status).toBe('final_missing')
+		expect(message?.parts.some((part) => part.type === 'final')).toBe(false)
+		expect(message?.text).toBe(full)
 	})
 
 	it('上下文估算用后端给的全文长度（预览不把估算拉低）', () => {

@@ -3,6 +3,7 @@
 	// 历史消息的 text 可能只是首行预览：展开时按 seq 向后端取全文。
 	import { ChainOfThoughtStep } from '$kit/chain-of-thought/index.js'
 	import DetailBox from './detail_box.svelte'
+	import { EntryDetail } from './entry_detail.svelte.js'
 	import ReasoningTicker from './reasoning_ticker.svelte'
 	import type { ChatDetailLoader, ChatReasoningPart } from './types.js'
 
@@ -12,29 +13,12 @@
 		onloaddetail,
 	}: { part: ChatReasoningPart; active: boolean; onloaddetail?: ChatDetailLoader } = $props()
 
-	let full = $state<string | null>(null)
-	let loading = $state(false)
-	let failed = $state(false)
-
-	const shown = $derived(full ?? part.text)
-
-	async function load(): Promise<void> {
-		if (loading || part.seq == null || !onloaddetail) return
-		loading = true
-		failed = false
-		try {
-			const detail = await onloaddetail(part.seq)
-			if (detail?.text != null) full = detail.text
-			else failed = true
-		} catch {
-			failed = true
-		} finally {
-			loading = false
-		}
-	}
+	// svelte-ignore state_referenced_locally
+	const entry = new EntryDetail(part.seq, onloaddetail)
+	const shown = $derived(entry.full ?? part.text)
 
 	function onOpenChange(open: boolean): void {
-		if (open && part.preview && full == null) void load()
+		if (open && part.preview && entry.full == null) void entry.load()
 	}
 </script>
 
@@ -45,7 +29,7 @@
 	<div
 		class="mt-1 max-h-64 overflow-auto rounded-md bg-muted/40 px-2.5 py-2 text-xs leading-5 whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
 	>
-		<DetailBox {loading} {failed} onretry={() => void load()}>
+		<DetailBox loading={entry.loading} failed={entry.failed} onretry={() => void entry.load()}>
 			{shown}
 		</DetailBox>
 	</div>

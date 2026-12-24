@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import samples from './parity_samples.json'
 import type { ChatToolCall } from './types.js'
 import { previewLines, splitLines, toolContent, toolDetail, toolInputText, toolKind } from './tool_summary.js'
 
@@ -28,12 +29,20 @@ describe('工具摘要', () => {
 
 describe('展开区输入文本', () => {
 	it('对象参数按条目一行一条：key: value', () => {
+		// 与后端 views._tool_input_text 共享的样例表（tests/g3_router/test_g3_router_events_views.py 同表）。
 		expect(toolInputText(makeTool({ input: '{"command":"ls -la"}' }))).toBe('command: ls -la')
 		expect(
 			toolInputText(
 				makeTool({ name: 'read', kind: 'read', input: '{"path":"README.md","start_line":1,"line_count":20}' }),
 			),
 		).toBe('path: README.md\nstart_line: 1\nline_count: 20')
+		expect(toolInputText(makeTool({ input: '{"command":"ls","case_insensitive":true}' }))).toBe(
+			'command: ls\ncase_insensitive: true',
+		)
+		expect(
+			toolInputText(makeTool({ input: '{"command":"echo hi","content":"row 0\\nrow 1"}' })),
+		).toBe('command: echo hi\ncontent: row 0\nrow 1')
+		expect(toolInputText(makeTool({ input: 'raw not json' }))).toBe('raw not json')
 	})
 
 	it('非字符串参数原样展开，空对象不展示，非对象输入原样保留', () => {
@@ -49,6 +58,17 @@ describe('展开区输入文本', () => {
 		const tool = makeTool({ input: 'command: ls -la\ntimeout: 30' })
 		expect(toolDetail(tool)).toBe('ls -la')
 		expect(toolContent(tool)).toBe('ls -la')
+	})
+})
+
+// 与后端 views._tool_input_text 共用同一张样例表（tests/g3_router 同文件断言）。
+const TOOL_INPUT_SAMPLES = samples.tool_input_samples.map(
+	({ arguments: args, text }) => [args, text] as const,
+)
+
+describe('工具输入格式化（与后端同口径）', () => {
+	it.each(TOOL_INPUT_SAMPLES)('「%s」', (args, expected) => {
+		expect(toolInputText(makeTool({ input: args })) ?? '').toBe(expected)
 	})
 })
 

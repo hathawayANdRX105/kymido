@@ -12,6 +12,7 @@ from aiohttp.test_utils import TestClient, TestServer
 
 from g0_core.harness_types.model_contract import Request, RequestConfig, Response
 from g0_core.harness_types.record import (
+    Assistant,
     Cancelled,
     Completed,
     Failed,
@@ -150,6 +151,57 @@ def test_history_projection_kinds_and_turn_end(tmp_path: Path) -> None:
             storage.close()
         except Exception:
             pass
+
+
+def test_entry_detail_pairs_tool_result_within_same_turn_after_target(tmp_path: Path) -> None:
+    """call id 不全会话唯一：配对只认同一 turn 内目标之后的第一条 tool_result。"""
+    storage = Storage.open(str(tmp_path / "sessions.db"))
+    try:
+        storage.save_cwd(1, str(tmp_path))
+        records = [
+            # turn 1：call_0 → OLD
+            Record(1, None, 1, Input("hi")),
+            Record(2, 1, 1, ToolCallPart(Call("call_0", "read", '{"path":"old"}'))),
+            Record(3, 2, 1, ToolResultPart(Result("call_0", "OLD", False))),
+            Record(4, 3, 1, TurnEnd(Completed())),
+            # turn 2：同一 call_0 → NEW，不能拿到 turn 1 的 OLD
+            Record(5, 4, 2, Input("again")),
+            Record(6, 5, 2, ToolCallPart(Call("call_0", "read", '{"path":"new"}'))),
+            Record(7, 6, 2, ToolResultPart(Result("call_0", "NEW", False))),
+            Record(8, 7, 2, TurnEnd(Completed())),
+            # turn 3：批次被拒（同一 call 先落 reminder 再重试），重试后的 call_0 拿真实输出
+            Record(9, 8, 3, Input("retry")),
+            Record(10, 9, 3, ToolCallPart(Call("call_0", "bash", '{"command":"ls"}'))),
+            Record(11, 10, 3, ToolResultPart(Result("call_0", "REMINDER", True))),
+            Record(12, 11, 3, ToolCallPart(Call("call_0", "bash", '{"command":"ls"}'))),
+            Record(13, 12, 3, ToolResultPart(Result("call_0", "REAL", False))),
+            Record(14, 13, 3, TurnEnd(Completed())),
+            # turn 4：没有配对结果；不能漏进 turn 5 的同名 call_0
+            Record(15, 14, 4, Input("no result")),
+            Record(16, 15, 4, ToolCallPart(Call("call_0", "read", '{"path":"dangling"}'))),
+            Record(17, 16, 4, TurnEnd(Completed())),
+            # turn 5：同 call_0 的结果
+            Record(18, 17, 5, Input("next")),
+            Record(19, 18, 5, ToolCallPart(Call("call_0", "read", '{"path":"next"}'))),
+            Record(20, 19, 5, ToolResultPart(Result("call_0", "NEXT", False))),
+            Record(21, 20, 5, TurnEnd(Completed())),
+        ]
+        storage.append_turn(1, records)
+    finally:
+        storage.close()
+
+    runtime = RouterRuntime(RuntimeConfig(database_path=str(tmp_path / "sessions.db"), cwd=str(tmp_path)))
+    try:
+        host = runtime.host
+        assert views.entry_detail(host, 1, 6)["toolOutput"] == "NEW"
+        assert views.entry_detail(host, 1, 10)["toolOutput"] == "REMINDER"
+        assert views.entry_detail(host, 1, 12)["toolOutput"] == "REAL"
+        dangling = views.entry_detail(host, 1, 16)
+        assert dangling["toolInput"] == "path: dangling"
+        assert "toolOutput" not in dangling
+        assert views.entry_detail(host, 1, 19)["toolOutput"] == "NEXT"
+    finally:
+        runtime.close()
 
 
 def test_session_status_reflects_running_and_archived(tmp_path: Path) -> None:
@@ -349,6 +401,79 @@ def test_http_history_preview_and_entry_detail(tmp_path: Path) -> None:
         run_async(scenario())
     finally:
         runtime.close()
+
+
+def test_history_keeps_assistant_text_full(tmp_path: Path) -> None:
+    """assistant 正文不截断（无 final 的消息靠它展示与复制）；只有 reasoning 带预览字段。"""
+    body = "第一行\n第二行……" + "很长" * 150
+    storage = Storage.open(str(tmp_path / "sessions.db"))
+    try:
+        storage.save_cwd(1, str(tmp_path))
+        records = [
+            Record(1, None, 1, Input("hi"), created_at=1000),
+            Record(2, 1, 1, Assistant(body), created_at=1010),
+            Record(3, 2, 1, Reasoning(body), created_at=1020),
+            Record(4, 3, 1, TurnEnd(Cancelled()), created_at=1030),
+        ]
+        storage.append_turn(1, records)
+    finally:
+        storage.close()
+    runtime = RouterRuntime(RuntimeConfig(database_path=str(tmp_path / "sessions.db"), cwd=str(tmp_path)))
+    try:
+        messages = views.history(runtime.host, 1)
+        assistant = messages[1]
+        assert assistant["kind"] == "assistant" and assistant["text"] == body
+        assert "preview" not in assistant and "textChars" not in assistant
+        assert len(assistant["text"]) > views.TEXT_PREVIEW_CHARS
+        detail = views.entry_detail(runtime.host, 1, 2)
+        assert detail["kind"] == "assistant" and detail["text"] == body
+        reasoning = messages[2]
+        assert reasoning["text"] == "第一行" and reasoning["preview"] is True
+    finally:
+        runtime.close()
+
+
+def test_entry_detail_scopes_tool_output_to_same_turn(tmp_path: Path) -> None:
+    """call id 可跨回合重复：entry_detail 只向后、同 turn 内配对，不拿别的回合的输出。"""
+    storage = Storage.open(str(tmp_path / "sessions.db"))
+    try:
+        storage.save_cwd(1, str(tmp_path))
+        records = [
+            Record(1, None, 1, Input("one"), created_at=1000),
+            Record(2, 1, 1, ToolCallPart(Call("call_0", "bash", '{"command":"first"}')), created_at=1010),
+            Record(3, 2, 1, ToolResultPart(Result("call_0", "FIRST OUT", False)), created_at=1020),
+            Record(4, 3, 1, TurnEnd(Completed()), created_at=1030),
+            Record(5, 4, 2, Input("two"), created_at=2000),
+            Record(6, 5, 2, ToolCallPart(Call("call_0", "bash", '{"command":"second"}')), created_at=2010),
+            Record(7, 6, 2, ToolResultPart(Result("call_0", "SECOND OUT", False)), created_at=2020),
+            Record(8, 7, 2, TurnEnd(Completed()), created_at=2030),
+            Record(9, 8, 3, Input("three"), created_at=3000),
+            Record(10, 9, 3, ToolCallPart(Call("call_0", "bash", '{"command":"third"}')), created_at=3010),
+            Record(11, 10, 3, TurnEnd(Cancelled()), created_at=3020),
+        ]
+        storage.append_turn(1, records)
+    finally:
+        storage.close()
+    runtime = RouterRuntime(RuntimeConfig(database_path=str(tmp_path / "sessions.db"), cwd=str(tmp_path)))
+    try:
+        second = views.entry_detail(runtime.host, 1, 6)
+        assert second is not None and second["toolOutput"] == "SECOND OUT"
+        assert second["toolInput"] == "command: second"
+        third = views.entry_detail(runtime.host, 1, 10)
+        assert third is not None and "toolOutput" not in third
+        assert views.entry_detail(runtime.host, 1, 999) is None
+    finally:
+        runtime.close()
+
+
+def test_token_estimate_and_tool_input_match_frontend_samples() -> None:
+    """与前端共用 parity_samples.json：token 估算与工具参数格式化的输出必须一致。"""
+    fixture = Path(__file__).resolve().parents[2] / "ui" / "kit" / "chat-message" / "parity_samples.json"
+    samples = json.loads(fixture.read_text(encoding="utf-8"))
+    for sample in samples["token_samples"]:
+        assert views._estimate_tokens(sample["text"]) == sample["tokens"], sample["text"]
+    for sample in samples["tool_input_samples"]:
+        assert views._tool_input_text(sample["arguments"]) == sample["text"], sample["arguments"]
 
 
 def test_http_session_crud_and_errors(tmp_path: Path) -> None:

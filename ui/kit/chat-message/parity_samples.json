@@ -1,0 +1,38 @@
+{
+	"token_samples": [
+		{ "text": "", "tokens": 0 },
+		{ "text": "   ", "tokens": 0 },
+		{ "text": "hello world", "tokens": 3 },
+		{ "text": "你好", "tokens": 2 },
+		{ "text": "你好 world", "tokens": 4 },
+		{ "text": "思考\nabc", "tokens": 3 },
+		{ "text": "  hi  ", "tokens": 1 },
+		{ "text": "😀", "tokens": 1 },
+		{ "text": "  你好世界  ", "tokens": 4 },
+		{ "text": "abcde", "tokens": 2 }
+	],
+	"tool_input_samples": [
+		{ "arguments": "", "text": "" },
+		{ "arguments": "   ", "text": "" },
+		{ "arguments": "{\"command\":\"ls -la\"}", "text": "command: ls -la" },
+		{
+			"arguments": "{\"path\":\"README.md\",\"start_line\":1,\"line_count\":20}",
+			"text": "path: README.md\nstart_line: 1\nline_count: 20"
+		},
+		{
+			"arguments": "{\"command\":\"ls\",\"case_insensitive\":true}",
+			"text": "command: ls\ncase_insensitive: true"
+		},
+		{ "arguments": "{}", "text": "" },
+		{ "arguments": " { } ", "text": "" },
+		{ "arguments": "raw not json", "text": "raw not json" },
+		{ "arguments": "  {\"command\":\"pwd\"}  ", "text": "command: pwd" },
+		{
+			"arguments": "{\"nested\":{\"b\":[1,2]},\"ok\":false,\"empty\":null}",
+			"text": "nested: {\"b\":[1,2]}\nok: false\nempty: null"
+		},
+		{ "arguments": "{\"name\":\"café 你好\"}", "text": "name: café 你好" },
+		{ "arguments": "[1,2]", "text": "[1,2]" },
+		{ "arguments": "{bad json", "text": "{bad json" }
+	]
+}
