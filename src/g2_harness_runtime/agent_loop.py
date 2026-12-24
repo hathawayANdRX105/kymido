@@ -111,7 +111,10 @@ class _TurnCtx:
 
 @dataclass(slots=True)
 class _AttemptSink:
-    """把模型增量先攒起来：分类决定终局后，正文按 text 或 final 一次性发出。"""
+    """把模型增量先攒起来：分类决定终局后，正文按 text 或 final 一次性发出。
+
+    思考没有分类问题，增量到达时就实时转发给界面（仍留缓冲做回声判定）。
+    """
 
     sink: Any
     text_buf: list[str] = field(default_factory=list)
@@ -119,12 +122,14 @@ class _AttemptSink:
     reasoning_emitted: str | None = None
 
     def on_delta(self, delta: tuple[str, Any]) -> None:
-        """接收模型增量并按 text / reasoning 缓冲。"""
+        """接收模型增量：思考实时转发，正文缓冲等分类结果。"""
         kind, value = delta
         if kind == "text":
             self.text_buf.append(value)
         elif kind == "reasoning":
             self.reasoning_buf.append(value)
+            if self.sink is not None:
+                self.sink(("reasoning", value))
 
     def flush(self) -> None:
         """把缓冲的正文作为 text 增量发出。
@@ -141,11 +146,12 @@ class _AttemptSink:
         self.sink(("text", text))
 
     def flush_reasoning(self, response: Response) -> None:
-        """把缓冲的思维链（或响应自带思维链）发给 sink。"""
+        """收尾思考：增量已实时转发过的不再重发；没有增量（只有 response.reasoning）时补发整段。"""
+        streamed = bool(self.reasoning_buf)
         text = "".join(self.reasoning_buf) or (response.reasoning or "")
         if not text:
             return
-        if self.sink is not None:
+        if self.sink is not None and not streamed:
             self.sink(("reasoning", text))
         self.reasoning_buf.clear()
         self.reasoning_emitted = text

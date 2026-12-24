@@ -1,38 +1,30 @@
 <script lang="ts">
-	// 工具调用的展开内容：完整参数与输出。
-	// command/参数在摘要行合并为单行预览；展开保留完整原始输入与输出。
-	// 折叠状态和状态徽标由 ChainOfThoughtStep 独占。
-	import { t } from '$i18n/index.svelte.js'
-	import { toolDetail, toolInput } from './tool_summary.js'
+	// 工具调用的展开内容：输入在上、输出在下，装在同一个面板里。
+	// 输入按参数条目分行（过长折行），文字比输出亮一档（text-foreground vs text-foreground/70，
+	// 深浅两套主题都保持“输入更醒目”的层级且过 AA 对比）；折叠状态和状态徽标由 ChainOfThoughtStep 独占。
+	import { cn } from '$helper/utils.js'
+	import { toolInputText } from './tool_summary.js'
 	import type { ChatToolCall } from './types.js'
 
 	let { tool }: { tool: ChatToolCall } = $props()
 
-	const detail = $derived(toolDetail(tool))
-	const input = $derived(toolInput(tool))
+	const input = $derived(toolInputText(tool))
 </script>
 
-<div class="space-y-2.5 pt-2">
-	{#if tool.kind === 'execute' && detail}
-		<pre class="w-full rounded-md bg-muted/60 px-2.5 py-2 font-mono text-xs leading-5 [overflow-wrap:anywhere] whitespace-pre-wrap text-muted-foreground">{detail}</pre>
-	{:else if input}
-		<div class="space-y-1">
-			{#if tool.kind !== 'execute'}
-				<div class="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-					{t('kit.chat.tool.input')}
-				</div>
+{#if input || tool.output}
+	<div class="pt-2">
+		<div class="flex w-full min-w-0 flex-col overflow-hidden rounded-md bg-muted/60">
+			{#if input}
+				<pre
+					class="max-h-56 w-full overflow-auto px-2.5 py-2 font-mono text-xs leading-5 [overflow-wrap:anywhere] whitespace-pre-wrap text-foreground">{input}</pre>
 			{/if}
-			<pre class="max-h-56 w-full overflow-auto rounded-md bg-muted/60 px-2.5 py-2 font-mono text-xs leading-5 [overflow-wrap:anywhere] whitespace-pre-wrap text-muted-foreground">{input}</pre>
+			{#if tool.output}
+				<pre
+					class={cn(
+						'max-h-56 w-full overflow-auto px-2.5 py-2 font-mono text-xs leading-5 [overflow-wrap:anywhere] whitespace-pre-wrap text-foreground/70',
+						input && 'border-t border-border',
+					)}>{tool.output}</pre>
+			{/if}
 		</div>
-	{/if}
-	{#if tool.output}
-		<div class="space-y-1">
-			<div class="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-				{t('kit.chat.tool.output')}
-			</div>
-			<pre
-				class="max-h-56 w-full overflow-auto rounded-md bg-muted/60 px-2.5 py-2 font-mono text-xs leading-5 [overflow-wrap:anywhere] whitespace-pre-wrap text-muted-foreground">{tool.output}</pre>
-		</div>
-	{/if}
-
-</div>
+	</div>
+{/if}
