@@ -10,13 +10,15 @@
 		text,
 		active,
 		duration = 500,
-	}: { text: string; active: boolean; duration?: number } = $props()
+		tokens: tokensProp,
+	}: { text: string; active: boolean; duration?: number; tokens?: number } = $props()
 
 	let measurer = $state<HTMLElement | null>(null)
 	let line = $state('')
 	let lineStart = $state(0)
 
-	const tokens = $derived(estimateTokens(text))
+	// 历史预览只带首行，全文 token 估算由后端给出；实时流从 text 算。
+	const tokens = $derived(tokensProp ?? estimateTokens(text))
 
 	/** 流式事件不带 usage；按 CJK 逐字、其余字符约 4:1 估算。 */
 	function estimateTokens(value: string): number {

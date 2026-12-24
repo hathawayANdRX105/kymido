@@ -127,10 +127,13 @@ def test_history_projection_kinds_and_turn_end(tmp_path: Path) -> None:
             call = messages[2]
             assert call["toolName"] == "read" and call["toolKind"] == "read"
             assert call["toolTitle"] == 'read {"path":"a"}' and call["toolInput"] == "path: a"
-            assert call["toolInputLines"] == 1
+            assert call["toolInputLines"] == 1 and call["toolInputChars"] == len("path: a")
+            reasoning = messages[1]
+            assert reasoning["text"] == "think" and reasoning["preview"] is False
+            assert reasoning["textChars"] == 5 and reasoning["textLines"] == 1
             result = messages[3]
             assert result["toolOutput"] == "content" and result["toolFailed"] is False
-            assert result["toolOutputLines"] == 1
+            assert result["toolOutputLines"] == 1 and result["toolOutputChars"] == 7
             end = messages[5]
             assert end["stopReason"] == "end_turn" and end["error"] is None and end["elapsedMs"] == 100
 
@@ -282,18 +285,20 @@ def run_async(coro: Any) -> Any:
     return asyncio.run(coro)
 
 
-def test_http_tool_preview_and_full_detail(tmp_path: Path) -> None:
-    """history 只带前几行预览（输入 7 / 输出 10）与总行数；session/tool 按 call id 返回全文。"""
+def test_http_history_preview_and_entry_detail(tmp_path: Path) -> None:
+    """history 只带简略预览（文本首行、工具前 7 行）与统计；session/entry 按 seq 返回全文。"""
     output = "\n".join(f"line {i}" for i in range(30))
     arguments = json.dumps({"command": "echo hi", "content": "\n".join(f"row {i}" for i in range(12))})
+    reasoning_text = "先看目录结构\n" + "\n".join(f"思考第 {i} 行" for i in range(20))
     storage = Storage.open(str(tmp_path / "sessions.db"))
     try:
         storage.save_cwd(1, str(tmp_path))
         records = [
             Record(1, None, 1, Input("hi"), created_at=1000),
-            Record(2, 1, 1, ToolCallPart(Call("c1", "bash", arguments)), created_at=1010),
-            Record(3, 2, 1, ToolResultPart(Result("c1", output, False)), created_at=1020),
-            Record(4, 3, 1, TurnEnd(Completed()), created_at=1030),
+            Record(2, 1, 1, Reasoning(reasoning_text), created_at=1010),
+            Record(3, 2, 1, ToolCallPart(Call("c1", "bash", arguments)), created_at=1020),
+            Record(4, 3, 1, ToolResultPart(Result("c1", output, False)), created_at=1030),
+            Record(5, 4, 1, TurnEnd(Completed()), created_at=1040),
         ]
         storage.append_turn(1, records)
     finally:
@@ -307,33 +312,38 @@ def test_http_tool_preview_and_full_detail(tmp_path: Path) -> None:
                 h = {"Authorization": "Bearer dev"}
                 r = await client.post("/api/harness/session/history", json={"session_id": "1"}, headers=h)
                 messages = (await r.json())["messages"]
-                call = messages[1]
+                reasoning = messages[1]
+                assert reasoning["text"] == "先看目录结构" and reasoning["preview"] is True
+                assert reasoning["textLines"] == 21 and reasoning["textChars"] == len(reasoning_text)
+                assert reasoning["textTokens"] > 0
+                call = messages[2]
                 call_lines = call["toolInput"].splitlines()
                 assert call["toolInputLines"] == 13 and len(call_lines) == 7
                 assert call_lines[0] == "command: echo hi" and call_lines[1] == "content: row 0"
-                result = messages[2]
+                assert call["toolInputChars"] == len("\n".join(["command: echo hi", "content: " + "\n".join(f"row {i}" for i in range(12))]))
+                result = messages[3]
                 assert result["toolOutputLines"] == 30 and len(result["toolOutput"].splitlines()) == 7
                 assert result["toolOutput"].splitlines()[0] == "line 0"
+                assert result["toolOutputChars"] == len(output)
 
-                r = await client.post(
-                    "/api/harness/session/tool",
-                    json={"session_id": "1", "tool_call_id": "c1"},
-                    headers=h,
-                )
+                # 思考条目按 seq 取全文。
+                r = await client.post("/api/harness/session/entry", json={"session_id": "1", "seq": 2}, headers=h)
                 assert r.status == 200
                 detail = await r.json()
-                assert detail["toolCallId"] == "c1"
+                assert detail["kind"] == "reasoning" and detail["text"] == reasoning_text
+
+                # 工具条目按 tool_call 的 seq 取全文（输入 + 配对输出）。
+                r = await client.post("/api/harness/session/entry", json={"session_id": "1", "seq": 3}, headers=h)
+                assert r.status == 200
+                detail = await r.json()
+                assert detail["kind"] == "tool_call"
                 assert len(detail["toolInput"].splitlines()) == 13
                 assert detail["toolInput"].splitlines()[0] == "command: echo hi"
                 assert detail["toolOutput"] == output
 
-                r = await client.post(
-                    "/api/harness/session/tool",
-                    json={"session_id": "1", "tool_call_id": "missing"},
-                    headers=h,
-                )
+                r = await client.post("/api/harness/session/entry", json={"session_id": "1", "seq": 999}, headers=h)
                 assert r.status == 404
-                r = await client.post("/api/harness/session/tool", json={"session_id": "1"}, headers=h)
+                r = await client.post("/api/harness/session/entry", json={"session_id": "1"}, headers=h)
                 assert r.status == 400
 
         run_async(scenario())

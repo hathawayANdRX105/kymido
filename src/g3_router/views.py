@@ -27,9 +27,38 @@ from g2_harness_runtime.workspace import Listing
 
 from .event import preview_arg, stop_error, stop_wire, tool_kind
 
-# history 里工具输入/输出只带前几行预览（均 7 行）；展开查看时再走 tool_detail 取全文。
+# history 只带简略预览：文本类条目取首行前 TEXT_PREVIEW_CHARS 字符，
+# 工具输入/输出取前几行；展开查看某条时再走 entry_detail 取全文。
+TEXT_PREVIEW_CHARS = 200
 TOOL_INPUT_PREVIEW_LINES = 7
 TOOL_OUTPUT_PREVIEW_LINES = 7
+
+
+def _estimate_tokens(text: str) -> int:
+    """与前端 ReasoningTicker 同口径的 token 估算：CJK 逐字，其余约 4:1。"""
+    cjk = 0
+    other = 0
+    for char in text.strip():
+        code = ord(char)
+        if 0x3400 <= code <= 0x9FFF or 0xF900 <= code <= 0xFAFF:
+            cjk += 1
+        else:
+            other += 1
+    return cjk + (other + 3) // 4
+
+
+def _text_fields(text: str) -> dict[str, Any]:
+    """文本类条目（思考 / 过程正文）的简略投影：首行预览 + 全文统计。"""
+    lines = text.splitlines()
+    first = lines[0] if lines else ""
+    preview = first[:TEXT_PREVIEW_CHARS]
+    return {
+        "text": preview,
+        "preview": preview != text,
+        "textChars": len(text),
+        "textLines": len(lines),
+        "textTokens": _estimate_tokens(text),
+    }
 
 
 def _tool_input_text(arguments: str) -> str:
@@ -160,13 +189,14 @@ def _history_message(host: Host, session_id: int, record: Any, turn_started_at: 
                 "version": _version_view(host, session_id, record),
             }
         case Assistant(text):
-            return {**base, "kind": "assistant", "text": text}
+            return {**base, "kind": "assistant", **_text_fields(text)}
         case Final(text):
             return {**base, "kind": "final", "text": text}
         case Reasoning(text):
-            return {**base, "kind": "reasoning", "text": text}
+            return {**base, "kind": "reasoning", **_text_fields(text)}
         case ToolCallPart(call):
-            preview, lines = _clip_lines(_tool_input_text(call.arguments), TOOL_INPUT_PREVIEW_LINES)
+            full = _tool_input_text(call.arguments)
+            preview, lines = _clip_lines(full, TOOL_INPUT_PREVIEW_LINES)
             return {
                 **base,
                 "kind": "tool_call",
@@ -176,6 +206,7 @@ def _history_message(host: Host, session_id: int, record: Any, turn_started_at: 
                 "toolTitle": f"{call.name} {preview_arg(call.arguments)}",
                 "toolInput": preview,
                 "toolInputLines": lines,
+                "toolInputChars": len(full),
             }
         case ToolResultPart(result):
             preview, lines = _clip_lines(result.output, TOOL_OUTPUT_PREVIEW_LINES)
@@ -185,6 +216,7 @@ def _history_message(host: Host, session_id: int, record: Any, turn_started_at: 
                 "toolCallId": result.call_id,
                 "toolOutput": preview,
                 "toolOutputLines": lines,
+                "toolOutputChars": len(result.output),
                 "toolFailed": result.failed,
             }
         case TurnEnd(reason):
@@ -219,20 +251,39 @@ def history(host: Host, session_id: int) -> list[dict[str, Any]]:
     return messages
 
 
-def tool_detail(host: Host, session_id: int, call_id: str) -> dict[str, Any] | None:
-    """按 tool call id 取完整输入与输出（history 只带预览行，展开查看时来取全文）。"""
+def entry_detail(host: Host, session_id: int, seq: int) -> dict[str, Any] | None:
+    """按条目 seq 取全文：history 只带预览，展开查看某条时来取具体内容。
+
+    tool_call 条目一并带出配对 tool_result 的完整输出（前端一次请求填输入+输出）。
+    """
     host.is_archived(session_id)  # 会话不存在时抛 SessionNotFound
-    found = False
-    detail: dict[str, Any] = {"toolCallId": call_id}
-    for record in host.load_history(session_id):
-        part = record.part
-        if isinstance(part, ToolCallPart) and part.call.id == call_id:
-            detail["toolInput"] = _tool_input_text(part.call.arguments)
-            found = True
-        elif isinstance(part, ToolResultPart) and part.result.call_id == call_id:
-            detail["toolOutput"] = part.result.output
-            found = True
-    return detail if found else None
+    records = host.load_history(session_id)
+    target = next((record for record in records if record.id == seq), None)
+    if target is None:
+        return None
+    base: dict[str, Any] = {"seq": seq}
+    part = target.part
+    match part:
+        case Input(text):
+            return {**base, "kind": "input", "text": text}
+        case Assistant(text):
+            return {**base, "kind": "assistant", "text": text}
+        case Final(text):
+            return {**base, "kind": "final", "text": text}
+        case Reasoning(text):
+            return {**base, "kind": "reasoning", "text": text}
+        case ToolCallPart(call):
+            detail: dict[str, Any] = {**base, "kind": "tool_call", "toolInput": _tool_input_text(call.arguments)}
+            for record in records:
+                other = record.part
+                if isinstance(other, ToolResultPart) and other.result.call_id == call.id:
+                    detail["toolOutput"] = other.result.output
+                    break
+            return detail
+        case ToolResultPart(result):
+            return {**base, "kind": "tool_result", "toolOutput": result.output}
+        case _:
+            return None
 
 
 def directories(listing: Listing) -> dict[str, Any]:

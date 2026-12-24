@@ -9,13 +9,13 @@
 	import ChatToolCall from './chat_tool_call.svelte'
 	import { TOOL_ICONS } from './tool_icons.js'
 	import { toolContent, toolKind } from './tool_summary.js'
-	import type { ChatToolCall as ChatToolCallType, ChatToolDetailLoader, ChatToolPart } from './types.js'
+	import type { ChatToolCall as ChatToolCallType, ChatDetailLoader, ChatToolPart } from './types.js'
 
 	let {
 		part,
 		active,
 		onloaddetail,
-	}: { part: ChatToolPart; active: boolean; onloaddetail?: ChatToolDetailLoader } = $props()
+	}: { part: ChatToolPart; active: boolean; onloaddetail?: ChatDetailLoader } = $props()
 
 	const content = $derived(toolContent(part.tool))
 

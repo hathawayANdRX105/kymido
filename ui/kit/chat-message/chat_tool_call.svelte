@@ -8,7 +8,7 @@
 	import { ActionIcon } from '$kit/action-icon/index.js'
 	import { Spinner } from '$ui/icon/animated/spinner/index.js'
 	import { previewLines, splitLines, toolInputText } from './tool_summary.js'
-	import type { ChatToolCall, ChatToolDetailLoader } from './types.js'
+	import type { ChatDetailLoader, ChatToolCall } from './types.js'
 
 	// 折叠态预览 7 行；展开后可视区高 11 行（20px/行 + pt-2 8px = max-h-57），更长在区内滚动。
 	const PREVIEW_LINES = 7
@@ -18,17 +18,18 @@
 		onloaddetail,
 	}: {
 		tool: ChatToolCall
-		/** 展开被截断的内容时向后端取全文；不传或失败时保持预览。 */
-		onloaddetail?: ChatToolDetailLoader
+		/** 展开被截断的内容时按条目 seq 向后端取全文；不传或失败时保持预览。 */
+		onloaddetail?: ChatDetailLoader
 	} = $props()
 
 	interface SectionState {
 		open: boolean
+		failed: boolean
 		full: string | null
 	}
 
-	let inputView = $state<SectionState>({ open: false, full: null })
-	let outputView = $state<SectionState>({ open: false, full: null })
+	let inputView = $state<SectionState>({ open: false, failed: false, full: null })
+	let outputView = $state<SectionState>({ open: false, failed: false, full: null })
 
 	const inputText = $derived(toolInputText(tool) ?? '')
 	const outputText = $derived(tool.output ?? '')
@@ -48,7 +49,7 @@
 		outputView.open ? (outputView.full ?? outputText) : previewLines(outputText, PREVIEW_LINES),
 	)
 
-	/** 三角按钮的动作：收起；或展开（只有预览时先向后端取全文）。 */
+	/** 折叠行的动作：收起；或展开（只有预览时先按 seq 向后端取全文）。 */
 	async function toggle(key: 'input' | 'output'): Promise<void> {
 		const view = key === 'input' ? inputView : outputView
 		if (view.open) {
@@ -56,21 +57,31 @@
 			return
 		}
 		const truncated = key === 'input' ? inputTruncated : outputTruncated
-		if (!truncated || view.full != null || !onloaddetail) {
+		const seq = tool.seq
+		if (!truncated || view.full != null || !onloaddetail || seq == null) {
 			view.open = true
 			return
 		}
-		const detail = await onloaddetail(tool.id)
-		if (detail?.toolInput != null) inputView.full = detail.toolInput
-		if (detail?.toolOutput != null) outputView.full = detail.toolOutput
-		view.open = true
+		view.failed = false
+		try {
+			const detail = await onloaddetail(seq)
+			if (detail?.toolInput != null) inputView.full = detail.toolInput
+			if (detail?.toolOutput != null) outputView.full = detail.toolOutput
+			if (detail == null) {
+				view.failed = true
+				return
+			}
+			view.open = true
+		} catch {
+			view.failed = true
+		}
 	}
 </script>
 
 {#snippet foldbar(kind: 'input' | 'output', view: SectionState, remaining: number)}
 	<div class="flex min-h-10 items-center gap-1 pr-2 pt-1 pb-2 pl-2.5 text-xs text-foreground/70">
 		{#if !view.open}
-			<span>{formatKey('kit.chat.tool.more_lines', { n: remaining })}</span>
+			<span>{view.failed ? t('kit.chat.detail_failed') : formatKey('kit.chat.tool.more_lines', { n: remaining })}</span>
 		{/if}
 		<ActionIcon
 			class="px-1.5 text-xs font-normal text-foreground/80"

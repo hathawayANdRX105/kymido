@@ -47,19 +47,20 @@ export function applyStreamEvent(message: ChatMessage, event: ChatStreamEvent): 
 	switch (event.type) {
 		case 'text': {
 			const last = message.parts.at(-1)
-			const part =
-				last?.type === 'text' && last.attemptId === event.attempt_id
-					? { ...last, text: last.text + event.text }
-					: {
-							id: nextMessageId('assistant'),
-							type: 'text' as const,
-							text: event.text,
-							attemptId: event.attempt_id,
-						}
-			const parts =
-				last?.type === 'text' && last.attemptId === event.attempt_id
-					? [...message.parts.slice(0, -1), part]
-					: [...message.parts, part]
+			// 历史条目各自成段（带 seq）；只有实时流同 attempt 的增量才拼接到上一段。
+			const merge = last?.type === 'text' && last.attemptId === event.attempt_id && event.seq === undefined
+			const part = merge
+				? { ...last, text: last.text + event.text }
+				: {
+						id: nextMessageId('assistant'),
+						type: 'text' as const,
+						text: event.text,
+						attemptId: event.attempt_id,
+						seq: event.seq,
+						preview: event.preview,
+						chars: event.text_chars,
+					}
+			const parts = merge ? [...message.parts.slice(0, -1), part] : [...message.parts, part]
 			return { ...message, text: message.text + event.text, parts }
 		}
 		case 'final': {
@@ -81,19 +82,21 @@ export function applyStreamEvent(message: ChatMessage, event: ChatStreamEvent): 
 		}
 		case 'reasoning': {
 			const last = message.parts.at(-1)
-			const part =
-				last?.type === 'reasoning' && last.attemptId === event.attempt_id
-					? { ...last, text: last.text + event.text }
-					: {
-							id: nextMessageId('assistant'),
-							type: 'reasoning' as const,
-							text: event.text,
-							attemptId: event.attempt_id,
-						}
-			const parts =
-				last?.type === 'reasoning' && last.attemptId === event.attempt_id
-					? [...message.parts.slice(0, -1), part]
-					: [...message.parts, part]
+			const merge =
+				last?.type === 'reasoning' && last.attemptId === event.attempt_id && event.seq === undefined
+			const part = merge
+				? { ...last, text: last.text + event.text }
+				: {
+						id: nextMessageId('assistant'),
+						type: 'reasoning' as const,
+						text: event.text,
+						attemptId: event.attempt_id,
+						seq: event.seq,
+						preview: event.preview,
+						chars: event.text_chars,
+						tokens: event.text_tokens,
+					}
+			const parts = merge ? [...message.parts.slice(0, -1), part] : [...message.parts, part]
 			return { ...message, parts }
 		}
 		case 'response_start':
@@ -134,6 +137,8 @@ export function applyStreamEvent(message: ChatMessage, event: ChatStreamEvent): 
 					status: 'running' as const,
 					input: event.input,
 					inputLines: event.input_lines,
+					inputChars: event.input_chars,
+					seq: event.seq,
 				},
 			}
 			const parts = [...message.parts]
@@ -153,6 +158,7 @@ export function applyStreamEvent(message: ChatMessage, event: ChatStreamEvent): 
 									status: event.status,
 									output: event.output ?? part.tool.output,
 									outputLines: event.output_lines ?? part.tool.outputLines,
+									outputChars: event.output_chars ?? part.tool.outputChars,
 								},
 							}
 						: part,
@@ -238,6 +244,7 @@ export function messagesFromHistory(history: HarnessHistoryMessage[]): ChatMessa
 	let current: ChatMessage | null = null
 	let currentIndex = -1
 	let previousAssistantText: string | null = null
+	let previousAssistantChars: number | undefined
 
 	const startAssistant = (): ChatMessage => {
 		currentIndex = messages.length
@@ -254,11 +261,14 @@ export function messagesFromHistory(history: HarnessHistoryMessage[]): ChatMessa
 
 	for (const entry of history) {
 		// 同一回答被重复落盘时只取第一条；其他记录打断相邻关系。
+		// 预览态下 text 可能相同，用全文长度一起区分。
 		if (entry.kind === 'assistant') {
-			if (entry.text === previousAssistantText) continue
+			if (entry.text === previousAssistantText && entry.textChars === previousAssistantChars) continue
 			previousAssistantText = entry.text
+			previousAssistantChars = entry.textChars
 		} else {
 			previousAssistantText = null
+			previousAssistantChars = undefined
 		}
 		switch (entry.kind) {
 			case 'input': {
@@ -277,6 +287,10 @@ export function messagesFromHistory(history: HarnessHistoryMessage[]): ChatMessa
 					type: entry.kind === 'assistant' ? 'text' : 'reasoning',
 					text: entry.text,
 					attempt_id: 0,
+					seq: entry.seq,
+					preview: entry.preview,
+					text_chars: entry.textChars,
+					text_tokens: entry.textTokens,
 				})
 				break
 			case 'final':
@@ -294,7 +308,9 @@ export function messagesFromHistory(history: HarnessHistoryMessage[]): ChatMessa
 					kind: entry.toolKind ?? 'other',
 					title: entry.toolTitle ?? entry.toolName ?? 'tool',
 					input: entry.toolInput,
+					seq: entry.seq,
 					input_lines: entry.toolInputLines,
+					input_chars: entry.toolInputChars,
 				})
 				break
 			case 'tool_result':
@@ -305,6 +321,7 @@ export function messagesFromHistory(history: HarnessHistoryMessage[]): ChatMessa
 					status: entry.toolFailed ? 'failed' : 'completed',
 					output: entry.toolOutput,
 					output_lines: entry.toolOutputLines,
+					output_chars: entry.toolOutputChars,
 				})
 				break
 			case 'turn_end': {
@@ -332,10 +349,15 @@ export function messagesFromHistory(history: HarnessHistoryMessage[]): ChatMessa
 	}
 	return messages.map((message) => {
 		if (message.role !== 'assistant') return message
-		// 历史里同一回答可能被重复落盘；只合并相邻且完全相同的 text 段。
+		// 历史里同一回答可能被重复落盘；只合并相邻且完全相同的 text 段（预览态下比全文长度）。
 		const parts = message.parts.filter((part, index) => {
 			const previous = message.parts[index - 1]
-			return !(part.type === 'text' && previous?.type === 'text' && previous.text === part.text)
+			return !(
+				part.type === 'text' &&
+				previous?.type === 'text' &&
+				previous.text === part.text &&
+				previous.chars === part.chars
+			)
 		})
 		return finishMessage({ ...message, parts }, message.status)
 	})
@@ -471,9 +493,12 @@ export interface ContextUsage {
 	reasoningTokens: number
 }
 
-/** 粗略 token 估算：约 4 个字符 1 token。 */
+/** 粗略 token 估算：约 4 个字符 1 token；历史预览只有首行时用后端给的全文长度。 */
 export function estimateUsage(messages: readonly ChatMessage[]): ContextUsage {
-	const cost = (text: string | undefined): number => (text ? Math.ceil(text.length / 4) : 0)
+	const cost = (text: string | undefined, chars?: number): number => {
+		const length = chars ?? text?.length ?? 0
+		return length > 0 ? Math.ceil(length / 4) : 0
+	}
 	let inputTokens = 0
 	let outputTokens = 0
 	let reasoningTokens = 0
@@ -483,11 +508,11 @@ export function estimateUsage(messages: readonly ChatMessage[]): ContextUsage {
 			continue
 		}
 		for (const part of message.parts) {
-			if (part.type === 'text' || part.type === 'final') outputTokens += cost(part.text)
-			else if (part.type === 'reasoning') reasoningTokens += cost(part.text)
+			if (part.type === 'text' || part.type === 'final') outputTokens += cost(part.text, part.type === 'text' ? part.chars : undefined)
+			else if (part.type === 'reasoning') reasoningTokens += cost(part.text, part.chars)
 			else {
-				outputTokens += cost(part.tool.input)
-				outputTokens += cost(part.tool.output)
+				outputTokens += cost(part.tool.input, part.tool.inputChars)
+				outputTokens += cost(part.tool.output, part.tool.outputChars)
 			}
 		}
 		if (message.parts.length === 0) outputTokens += cost(message.text)

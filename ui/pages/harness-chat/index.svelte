@@ -7,7 +7,7 @@
 	// 会话列表与选择在 sidebar.svelte / session_state.svelte.ts；
 	import { onDestroy, onMount } from 'svelte'
 	import { formatKey, t } from '$i18n/index.svelte.js'
-	import { harnessCancelSession, harnessCheckoutSession, harnessRewindSession, harnessToolDetail } from '$api'
+	import { harnessCancelSession, harnessCheckoutSession, harnessEntryDetail, harnessRewindSession } from '$api'
 	import type { ChatMessageState } from '$kit/chat-message/index.js'
 	import { Button } from '$kit/button/index.js'
 	import { Icon } from '$ui/icon/index.js'
@@ -206,11 +206,11 @@
 		}
 	}
 
-	/** 展开被截断的工具内容：按 call id 向后端取完整输入/输出。 */
-	async function loadToolDetail(toolCallId: string) {
+	/** 展开被截断的历史条目：按 seq 向后端取全文（思考 / 过程正文 / 工具输入输出）。 */
+	async function loadEntryDetail(seq: number) {
 		const session = harnessSessionState.selected
 		if (!session) return null
-		return await harnessToolDetail(session.session_id, toolCallId)
+		return await harnessEntryDetail(session.session_id, seq)
 	}
 
 	async function switchVersion(
@@ -287,7 +287,7 @@
 		onselect={send}
 		onedit={editMessage}
 		onversion={switchVersion}
-		onloaddetail={loadToolDetail}
+		onloaddetail={loadEntryDetail}
 	/>
 	<!-- 最新内容与输入框之间留两行：内容接近输入框时自然停在它的上方。 -->
 	<div aria-hidden="true" class="h-10 shrink-0"></div>

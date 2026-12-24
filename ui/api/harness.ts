@@ -15,8 +15,26 @@ export type ChatToolKind = 'read' | 'search' | 'edit' | 'execute' | 'completion'
  * response_start/reset 只隔离模型尝试；done 由 send 返回终态，不传给 onEvent。
  */
 export type ChatStreamEvent =
-	| { type: 'text'; text: string; attempt_id: number }
-	| { type: 'reasoning'; text: string; attempt_id: number }
+	| {
+			type: 'text'
+			text: string
+			attempt_id: number
+			/** 历史条目 seq（history 投影带；实时流不带）。 */
+			seq?: number
+			/** 历史投影里 text 只是首行预览。 */
+			preview?: boolean
+			text_chars?: number
+			text_tokens?: number
+	  }
+	| {
+			type: 'reasoning'
+			text: string
+			attempt_id: number
+			seq?: number
+			preview?: boolean
+			text_chars?: number
+			text_tokens?: number
+	  }
 	| { type: 'final'; text: string; attempt_id: number }
 	| { type: 'response_start'; attempt_id: number }
 	| { type: 'response_reset'; attempt_id: number }
@@ -27,8 +45,11 @@ export type ChatStreamEvent =
 			kind: ChatToolKind
 			title: string
 			input?: string
+			/** 历史条目 seq；展开取全文时用。 */
+			seq?: number
 			/** 历史投影里的输入总行数（input 仅为前几行预览时给出）。 */
 			input_lines?: number
+			input_chars?: number
 	  }
 	| {
 			type: 'tool_end'
@@ -37,6 +58,7 @@ export type ChatStreamEvent =
 			output?: string
 			/** 历史投影里的输出总行数（output 仅为前几行预览时给出）。 */
 			output_lines?: number
+			output_chars?: number
 	  }
 	| { type: 'error'; message: string }
 
@@ -164,21 +186,30 @@ export interface HarnessVersion {
 export interface HarnessHistoryMessage {
 	seq: number
 	kind: 'input' | 'assistant' | 'final' | 'reasoning' | 'tool_call' | 'tool_result' | 'turn_end'
+	/** 文本内容；assistant / reasoning 条目可能只是首行预览（preview=true）。 */
 	text: string
 	turnId?: number
 	/** 父条目 seq；编辑用户消息时从父节点重新分支。 */
 	parentSeq?: number | null
 	/** 用户消息在分支点上的版本。 */
 	version?: HarnessVersion | null
+	/** assistant / reasoning：text 只是预览，全文走 session/entry 取。 */
+	preview?: boolean
+	textChars?: number
+	textLines?: number
+	/** 全文的 token 估算（reasoning 摘要显示用）。 */
+	textTokens?: number
 	toolCallId?: string
 	toolName?: string
 	toolKind?: ChatToolKind
 	toolTitle?: string
-	/** 输入预览（前几行）；完整内容走 session/tool 取。 */
+	/** 输入预览（前几行）；完整内容走 session/entry 取。 */
 	toolInput?: string
 	toolInputLines?: number
+	toolInputChars?: number
 	toolOutput?: string
 	toolOutputLines?: number
+	toolOutputChars?: number
 	toolFailed?: boolean
 	stopReason?: ChatStopReason
 	error?: string
@@ -317,18 +348,23 @@ export async function harnessHistory(sessionId: string): Promise<HarnessHistoryM
 	return body.messages ?? []
 }
 
-/** 单次工具调用的完整内容（历史只带预览行，展开查看时用 session/tool 取全文）。 */
-export interface HarnessToolDetail {
-	toolCallId: string
+/** 单条历史条目的完整内容（history 只带预览，展开查看时用 session/entry 取全文）。 */
+export interface HarnessEntryDetail {
+	seq: number
+	kind: string
+	/** 文本类条目（reasoning / assistant / input / final）的全文。 */
+	text?: string
+	/** tool_call 条目的完整输入（key: value 逐行）。 */
 	toolInput?: string
+	/** tool_call 条目配对 tool_result 的完整输出。 */
 	toolOutput?: string
 }
 
-/** 按 tool call id 取完整输入/输出（历史预览被截断时用）。 */
-export async function harnessToolDetail(sessionId: string, toolCallId: string): Promise<HarnessToolDetail> {
-	return await postJson<HarnessToolDetail>('/api/harness/session/tool', {
+/** 按条目 seq 取全文（历史预览被截断时用）。 */
+export async function harnessEntryDetail(sessionId: string, seq: number): Promise<HarnessEntryDetail> {
+	return await postJson<HarnessEntryDetail>('/api/harness/session/entry', {
 		session_id: sessionId,
-		tool_call_id: toolCallId,
+		seq,
 	})
 }
 

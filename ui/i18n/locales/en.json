@@ -1384,6 +1384,8 @@
       "worked": "Finished",
       "chain": "Work log",
       "collapse_chain": "Collapse",
+      "detail_loading": "Loading full text…",
+      "detail_failed": "Failed to load — tap to retry",
       "think_count": "Think {n}",
       "tool_count": "Tool {n}",
       "tool_failed_count": "Failed {n}",

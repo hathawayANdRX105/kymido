@@ -28,24 +28,39 @@ export interface ChatToolCall {
 	input?: string
 	/** 输入全文总行数；缺省表示 input 已含全文。 */
 	inputLines?: number
+	/** 输入全文长度（字符）。 */
+	inputChars?: number
 	output?: string
 	/** 输出全文总行数；缺省表示 output 已含全文。 */
 	outputLines?: number
+	/** 输出全文长度（字符）。 */
+	outputChars?: number
+	/** 历史条目 seq；展开取全文时用（实时流没有）。 */
+	seq?: number
 }
 
-/** 工具调用完整内容的异步取数结果（历史消息只带预览行）。 */
-export interface ChatToolDetail {
+/** 历史条目全文（按 seq 取）：文本条目给 text，工具条目给输入/输出。 */
+export interface ChatEntryDetail {
+	kind?: string
+	text?: string
 	toolInput?: string
 	toolOutput?: string
 }
 
-export type ChatToolDetailLoader = (toolCallId: string) => Promise<ChatToolDetail | null>
+/** 展开被截断的历史内容时，按条目 seq 向后端取全文。 */
+export type ChatDetailLoader = (seq: number) => Promise<ChatEntryDetail | null>
 
 export interface ChatTextPart {
 	id: string
 	type: 'text'
 	text: string
 	attemptId?: number
+	/** 历史条目 seq；text 为预览时展开再取全文。 */
+	seq?: number
+	/** text 只是首行预览（完整内容需按 seq 取）。 */
+	preview?: boolean
+	/** 全文长度（字符）。 */
+	chars?: number
 }
 
 export interface ChatFinalPart {
@@ -60,6 +75,14 @@ export interface ChatReasoningPart {
 	type: 'reasoning'
 	text: string
 	attemptId?: number
+	/** 历史条目 seq；text 为预览时展开再取全文。 */
+	seq?: number
+	/** text 只是首行预览（完整内容需按 seq 取）。 */
+	preview?: boolean
+	/** 全文长度（字符）。 */
+	chars?: number
+	/** 全文的 token 估算（历史预览时由后端给出，摘要行显示用）。 */
+	tokens?: number
 }
 
 export interface ChatToolPart {

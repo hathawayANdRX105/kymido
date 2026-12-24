@@ -149,8 +149,80 @@ describe('聊天流有序 parts', () => {
 				inputLines: 12,
 				output: 'a\nb',
 				outputLines: 30,
+				seq: 2,
 			},
 		})
+	})
+
+	it('历史文本预览：preview / seq / 全文 token 与字符数传到片段', () => {
+		const history: HarnessHistoryMessage[] = [
+			{ seq: 1, kind: 'input', text: '解释一下' },
+			{
+				seq: 2,
+				kind: 'reasoning',
+				text: '先看目录',
+				preview: true,
+				textChars: 800,
+				textLines: 12,
+				textTokens: 420,
+			},
+			{
+				seq: 3,
+				kind: 'assistant',
+				text: '我先检查一下',
+				preview: true,
+				textChars: 300,
+				textLines: 4,
+			},
+			{ seq: 4, kind: 'final', text: '完成。' },
+		]
+
+		const messages = messagesFromHistory(history)
+		expect(messages[1]?.parts[0]).toMatchObject({
+			type: 'reasoning',
+			text: '先看目录',
+			preview: true,
+			seq: 2,
+			chars: 800,
+			tokens: 420,
+		})
+		expect(messages[1]?.parts[1]).toMatchObject({
+			type: 'text',
+			text: '我先检查一下',
+			preview: true,
+			seq: 3,
+			chars: 300,
+		})
+	})
+
+	it('上下文估算用后端给的全文长度（预览不把估算拉低）', () => {
+		const history: HarnessHistoryMessage[] = [
+			{ seq: 1, kind: 'input', text: '你好' },
+			{
+				seq: 2,
+				kind: 'reasoning',
+				text: '首行',
+				preview: true,
+				textChars: 400,
+				textLines: 10,
+			},
+			{
+				seq: 3,
+				kind: 'tool_call',
+				text: '',
+				toolCallId: 'c1',
+				toolName: 'bash',
+				toolKind: 'execute',
+				toolInput: 'command: ls',
+				toolInputLines: 1,
+				toolInputChars: 400,
+			},
+			{ seq: 4, kind: 'tool_result', text: '', toolCallId: 'c1', toolOutput: 'ok', toolOutputLines: 1, toolOutputChars: 400 },
+		]
+
+		const usage = estimateUsage(messagesFromHistory(history))
+		expect(usage.reasoningTokens).toBe(100)
+		expect(usage.outputTokens).toBe(200)
 	})
 
 	it('回合停止时收尾在途工具', () => {
@@ -288,7 +360,7 @@ describe('聊天流有序 parts', () => {
 		])
 		expect(missingFinal?.status).toBe('final_missing')
 		expect(missingFinal?.parts).toEqual([
-			{ id: expect.any(String), type: 'text', text: '准备中。' },
+			{ id: expect.any(String), type: 'text', text: '准备中。', seq: 2 },
 		])
 	})
 })

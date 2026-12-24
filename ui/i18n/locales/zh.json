@@ -1384,6 +1384,8 @@
       "worked": "运行结束",
       "chain": "工作记录",
       "collapse_chain": "收起",
+      "detail_loading": "正在加载全文…",
+      "detail_failed": "加载失败，点此重试",
       "think_count": "思考 {n}",
       "tool_count": "工具 {n}",
       "tool_failed_count": "失败 {n}",

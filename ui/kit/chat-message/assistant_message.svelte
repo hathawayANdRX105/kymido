@@ -24,7 +24,7 @@
 		isChainPartActive,
 		type ChainPart,
 	} from './chain_phase.js'
-	import type { ChatMessage, ChatFinalPart, ChatToolDetailLoader } from './types.js'
+	import type { ChatMessage, ChatFinalPart, ChatDetailLoader } from './types.js'
 
 	let {
 		message,
@@ -37,7 +37,7 @@
 		/** 回合结束时用户不在看会话：强制折叠工作过程。 */
 		collapseWork?: boolean
 		/** 展开被截断的工具内容时取全文的入口。 */
-		onloaddetail?: ChatToolDetailLoader
+		onloaddetail?: ChatDetailLoader
 	} = $props()
 
 	// 始终自动折叠：运行中与结束后都默认收起，只有用户主动点击才展开。

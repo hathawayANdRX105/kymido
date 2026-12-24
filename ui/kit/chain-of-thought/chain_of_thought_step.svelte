@@ -24,6 +24,8 @@
 		expandable?: boolean
 		class?: string
 		delay?: number
+		/** 本步骤开合变化通知；展开时按需取全文用。 */
+		onOpenChange?: (open: boolean) => void
 	}
 
 	let {
@@ -36,6 +38,7 @@
 		expandable = true,
 		class: className,
 		delay,
+		onOpenChange,
 		...restProps
 	}: ChainOfThoughtStepProps = $props()
 
@@ -68,9 +71,7 @@
 <div
 	data-chain-step
 	class={cn(
-		'flex gap-2 text-sm transition-[opacity,transform] duration-300 ease-out',
-		/* 条目多时：离屏条目不参与布局/绘制，展开长列表不再卡。 */
-		'[content-visibility:auto] [contain-intrinsic-size:auto_1.5rem]',
+		'flex gap-2 text-sm transition-all duration-300 ease-out',
 		statusStyles[status],
 		isVisible ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0',
 		className,
@@ -83,7 +84,14 @@
 	</div>
 	<div class="min-w-0 w-full flex-1">
 		{#if children && expandable}
-			<Collapsible.Root open={stepOpen} onOpenChange={(open) => (stepOpen = open)} class="max-w-full">
+			<Collapsible.Root
+				open={stepOpen}
+				onOpenChange={(open) => {
+					stepOpen = open
+					onOpenChange?.(open)
+				}}
+				class="max-w-full"
+			>
 				<!-- 折叠触发器：复用 kit Collapsible.Trigger（bits-ui 原语，自带
 				     aria-controls / aria-expanded 与点击/键盘处理），保留原 summary
 				     的摘要行布局。 -->
