@@ -27,8 +27,8 @@ _CACHE_SLOTS = 8
 @dataclass(frozen=True, slots=True)
 class Request:
     """一次 read 的分页请求：起始行、行数与空文件是否可读。"""
-    start_line: int = 1
-    line_count: int | None = None
+    offset: int = 1
+    limit: int | None = None
     allow_empty: bool = True
 
 
@@ -37,7 +37,7 @@ class Page:
     """一页 read 结果：正文、返回行数、下一行号、总行数与文件摘要。"""
     body: str
     returned_lines: int
-    next_start_line: int | None
+    next_offset: int | None
     total_lines: int
     digest: str
 
@@ -116,9 +116,9 @@ class _PageBuilder:
 
     def should_capture(self, line_number: int) -> bool:
         """该行是否落在请求范围内且未因体积超限而停止。"""
-        if self.stopped_for_size or line_number < self.request.start_line:
+        if self.stopped_for_size or line_number < self.request.offset:
             return False
-        if self.request.line_count is not None and line_number - self.request.start_line >= self.request.line_count:
+        if self.request.limit is not None and line_number - self.request.offset >= self.request.limit:
             return False
         return True
 
@@ -163,7 +163,7 @@ class _PageBuilder:
         self.size += 1
         self.active_line = False
         self.returned += 1
-        if self.request.line_count is not None and self.returned >= self.request.line_count:
+        if self.request.limit is not None and self.returned >= self.request.limit:
             self.stopped_for_size = True
 
     def _drop_line(self) -> None:
@@ -176,14 +176,14 @@ class _PageBuilder:
 
     def finish(self, total_lines: int, digest: str) -> Page:
         """产出本页结果；请求的行因过大完全放不下时抛 OutputTooLarge。"""
-        available = 0 if self.request.start_line > total_lines else total_lines - self.request.start_line + 1
-        requested = available if self.request.line_count is None else min(self.request.line_count, available)
+        available = 0 if self.request.offset > total_lines else total_lines - self.request.offset + 1
+        requested = available if self.request.limit is None else min(self.request.limit, available)
         if self.returned == 0 and requested > 0:
             raise FileError(
                 "OutputTooLarge",
                 "a requested line is too large to fit within the 256 KiB read response; choose another range",
             )
-        next_line = self.request.start_line + self.returned if self.returned < requested else None
+        next_line = self.request.offset + self.returned if self.returned < requested else None
         return Page("".join(self.parts), self.returned, next_line, total_lines, digest)
 
 
@@ -194,13 +194,13 @@ def _count_lines(contents: str) -> int:
 
 
 def _validate_request(request: Request, total_lines: int) -> None:
-    if request.start_line == 0 or (request.line_count is not None and request.line_count == 0):
+    if request.offset < 1 or (request.limit is not None and request.limit < 1):
         raise FileError("InvalidRange", file_version.range_error_message(file_version.RangeError("InvalidRange")))
     if total_lines == 0:
-        if request.allow_empty and request.start_line == 1 and request.line_count is None:
+        if request.allow_empty and request.offset == 1 and request.limit is None:
             return
         raise FileError("RangeOutOfBounds", file_version.range_error_message(file_version.RangeError("RangeOutOfBounds")))
-    if request.start_line > total_lines:
+    if request.offset > total_lines:
         raise FileError("RangeOutOfBounds", file_version.range_error_message(file_version.RangeError("RangeOutOfBounds")))
 
 
@@ -353,7 +353,7 @@ def render_cached(file: int, path: str, metadata: Metadata, identity: Identity, 
 
     checkpoint = metadata.checkpoints[0] if metadata.checkpoints else Checkpoint(1, 0)
     for candidate in metadata.checkpoints:
-        if candidate.line > request.start_line:
+        if candidate.line > request.offset:
             break
         checkpoint = candidate
 

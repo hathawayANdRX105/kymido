@@ -22,13 +22,13 @@ from .file_version import FileError
 TOOL_DESCRIPTION = (
     "Read a text file or selected lines. Use grep to find an unknown path or line, then read "
     "the surrounding text. Example: {\"path\":\"src/config.py\"} reads the whole file. "
-    "{\"path\":\"src/config.py\",\"start_line\":24,\"line_count\":8} reads lines 24 through 31. "
-    "Results include original line numbers and file_hash for write.expected_hash. If next_start_line "
+    "{\"path\":\"src/config.py\",\"offset\":24,\"limit\":8} reads lines 24 through 31. "
+    "Results include original line numbers and file_hash for write.expected_hash. If next_offset "
     "appears, continue from it. For a bounded request, subtract returned lines from the requested "
-    "count. To continue through EOF, use TOTAL-next_start_line+1 from the read result as line_count. "
+    "count. To continue through EOF, use TOTAL-next_offset+1 from the read result as limit. "
     "Omit both range fields "
-    "to read the whole file. With start_line set, line_count defaults to 1. A line_count requires "
-    "start_line, and a count extending past EOF reads through EOF. Empty files are readable. If the file "
+    "to read the whole file. With offset set, limit defaults to 1. A limit requires "
+    "offset, and a count extending past EOF reads through EOF. Empty files are readable. If the file "
     "is binary, over 512 MiB, or has a line too large to return, use bash with a targeted command. "
     "If the file changes before an edit, read it again."
 )
@@ -41,14 +41,14 @@ PARAMETERS = Parameters(
             "Required path relative to the session working directory. A path using .. to leave it is rejected. Reads follow symlinks.",
         ),
         Property(
-            "start_line",
+            "offset",
             Kind.INTEGER,
-            "Optional first line, starting at 1. Omit it and line_count to read the whole file. A start beyond EOF fails.",
+            "Optional first line, starting at 1. Omit it and limit to read the whole file. An offset beyond EOF fails.",
         ),
         Property(
-            "line_count",
+            "limit",
             Kind.INTEGER,
-            "Optional positive count. Requires start_line and defaults to 1. A count extending past EOF reads through EOF.",
+            "Optional positive count. Requires offset and defaults to 1. A count extending past EOF reads through EOF.",
         ),
     ),
     required=("path",),
@@ -77,7 +77,7 @@ class ReadTool:
             raise FileError("InvalidArguments", file_version.failure_message(FileError("InvalidArguments", "")))
         rng = line_range.parse(args)
         request = (
-            stream.Request(start_line=rng.start_line, line_count=rng.line_count, allow_empty=False)
+            stream.Request(offset=rng.offset, limit=rng.limit, allow_empty=False)
             if rng is not None
             else stream.Request()
         )
@@ -126,11 +126,11 @@ class ReadTool:
         finally:
             os.close(fd)
 
-        first_line = 0 if page.returned_lines == 0 else request.start_line
+        first_line = 0 if page.returned_lines == 0 else request.offset
         last_line = 0 if page.returned_lines == 0 else first_line + page.returned_lines - 1
         out: list[str] = [f"file_hash: {page.digest}\nlines: {first_line}-{last_line}/{page.total_lines}\n"]
-        if page.next_start_line is not None:
-            out.append(f"next_start_line: {page.next_start_line}\n")
+        if page.next_offset is not None:
+            out.append(f"next_offset: {page.next_offset}\n")
         out.append(page.body)
         if sum(len(item.encode("utf-8")) for item in out) > stream.MAX_OUTPUT_BYTES:
             raise FileError("OutputTooLarge", file_version.failure_message(FileError("OutputTooLarge", "")))
