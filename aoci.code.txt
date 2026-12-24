@@ -49,7 +49,7 @@ svelte-reactivity.md[SZ5T]: F:Documents createSubscriber from svelte/reactivity 
 ci.yml[OV5T]: F:Defines GitHub Actions CI: Python backend pytest and ty check, and frontend type check plus Vitest | R:code:justfile,code:apps/mobile/main.py | A:- | S:Python job installs deps into src/.deps and runs pytest with PYTHONPATH=src/.deps; pip run line is quoted for the YAML colon; frontend installs deps in apps/mobile/web and ui
 
 ===/<repository>/scripts/===
-seed_dev.sh[XV5T]: F:Seeds a local single-process sqlite backend over HTTP with random demo channels, models and presets | R:- | A:- | S:Uses placeholder local-dev bearer against the single-user auth stub and assumes a fresh data directory; only channel, model and preset endpoints exist
+seed_dev.sh[XV5T]: F:Seeds a local single-process sqlite backend over HTTP with random demo channels, models and one request-header preset | R:- | A:- | S:Uses placeholder local-dev bearer against the single-user auth stub and assumes a fresh data directory; preset seeds cover only kinds still in the registry
 
 ===/<repository>/src/g0_core/===
 __init__.py[CG3T]: F:Re-exports the g0_core shared foundation: config, core, db, dto, harness_types, http, json_values, migration, row_values, secrets, text and timestamps | R:code:src/g0_core/core.py,code:src/g0_core/db.py | A:- | S:-
@@ -251,7 +251,6 @@ usage.ts[EU6S]: F:Wraps the usage endpoints and maps trend, top-user and channel
 usage_test.ts[TU5S]: F:Tests the usage adapters: trend buckets, top-user windows, channel stats, field defaults and error propagation | R:code:ui/api/usage.ts | A:- | S:Asserts top users send both start and end and that missing numeric fields become 0
 
 ===/<repository>/ui/helper/===
-chart.ts[EE4T]: F:Provides the small chart helpers the pages share | R:code:ui/helper/format.ts | A:chartPath | S:-
 format.ts[EE6S]: F:Formats counts, compact units, deltas, durations, latency, tps, percent and context windows for display | R:code:ui/helper/time.ts | A:formatCount,formatCompact,formatDelta,formatLatency,formatDuration,formatPercent | S:-
 number_input.ts[EE4T]: F:Normalises a numeric input string before parsing | R:code:ui/helper/format.ts | A:normalize | S:-
 number_input_test.ts[TE4T]: F:Tests numeric input normalisation | R:code:ui/helper/number_input.ts | A:- | S:-
@@ -267,11 +266,11 @@ utils_test.ts[TE3T]: F:Tests the class-name helper | R:code:ui/helper/utils.ts |
 
 ===/<repository>/ui/i18n/===
 index.svelte.ts[EL6T]: F:Selects the active locale and exposes the translation function to every page | R:code:ui/i18n/locales/en.json,code:ui/i18n/locales/zh.json | A:t,setLocale,locale | S:The locale is reactive state rather than a build constant, so a language switch updates every mounted page without a reload
-resources_test.ts[TL6M]: F:Verifies in both locales that every key used by the current pages, controls and formatting helpers resolves correctly | R:code:ui/i18n/locales/en.json,code:ui/i18n/locales/zh.json | A:- | S:Only asserts resources still used by the shipped pages, so removed pages can drop their copy without breaking the test; checks formatKey interpolation outputs
+resources_test.ts[TL6S]: F:Verifies in both locales that every key the live pages, drawers and formatters reference resolves correctly | R:code:ui/i18n/locales/en.json,code:ui/i18n/locales/zh.json | A:- | S:Asserts only production-referenced keys, so removed pages can drop their copy without breaking the test; the locale-switch case pins relay.presets.title
 
 ===/<repository>/ui/i18n/locales/===
-en.json[EL7L]: F:Provides the English message catalogue for every console page | R:code:ui/i18n/index.svelte.ts | A:- | S:Key sets must match the Chinese catalogue, because a missing key falls back to the raw key name on screen; the composer placeholder uses a kaomoji face with the old one kept as a comment
-zh.json[EL7L]: F:Provides the Chinese message catalogue for every console page | R:code:ui/i18n/index.svelte.ts | A:- | S:Key sets must match the English catalogue, because a missing key falls back to the raw key name on screen; the composer placeholder uses a kaomoji face with the old one kept as a comment
+en.json[EL7L]: F:Provides the English message catalogue for the pages and drawers that still exist | R:code:ui/i18n/index.svelte.ts | A:- | S:Key sets must match the Chinese catalogue, because a missing key falls back to the raw key name on screen; the catalogue carries only production-referenced keys, pruned when pages or drawers die
+zh.json[EL7L]: F:Provides the Chinese message catalogue for the pages and drawers that still exist | R:code:ui/i18n/index.svelte.ts | A:- | S:Key sets must match the English catalogue, because a missing key falls back to the raw key name on screen; the catalogue carries only production-referenced keys, pruned when pages or drawers die
 
 ===/<repository>/ui/icon/animated/===
 index.ts[LA3T]: F:Re-exports the animated icon components with their types | R:code:ui/icon/animated/spinner/index.ts | A:- | S:-
@@ -316,7 +315,7 @@ index.ts[LA3T]: F:Re-exports the cat theme icon | R:code:ui/icon/cat/theme/cat_t
 catalog.ts[SG7M]: F:Defines the icon catalog: category groups, searchable entries with aliases, and the catalog filter | R:code:ui/icon/llm/registry.ts,code:ui/icon/common/glyphs.ts | A:ICON_CATALOG,filterIconCatalog,parseLlmIconName | S:Plain glyphs load on demand while LLM marks stay statically inlined; search matches every whitespace-separated term against name plus alias text, so queries mix English and Chinese
 catalog_test.ts[TQ6S]: F:Tests catalog search, category filtering and the model icon fallback chain | R:code:ui/icon/catalog.ts,code:ui/icon/llm/registry.ts,code:ui/icon/llm/model_icon.ts | A:- | S:OpenAI canonicalises to the GPT mark, Xiaomi models prefer MiMo, and a plain AI glyph such as brain stays in action only
 domain_icon.svelte[EU4T]: F:Routes a navigation icon name to the cat glyph or the shared pulso registry | R:code:ui/icon/cat/cat-icon/cat_icon.svelte,code:ui/icon/common/icon.svelte | A:- | S:-
-index.ts[LA5T]: F:Is the unified icon-family entry: plain glyphs, LLM marks and the catalog | R:code:ui/icon/common/index.ts,code:ui/icon/llm/index.ts,code:ui/icon/catalog.ts | A:- | S:Cat and animated icons keep separate entries so plain-icon consumers never bundle the cats or the thinking orb
+index.ts[LA5T]: F:Is the unified icon-family entry: plain glyphs, LLM marks, the catalog and the channel icon mapping | R:code:ui/icon/common/index.ts,code:ui/icon/llm/index.ts,code:ui/icon/catalog.ts,code:ui/icon/channel/channel_icons.ts | A:- | S:Cat and animated icons keep separate entries so plain-icon consumers never bundle the cats or the thinking orb; the channel mapping rides the barrel without pulling harness-chat internals
 
 ===/<repository>/ui/icon/common/===
 action_icon.svelte[EA4T]: F:Renders a lazily loaded action-family icon | R:code:ui/icon/common/glyph_slot.svelte,code:ui/icon/catalog.ts | A:- | S:The name type is narrowed to the action group so navigation or data icons cannot leak into buttons
@@ -358,10 +357,6 @@ alert_description.svelte[EU3T]: F:Renders the body line of an alert | R:code:ui/
 alert_title.svelte[EU3T]: F:Renders the title line of an alert | R:code:ui/kit/alert/alert.svelte | A:- | S:-
 index.ts[EU3T]: F:Re-exports the alert family | R:code:ui/kit/alert/alert.svelte | A:- | S:-
 
-===/<repository>/ui/kit/badge-list/===
-badge_list.svelte[EU5S]: F:Renders a compact badge row for entity cards in window or overflow mode | R:code:ui/kit/badge/badge.svelte | A:- | S:In window mode the last row reserves a slot for the overflow badge, so clipping never hides that badge
-index.ts[EU3T]: F:Re-exports the badge list | R:code:ui/kit/badge-list/badge_list.svelte | A:- | S:-
-
 ===/<repository>/ui/kit/badge/===
 badge.svelte[EU3T]: F:Renders one badge chip | R:- | A:- | S:-
 index.ts[EU3T]: F:Re-exports the badge | R:code:ui/kit/badge/badge.svelte | A:- | S:-
@@ -399,13 +394,6 @@ chain_of_thought_search_results.svelte[EU3T]: F:Lays out a row of search result 
 chain_of_thought_step.svelte[EU5S]: F:Renders one step with an icon, a vertical rail and a collapsible content area | R:code:ui/kit/chain-of-thought/chain_of_thought_context.svelte.ts | A:- | S:The collapse reuses the kit collapsible so its keyboard interaction and aria-expanded handling are inherited; the icon prop is a catalog IconName, not a component
 index.ts[EU4T]: F:Re-exports the chain-of-thought family and documents its port | R:code:ui/kit/chain-of-thought/chain_of_thought.svelte | A:- | S:-
 
-===/<repository>/ui/kit/chart/===
-chart_container.svelte[EU4T]: F:Sizes and hosts a chart surface | R:code:ui/kit/chart/chart_utils.ts | A:- | S:-
-chart_style.svelte[EU3T]: F:Applies the chart colour theme | R:code:ui/kit/chart/chart_container.svelte | A:- | S:-
-chart_tooltip.svelte[EU5S]: F:Renders the chart tooltip | R:code:ui/kit/chart/chart_container.svelte | A:- | S:-
-chart_utils.ts[EU4T]: F:Provides the chart configuration helpers | R:code:ui/kit/chart/chart_container.svelte | A:ChartConfig | S:-
-index.ts[EU3T]: F:Re-exports the chart family | R:code:ui/kit/chart/chart_container.svelte | A:- | S:-
-
 ===/<repository>/ui/kit/chat-composer/===
 chat_composer.svelte[EU5M]: F:Is the chat composer: auto-growing, Enter sends and Shift+Enter breaks the line | R:code:ui/kit/button/button.svelte,code:ui/kit/textarea/textarea.svelte,code:ui/kit/beam/index.ts | A:- | S:Kit controls are reused; while running the send button is the spinner cancel action and only the outer ComposerBeam stays; the legacy placeholder kaomoji is kept as a comment with its exact codepoints
 index.ts[EU3T]: F:Re-exports the chat composer | R:code:ui/kit/chat-composer/chat_composer.svelte | A:- | S:-
@@ -438,10 +426,6 @@ user_message.svelte[EU4T]: F:Renders a user bubble that can switch to an inline 
 ===/<repository>/ui/kit/checkbox/===
 checkbox.svelte[EU4T]: F:Is the shared checkbox control | R:- | A:- | S:-
 index.ts[EU3T]: F:Re-exports the checkbox | R:code:ui/kit/checkbox/checkbox.svelte | A:- | S:-
-
-===/<repository>/ui/kit/chip/===
-chip.svelte[EU4T]: F:Renders a removable chip token | R:- | A:- | S:-
-index.ts[EU3T]: F:Re-exports the chip | R:code:ui/kit/chip/chip.svelte | A:- | S:-
 
 ===/<repository>/ui/kit/clickable-card/===
 clickable_card.svelte[EU5T]: F:Is the single contract for a whole-card interaction: the card itself is one button | R:code:ui/kit/card/card.svelte | A:- | S:Mouse and Enter or Space are handled together, so a nested link cannot make the card behave differently across input devices
@@ -539,14 +523,9 @@ empty_title.svelte[EU3T]: F:Renders the empty-state title line | R:code:ui/kit/e
 index.ts[EU3T]: F:Re-exports the empty family | R:code:ui/kit/empty/empty.svelte | A:- | S:-
 
 ===/<repository>/ui/kit/error/===
-error_page.svelte[EU5T]: F:Is the shared error page layout that the status wrappers inject into | R:code:ui/kit/error/status.ts | A:- | S:A custom image skips the dark-preset filter that the default placeholder applies, so a real screenshot is never dimmed
-forbidden.svelte[EU3T]: F:Is the 403 page and only fixes the status code | R:code:ui/kit/error/error_page.svelte | A:- | S:-
-index.ts[EU3T]: F:Re-exports the error page family | R:code:ui/kit/error/error_page.svelte | A:- | S:-
-internal_server_error.svelte[EU3T]: F:Is the 500 page and only fixes the status code | R:code:ui/kit/error/error_page.svelte | A:- | S:-
-not_found.svelte[EU3T]: F:Is the 404 page and only fixes the status code | R:code:ui/kit/error/error_page.svelte | A:- | S:-
-status.ts[EU4T]: F:Defines the error status vocabulary shared with the client error mapping | R:code:ui/api/client.ts | A:ErrorStatus,DEFAULT_ERROR_BACKGROUND | S:Only 401, 403, 404, 500 and 503 exist here, so an unexpected status cannot be rendered as a styled page
-unauthorized.svelte[EU3T]: F:Is the 401 page and only fixes the status code | R:code:ui/kit/error/error_page.svelte | A:- | S:-
-under_maintenance.svelte[EU3T]: F:Is the 503 page and only fixes the status code | R:code:ui/kit/error/error_page.svelte | A:- | S:-
+error_page.svelte[EU5T]: F:Is the shared error page: one compact centered card carrying the status code, title, hint and optional home button | R:code:ui/kit/error/status.ts | A:- | S:The placeholder artwork and contact button died with the standalone wrappers; omitting onHome renders a static card and every status rides this one component
+index.ts[EU3T]: F:Re-exports the single per-status ErrorPage | R:code:ui/kit/error/error_page.svelte | A:ErrorPage,ErrorPageProps | S:-
+status.ts[EU4T]: F:Defines the error status vocabulary shared with the client error mapping | R:code:ui/api/client.ts | A:ErrorStatus,ERROR_STATUS_CODE | S:Only 401, 403, 404, 500 and 503 exist here, so an unexpected status cannot be rendered as a styled page; 404 keeps the legacy not_found.* key prefix
 
 ===/<repository>/ui/kit/field/===
 field.svelte[EU4T]: F:Is the form field root with its size variants | R:code:ui/kit/field/field_label.svelte | A:- | S:-
@@ -613,14 +592,6 @@ label.svelte[EU3T]: F:Is the shared form label built on the bits-ui label primit
 index.ts[LA3T]: F:Re-exports the language toggle | R:code:ui/kit/language-toggle/language_toggle.svelte | A:- | S:-
 language_toggle.svelte[EU4T]: F:Is the shared language switch button with a cat-eared zh/en mark | R:code:ui/shell/icon_rail.svelte | A:- | S:The mark is decorative because the button carries an accessible label; it shows the other language code and centres the ears above the 12px text with a small gap
 
-===/<repository>/ui/kit/login/===
-index.ts[EU3T]: F:Re-exports the login family | R:code:ui/kit/login/login-card.svelte | A:LoginCard,LoginPanel | S:-
-login-card.svelte[EU4T]: F:Is the presentational login card shell | R:- | A:- | S:The auth page owns credentials and session actions, so this card renders slots only
-login-panel.svelte[EU3T]: F:Wraps a login view and remounts it only when the view switches | R:- | A:- | S:-
-otp-input.svelte[EU5S]: F:Renders the one-time-code input with its per-cell focus and paste handling | R:code:ui/kit/login/otp.ts | A:- | S:Pasting a full code fills every cell and moves focus to the last one
-otp.ts[EE4T]: F:Normalises and splits one-time codes into cells | R:- | A:onlyDigits,otpCells,replaceOtpDigit,OTP_DEFAULT_LENGTH | S:-
-otp_test.ts[TE4T]: F:Tests the one-time-code helpers | R:code:ui/kit/login/otp.ts | A:- | S:-
-
 ===/<repository>/ui/kit/markdown/===
 index.ts[EU3T]: F:Re-exports the markdown renderer | R:code:ui/kit/markdown/markdown.svelte | A:Markdown | S:-
 markdown.svelte[EU6S]: F:Renders markdown with GitHub-flavoured and syntax-highlighted code | R:- | A:- | S:Highlighting resolves through the shared Shiki theme, so code blocks match the app theme
@@ -637,14 +608,6 @@ masonry_layout.svelte[EU4T]: F:Is the masonry grid container driven by the attac
 ===/<repository>/ui/kit/metric-card/===
 index.ts[EU3T]: F:Re-exports the metric card | R:code:ui/kit/metric-card/metric_card.svelte | A:- | S:-
 metric_card.svelte[EU5T]: F:Is the dashboard section card carrying a label, value and optional footnote | R:code:ui/kit/skeleton/skeleton_scope.svelte | A:- | S:Inside a loading SkeletonScope it renders label, value and badge bones from its own structure rather than one grey block
-
-===/<repository>/ui/kit/mini-chart/===
-index.ts[EU3T]: F:Re-exports the mini chart | R:code:ui/kit/mini-chart/mini_chart.svelte | A:- | S:-
-mini_chart.svelte[EU6S]: F:Is the compact card visualisation for sparklines, micro bars and status shapes | R:- | A:- | S:It draws inline SVG with no charting dependency, so a card stays cheap when many render at once
-
-===/<repository>/ui/kit/pagination/===
-index.ts[EU3T]: F:Re-exports the pagination control | R:code:ui/kit/pagination/pagination.svelte | A:- | S:-
-pagination.svelte[EU5T]: F:Is the page navigation control with previous and next buttons and a row range summary | R:code:ui/api/pagination.ts | A:page,total,loading,onpage | S:Uses the shared page-size default instead of a selector; prev and next disable at bounds or while loading, and the range line uses relay.usage.pagination.range
 
 ===/<repository>/ui/kit/popover/===
 index.ts[EU3T]: F:Re-exports the popover family | R:code:ui/kit/popover/popover.svelte | A:- | S:-
@@ -695,10 +658,10 @@ index.ts[EU3T]: F:Re-exports the separator | R:code:ui/kit/separator/separator.s
 separator.svelte[EU3T]: F:Is the shared separator built on the bits-ui primitive | R:- | A:- | S:-
 
 ===/<repository>/ui/kit/sheet/===
-index.ts[EU3T]: F:Re-exports the sheet family | R:code:ui/kit/sheet/sheet.svelte | A:- | S:-
+index.ts[EU3T]: F:Re-exports the sheet family and the bottom-drawer height and settle constants | R:code:ui/kit/sheet/sheet.svelte,code:ui/kit/sheet/sheet_content.svelte | A:SHEET_BOTTOM_HEIGHT,SHEET_SETTLE_MS | S:-
 sheet.svelte[EU3T]: F:Is the sheet root | R:- | A:- | S:-
 sheet_close.svelte[EU3T]: F:Is the sheet close button | R:code:ui/kit/sheet/sheet.svelte | A:- | S:-
-sheet_content.svelte[EU4T]: F:Renders the sheet content with its side variants | R:- | A:- | S:-
+sheet_content.svelte[EU4S]: F:Renders the sheet content per side with a fixed bottom height, pull-to-close grabber and a settle entrance animation | R:code:ui/kit/drawer-header/drawer_header.svelte | A:SHEET_BOTTOM_HEIGHT,SHEET_SETTLE_MS | S:The bottom entrance overshoots near SHEET_SETTLE_MS (300ms), a haptic anchor; grabber={false} lets a DrawerHeader own the bar; reduced motion is instant
 sheet_description.svelte[EU3T]: F:Renders the sheet description | R:code:ui/kit/sheet/sheet.svelte | A:- | S:-
 sheet_footer.svelte[EU3T]: F:Renders the sheet footer | R:code:ui/kit/sheet/sheet.svelte | A:- | S:-
 sheet_header.svelte[EU3T]: F:Renders the sheet header | R:code:ui/kit/sheet/sheet.svelte | A:- | S:-
@@ -765,21 +728,6 @@ statusbar.svelte[EU4T]: F:Is the status strip at the edge of a view | R:- | A:- 
 index.ts[EU3T]: F:Re-exports the summary chip | R:code:ui/kit/summary-chip/summary_chip.svelte | A:- | S:-
 summary_chip.svelte[EU4T]: F:Is one page-header statistic rendered as a muted dot plus label | R:- | A:- | S:-
 
-===/<repository>/ui/kit/switch/===
-index.ts[EU3T]: F:Re-exports the switch | R:code:ui/kit/switch/switch.svelte | A:- | S:-
-switch.svelte[EU3T]: F:Is the boolean toggle built on the bits-ui switch primitive | R:- | A:- | S:-
-
-===/<repository>/ui/kit/table/===
-index.ts[EU3T]: F:Re-exports the table family | R:code:ui/kit/table/table.svelte | A:- | S:-
-table.svelte[EU3T]: F:Is the table root | R:- | A:- | S:-
-table_body.svelte[EU4T]: F:Is the table body, which renders bone rows while its scope is loading | R:code:ui/kit/skeleton/skeleton_scope.svelte | A:- | S:Inside a loading SkeletonScope it renders rows and columns of bones instead of the real rows
-table_caption.svelte[EU3T]: F:Is the table caption | R:code:ui/kit/table/table.svelte | A:- | S:-
-table_cell.svelte[EU3T]: F:Is the table data cell | R:code:ui/kit/table/table_row.svelte | A:- | S:-
-table_footer.svelte[EU3T]: F:Is the table footer | R:code:ui/kit/table/table.svelte | A:- | S:-
-table_head.svelte[EU4T]: F:Is the table header cell, which renders a bone bar while its scope is loading | R:code:ui/kit/skeleton/skeleton_scope.svelte | A:- | S:Inside a loading SkeletonScope the header cell shows a bone instead of its label
-table_header.svelte[EU3T]: F:Is the table header row group | R:code:ui/kit/table/table.svelte | A:- | S:-
-table_row.svelte[EU3T]: F:Is the table row | R:code:ui/kit/table/table.svelte | A:- | S:-
-
 ===/<repository>/ui/kit/tabs/===
 index.ts[EU3T]: F:Re-exports the tabs family | R:code:ui/kit/tabs/tabs.svelte | A:- | S:-
 tabs.svelte[EU3T]: F:Is the tabs root | R:- | A:- | S:Honours reduced motion; animated={false} opts out
@@ -816,9 +764,6 @@ tooltip_trigger.svelte[EU3T]: F:Is the tooltip trigger | R:code:ui/kit/tooltip/t
 package.json[FV5T]: F:Declares the shared @kymido/ui package: Svelte 5 UI kit dependencies and dev tooling | R:code:apps/mobile/web/vite.config.ts | A:- | S:Has its own pnpm lockfile because ui sources import ui dependencies through the Vite aliases; pulsoicon-svelte and runeglow provide icons and animation; typescript and vitest are dev-only
 
 ===/<repository>/ui/pages/harness-chat/===
-channel_icon.svelte[EU3T]: F:Renders the icon of a chat channel through the shared LlmIcon | R:code:ui/icon/index.ts | A:- | S:The page-local SVG glob is gone
-channel_icons.ts[EE5T]: F:Maps chat channel keys to their LLM icon names | R:code:ui/icon/index.ts | A:- | S:Settings keep stable channel ids while display icons go through the icon family; a preset may save either a model mark or a vendor fallback
-channel_icons_test.ts[TE3T]: F:Tests the channel icon mapping | R:code:ui/pages/harness-chat/channel_icons.ts | A:- | S:-
 channel_url.ts[KU4T]: F:Turns a channel base URL into a short display label and truncates long labels | R:code:ui/pages/harness-chat/model_combo.svelte,code:ui/pages/harness-chat/model_cards.ts | A:compactBaseUrl,truncateLabel | S:Display only: strips the scheme, www, common TLDs and version segments like v1 or v2beta; IP hosts and ports stay intact; truncateLabel cuts past 10 code points with an ellipsis
 channel_url_test.ts[TU3T]: F:Tests short channel URL labels and 10-character label truncation | R:code:ui/pages/harness-chat/channel_url.ts | A:- | S:-
 chat_composer_panel.svelte[EU6S]: F:Is the chat composer with its error notice, model menu, navigation entry and directory picker | R:code:ui/pages/harness-chat/hooks.svelte.ts | A:- | S:4px spacer under the composer; no header chrome
@@ -834,7 +779,7 @@ hooks_test.ts[TE6L]: F:Tests the chat page stream lifecycle, session isolation, 
 index.svelte[EU6M]: F:Composes the Harness chat page, coordinating session selection, message history, prompts, cancellation, editing and version switching, and the composer | R:code:ui/pages/harness-chat/hooks.svelte.ts,code:ui/pages/harness-chat/session_state.svelte.ts,code:ui/pages/harness-chat/model_state.svelte.ts,code:ui/pages/harness-chat/chat_transcript.svelte,code:ui/pages/harness-chat/chat_composer_panel.svelte | A:send,editMessage,switchVersion,cancelCurrent | S:After a stream disconnect it polls backend session status; cancel without a local stream polls up to twenty times before returning; editing rewinds to parentSeq then sends the new text
 model_cards.ts[EU4T]: F:Builds the model menu card list from public model aliases and channels, including per-model channel config | R:code:ui/pages/harness-chat/model_combo.svelte,code:ui/pages/harness-chat/channel_url.ts,code:ui/pages/harness-chat/view_model.ts | A:buildModelCards,shortChannelId,ModelCard | S:Cards mix alias and channel models and keep a source for selection; subtitle is channel name or compact URL, sourceId top-right; channel entries map context_window, output_max, efforts, capabilities
 model_cards_test.ts[TU3T]: F:Tests model menu card building from alias groups and channels | R:code:ui/pages/harness-chat/model_cards.ts | A:- | S:-
-model_combo.svelte[EU8L]: F:Is the model menu with models, channels and combo tabs of two-column cards, a thinking-level button with floating step slider, and per-tab add buttons | R:code:ui/pages/harness-chat/model_state.svelte.ts,code:ui/pages/harness-chat/model_tabs.ts,code:ui/pages/harness-chat/model_cards.ts,code:ui/pages/harness-chat/effort_slider.svelte,code:ui/pages/relay-channels/channel_dialog.svelte,code:ui/pages/relay-aliases/alias_create_dialog.svelte | A:openCreateChannel,createCombo,commitEffort,pick | S:sr-only title; search stays inside sheet; one trigger snippet
+model_combo.svelte[EU8L]: F:Is the model menu with models, channels and combo tabs of two-column cards, a thinking-level button and per-tab add buttons on the shared drawer header | R:code:ui/pages/harness-chat/model_state.svelte.ts,code:ui/pages/harness-chat/model_tabs.ts,code:ui/pages/harness-chat/model_cards.ts,code:ui/pages/harness-chat/effort_slider.svelte,code:ui/pages/relay-channels/channel_dialog.svelte,code:ui/pages/relay-aliases/alias_create_dialog.svelte,code:ui/kit/drawer-header/drawer_header.svelte | A:openCreateChannel,createCombo,commitEffort,pick | S:sr-only title; search stays inside sheet; one trigger snippet; the header row is the shared DrawerHeader, so grabber and tabs come from it, not this file
 model_state.svelte.ts[EE5M]: F:Shares the public model catalogue, configured channels, the current selection, thinking default and its local persistence | R:code:ui/api/aliases.ts,code:ui/api/channels.ts,code:ui/pages/harness-chat/view_model.ts | A:HarnessModelState | S:Selection is stored in localStorage with a version (v2 resets old thinking to max); current resolves alias and channel models; default thinking is max; undeclared efforts allow all levels
 model_state_test.ts[TE3T]: F:Tests the shared model state: fallback, invalid stored selection and default thinking | R:code:ui/pages/harness-chat/model_state.svelte.ts | A:- | S:-
 model_tabs.ts[KU4T]: F:Decides the model menu tab drag offset, which tab sticks after release and which add action each tab has | R:code:ui/pages/harness-chat/model_combo.svelte | A:tabDragOffset,resolveTabTarget,addActionForTab,MODEL_TABS | S:Drag resists past the first and last tabs; slow release snaps past 26 percent of width; a flick needs 24 px and decays after 120 ms; channels and combo tabs add, models tab has none
@@ -865,25 +810,20 @@ view_model_test.ts[TE5T]: F:Tests the overview window totals, delta baselines an
 ===/<repository>/ui/pages/presets/===
 hooks.svelte.ts[EU5T]: F:Is the presets page state: loads, creates, edits and deletes presets by kind | R:code:ui/api/presets.ts | A:PresetsStore | S:One store instance per mounted page; errors surface as a message instead of clearing the list
 hooks_test.ts[TU5S]: F:Tests the presets store: load by kind, create, update, delete, error state and stale response fencing | R:code:ui/pages/presets/hooks.svelte.ts | A:- | S:Mocks the API module and verifies list updates and that an older load cannot overwrite a newer list
-index.svelte[EU6M]: F:Is the presets page: manages reusable text and structured presets by kind with cards and a form drawer | R:code:ui/pages/presets/hooks.svelte.ts,code:ui/pages/presets/kinks.ts,code:ui/pages/presets/preset_card.svelte | A:- | S:The kind comes from the route hash; cards are display-only and editing happens in the drawer
-kinks.ts[EU5T]: F:Is the preset-kind registry: format, apply mode, label and navigation icon per kind | R:code:ui/api/presets.ts,code:ui/icon/catalog.ts | A:PresetKind,PresetApply | S:Adding a kind here is enough: the page, navigation and picker derive from it
+kinks.ts[EU5T]: F:Is the preset-kind registry: format, apply mode, label and navigation icon per kind | R:code:ui/api/presets.ts,code:ui/icon/catalog.ts | A:PresetKind,PresetApply | S:Only kinds with a live surface remain (headers, probe prompt, model config); the alias description and routing kinds died with the alias preset pickers, so their presets no longer render anywhere
 kinks_test.ts[TU4T]: F:Tests the preset kind registry: unique kinds, complete metadata and lookup | R:code:ui/pages/presets/kinks.ts | A:- | S:Every registered kind declares format, apply strategy, icon and a relay.presets.kind label key
-nav.ts[EE4T]: F:Declares the presets navigation domain whose items derive from the preset kind registry | R:code:ui/router/nav.ts,code:ui/pages/presets/kinks.ts | A:presetsDomain | S:Items derive from PRESET_KINDS, so a new preset kind enters navigation without editing this file; every item is admin-only.
 preset_card.svelte[EU4T]: F:Is one preset card: pure display, the whole card opens the edit drawer | R:code:ui/kit/card/index.ts,code:ui/kit/clickable-card/index.ts | A:- | S:No mutation here; the parent passes the edit callback
-preset_picker.svelte[EU5T]: F:Is the preset picker beside a field: lists presets of a kind to apply | R:code:ui/pages/presets/kinks.ts,code:ui/api/presets.ts | A:- | S:It only lists and applies presets; the save-as-preset action was removed
-presets_skeleton.svelte[EU4T]: F:Is the presets page skeleton: header plus a grid of preset cards | R:code:ui/kit/skeleton/index.ts | A:- | S:-
+presets_menu.svelte.ts[EU3T]: F:Holds the presets drawer's open switch so any entry point can open the same bottom sheet | R:code:ui/pages/presets/presets_sheet.svelte,code:ui/shell/nav_menu.svelte | A:presetsMenu | S:-
+presets_sheet.svelte[EU5S]: F:Is the standalone presets drawer: kind tabs, preset cards and a FormDialog editor over one store | R:code:ui/pages/presets/kinks.ts,code:ui/pages/presets/hooks.svelte.ts,code:ui/pages/presets/preset_card.svelte,code:ui/kit/drawer-header/drawer_header.svelte,code:ui/kit/form-dialog/form_dialog.svelte,code:ui/pages/presets/presets_menu.svelte.ts | A:- | S:Deliberately separate from the model config drawer; the load effect runs only while open, so switching kinds refetches; the editor rides DetailPane on mobile and a right Sheet on desktop
 
 ===/<repository>/ui/pages/relay-aliases/===
-alias_card.svelte[EU5T]: F:Is one alias card in the alias list | R:code:ui/icon/index.ts | A:- | S:Compact badges and fixed price-column widths keep long names from stretching the card; shown upstreams are the unique channels pointing at the alias
 alias_create_dialog.svelte[EU7M]: F:Is the dialog that creates an alias: name, description, icon, owner, API key, model type, base URL, context window | R:code:ui/kit/form/index.ts | A:- | S:Empty list and object columns are sent explicitly; price inputs were removed with the consumption logic; validates while the page performs the write
 alias_create_dialog_test.ts[TE6M]: F:Tests alias creation and its validation of name, API key, base URL, context window and icon | R:code:ui/pages/relay-aliases/alias_create_dialog.svelte | A:- | S:Drives the real producer through its public show, FormDialog and bound props with FormDialog, Input, FormPanel and IconPicker mocked at the seam
 alias_delete_dialog.svelte[EU3T]: F:Is the alias deletion confirmation | R:code:ui/pages/relay-aliases/hooks.svelte.ts | A:- | S:-
 alias_dialog.svelte[EU5S]: F:Is the alias edit dialog | R:code:ui/pages/relay-aliases/alias_routing_panel.svelte,code:ui/kit/form/index.ts | A:- | S:A generation counter discards stale async submits; routing is cloned on show so cancelling never mutates the row
 alias_dialog_test.ts[TE6M]: F:Tests the alias edit dialog | R:code:ui/pages/relay-aliases/alias_dialog.svelte | A:- | S:Drives the real diff editor through its public show and bound props, mocking FormDialog, Input, FormPanel, IconPicker and SwitchEditor
 alias_routing_panel.svelte[EU9L]: F:Is the alias routing editor for the layered strategy and its per-layer choices | R:code:ui/pages/relay-aliases/routing_model.ts,code:ui/kit/form/index.ts,code:ui/kit/beam/index.ts,code:ui/kit/rail-combo-selector/index.ts | A:- | S:Layer order is global while each tier picks one of four selectors; model options and route toggles are scoped to the current tier so the same model can be selected independently in multiple tiers
-aliases_skeleton.svelte[EU3T]: F:Is the router-level skeleton for the alias page | R:code:ui/kit/skeleton/skeleton_panel.svelte | A:- | S:-
 hooks.svelte.ts[EE5T]: F:Merges four data sources into the alias card rows | R:code:ui/pages/relay-aliases/routing_model.ts | A:- | S:Loading tolerates partial failure because the alias list alone is enough to render the page
-index.svelte[EU5S]: F:Is the alias page with its exported skeleton | R:code:ui/pages/relay-aliases/alias_card.svelte | A:- | S:A deep link opens the editor for the alias named in the edit query after the initial load; deletion is confirmed from the edit dialog, never from a list row
 routing_model.ts[EE6M]: F:Models the alias layers, their strategies and the upstream resolution | R:code:ui/api/aliases.ts | A:channelModelAlias,channelModelUpstream,initialRouting | S:Weights are no longer user-editable; initial routes use weight 1 and same-layer selectors replace manual ratios
 routing_model_test.ts[TE7L]: F:Tests alias layer routing and upstream resolution | R:code:ui/pages/relay-aliases/routing_model.ts | A:- | S:Covers layer boundaries, drag-and-drop ordering and validation; manual weight ordering is no longer part of the model
 view_model.ts[EE6T]: F:Merges the models and channel APIs into alias card rows | R:code:ui/pages/relay-aliases/routing_model.ts,code:ui/icon/catalog.ts | A:- | S:Price fields were removed from AliasRow; metrics come from the usage ledger and probe availability; icon catalog is imported directly so the barrel never forces brand SVGs into the bundle
@@ -892,15 +832,12 @@ view_model_test.ts[TE3T]: F:Tests the alias card row merge | R:code:ui/pages/rel
 ===/<repository>/ui/pages/relay-channels/===
 channel_advanced_panel.svelte[EU5S]: F:Is the channel dialog probe section with its probe model input, probe button, result text and probe history | R:code:ui/kit/form/index.ts | A:handleProbeNow | S:Probe state converges in this component; the model input is a ComboboxEditor; on an unsaved channel the probe button uses the form credentials through onprobedraft
 channel_basic_panel.svelte[EU3T]: F:Is the channel dialog basic section: name, protocol group and connection string | R:code:ui/kit/protocol-select/protocol_select.svelte | A:- | S:-
-channel_card.svelte[EU5S]: F:Is one channel card with its probe success rate and consumption metrics | R:code:ui/pages/relay-channels/view_model.ts | A:- | S:The probe rate uses the latest 30 probes, so an old outage does not keep dragging the card's score
 channel_dialog.svelte[EU7M]: F:Is the composed channel create and edit dialog shell | R:code:ui/pages/relay-channels/hooks.svelte.ts,code:ui/pages/relay-channels/model_config.ts | A:- | S:Each section panel owns its fields; existing keys are prefilled one per line; submits per-model config; reopening restores chips from saved values; probe covers saved and draft channels
 channel_dialog_test.ts[TE7M]: F:Tests the channel dialog fields, validation, submit payload with model config and generation fencing | R:code:ui/pages/relay-channels/channel_dialog.svelte | A:- | S:Keeps the real producer and controls only its public Sheet and field-binding seam; asserts update payloads omit groups, weight and status and include default model config
 channel_headers_panel.svelte[EU3T]: F:Is the channel dialog request-header section shell | R:code:ui/kit/headers-editor/headers_editor.svelte | A:- | S:Editor logic lives in the kit
 channel_models_panel.svelte[EU6L]: F:Is the channel dialog scheduled-model section: per-model cards with expandable parameter panels, fetched-model filter panel and fetch/remove/cleanup actions | R:code:ui/pages/relay-channels/model_utils.ts,code:ui/pages/relay-channels/model_config.ts | A:handleFetchModels,toggleModel,toggleFetchedModel,removeModel,cleanupMissingModels | S:Each model keeps its own draft; context/output are single-select and re-clicking clears; fetching fills a filterable panel instead of auto-importing all; option buttons are 26px tall
 channel_models_panel_test.ts[TE5S]: F:Tests the channel scheduled-model panel: missing highlighting, upstream fetch merge, card expansion, default summary and cleanup | R:code:ui/pages/relay-channels/channel_models_panel.svelte | A:- | S:Renders the panel and drives its bindable props; cleanup keeps only upstream models and is disabled before fetching; the default summary is 1m · text · image · max
-channels_skeleton.svelte[EU3T]: F:Is the router-level skeleton for the channel page | R:code:ui/kit/skeleton/skeleton_panel.svelte | A:- | S:-
 hooks.svelte.ts[EE5S]: F:Loads the channel list, per-channel probe history, header presets and usage stats and saves or probes channels | R:code:ui/pages/relay-channels/view_model.ts,code:ui/api/channels.ts,code:ui/api/monitor.ts | A:ChannelsStore.load,ChannelsStore.save,ChannelsStore.probe,ChannelsStore.probeDraft | S:Monitor fetch failures degrade to no data instead of clearing the channel cards; list requests run in parallel; a saved probe refreshes its history while a draft probe writes none
-index.svelte[EU5S]: F:Is the channel page with its exported skeleton | R:code:ui/pages/relay-channels/hooks.svelte.ts,code:ui/pages/relay-channels/channel_card.svelte,code:ui/pages/relay-channels/channel_dialog.svelte | A:- | S:A neutral card grid where the whole card opens the editor; the store distinguishes create from save so the notice names the right outcome; the dialog receives both saved and draft probe callbacks
 model_config.ts[EE5S]: F:Per-model drafts for the channel model panel: defaults, entry restore, single-choice context/output, efforts, capabilities, summary and upstream filtering | R:code:ui/pages/relay-channels/model_utils.ts,code:ui/pages/relay-channels/channel_models_panel.svelte | A:defaultModelConfig,configFromEntry,choiceForOption,applyContextChoice,applyOutputChoice,applyEfforts | S:Each model has its own draft; re-selecting a context/output option clears it but keeps the value; saved non-option values restore as custom; defaults are 1m, 64k, max, text+image
 model_config_test.ts[TE5S]: F:Tests the per-model configuration drafts: defaults, independence between models, entry restore, single-choice clearing and upstream filtering | R:code:ui/pages/relay-channels/model_config.ts | A:- | S:-
 model_utils.ts[EU4T]: F:Provides constants and pure helpers for the channel model panel: model option lists, defaults, missing checks, merging and keeping fetched models | R:code:ui/pages/relay-channels/channel_models_panel.svelte | A:MODEL_EFFORT_LEVELS,MODEL_CONTEXT_OPTIONS,MODEL_OUTPUT_OPTIONS,MODEL_CONFIG_DEFAULTS,isMissingModel | S:External missing list overrides local fetch state; merge preserves existing order and only appends new ids; output options include 64k and effort levels exclude ultra
@@ -911,14 +848,14 @@ view_model_test.ts[TE5S]: F:Tests the channel card derivations: probe rates, cac
 ===/<repository>/ui/router/===
 current_hash.ts[EE3T]: F:Reads the current URL hash | R:- | A:- | S:-
 nav.ts[EE6S]: F:Defines navigation metadata and resolves hashes to domain, section and page positions | R:code:ui/router/current_hash.ts | A:NavItem,NavDomain,filterNavDomainsForRole,resolveHash,normalizeHash,domainDefaultHash | S:The hash anchor is both route key and row id; products supply data through $app-nav while this module owns the rules; an unknown hash resolves to null for the not_found surface
-nav_pages.ts[EE7T]: F:Is the console page directory: id, copy, icon, lazy loader, skeleton and minimum visibility | R:code:ui/router/nav.ts | A:- | S:The directory is the single place a page is registered, so adding a page never needs edits elsewhere and the router loads the skeleton it names
+nav_pages.ts[EE7T]: F:Is the console page directory: id, copy, icon, lazy loader, skeleton and minimum visibility | R:code:ui/router/nav.ts | A:- | S:The directory is the single place a page is registered; it now lists only overview and harness chat after the alias, channel and preset pages moved into drawers
 nav_test.ts[TE5S]: F:Tests navigation parsing, role filtering and domain default resolution | R:code:ui/router/nav.ts | A:- | S:-
 router.svelte.ts[EE4T]: F:Is the single hash-route state cell with start and cleanup of the hashchange listener | R:code:ui/router/nav.ts | A:- | S:There is no auth hash branch; unknown hashes set not_found and activeHash stays unchanged
 router_test.ts[TE5S]: F:Tests the hash router lifecycle: listener install and cleanup, unknown hash not_found and beforeSync redirect | R:code:ui/router/router.svelte.ts | A:- | S:Uses a fake window and restores router state in finally; no login or auth hashes are used
 
 ===/<repository>/ui/shell/===
 bootstrap.ts[EE3T]: F:Initialises the theme and language, resolves the dev session and mounts the shared shell | R:code:ui/shell/dev_session.ts | A:- | S:-
-console_app.svelte[EU6T]: F:Owns console boot, Harness availability probing, routing start and page or error surfaces | R:code:ui/router/router.svelte.ts,code:ui/shell/console_shell.svelte | A:- | S:There is no login page; routing starts with domains only and devOffline enables Harness without a backend
+console_app.svelte[EU6T]: F:Owns console boot, Harness availability probing, routing start and page or error surfaces | R:code:ui/router/router.svelte.ts,code:ui/shell/console_shell.svelte,code:ui/kit/error/error_page.svelte | A:- | S:There is no login page; routing starts with domains only and devOffline enables Harness without a backend; every router error status renders one shared ErrorPage
 console_shell.svelte[EU9L]: F:Composes the console layout from domain navigation, lazy pages, loading feedback and detail views | R:code:ui/shell/icon_rail.svelte,code:ui/shell/detail_pane.svelte,code:ui/shell/sidebar_nav.svelte | A:- | S:Nav button renders unconditionally after header branches
 detail.svelte.ts[EE4T]: F:Is the shell's detail pane slot state | R:code:ui/helper/scroll_intent.svelte.ts | A:- | S:Closing preserves the last view for the mobile back gesture while route changes clear it; the attached viewport feeds scroll intent without owning layout
 detail_dock.svelte[EU3T]: F:Is the mobile dock that hosts the detail pane | R:code:ui/shell/detail.svelte.ts | A:- | S:-
@@ -927,12 +864,11 @@ detail_test.ts[TE3S]: F:Tests the detail slot state and its viewport scroll inte
 dev_session.ts[EE4T]: F:Seeds a local placeholder Bearer (local-dev) when no access token exists | R:- | A:ensureDevSession,LOCAL_DEV_TOKEN | S:An existing token is kept; works outside Vite dev too, so a static build served by the backend can call /api without a login page; a missing localStorage does not block startup
 domain_sidebar.svelte[EU4T]: F:Is the per-domain sidebar beside the icon rail | R:code:ui/router/nav.ts | A:- | S:-
 icon_rail.svelte[EU5S]: F:Shows the home control, domain navigation, language switch and theme toggle in the fixed icon rail | R:code:ui/router/nav.ts,code:ui/theme/index.svelte.ts | A:- | S:Icons come from the shared registry; selecting a domain switches the sidebar grouping and opens its default page. The brand sits above the home cat in Geist Mono; domains are 8px apart.
-icon_rail_dock.svelte[EU4T]: F:Is the mobile dock listing one icon per domain while the navigation face is shown | R:code:ui/router/nav.ts | A:- | S:Tapping a domain only changes which pages the sidebar lists, so the rail never routes on its own
 main_dock.svelte[EU5S]: F:Shows mobile domain destinations and the navigation menu trigger on the main face | R:code:ui/kit/dock/index.ts,code:ui/router/nav.ts,code:ui/shell/nav_menu.svelte.ts | A:- | S:Hidden and center-placement domains are excluded from the ordinary group; the more button opens the navigation sheet, which now owns page actions and the theme control
 main_pane_scroll.svelte.ts[EE3T]: F:Provides the single scroll root of the shell main pane | R:code:ui/helper/scroll_intent.svelte.ts | A:MainPaneScrollState | S:Publishes one scroll root, intent and atBottom
 mobile_stage.svelte[EU9L]: F:Coordinates the navigation, main and detail faces as overlay sheets on mobile | R:code:ui/shell/swipe_axis.ts,code:ui/shell/main_dock.svelte,code:ui/shell/detail_pane.svelte | A:- | S:Faces are overlay sheets: the main face stays put while the nav drawer slides over it from the left and the detail sheet from the right, with no dimming scrim. The nav drawer takes the silver ratio of the viewport, capped at 340px, and always shows the Harness session tree, whatever domain the route is on; the dock shows only on the main or detail face. One gesture can cross at most one face, velocity keeps the gesture peak, and a non-passive touchmove cancels horizontal overscroll from 2px. A same-URL history sentinel exists only while a face is open, and navigating closes both faces
 motion_swap.svelte[EU4T]: F:Is the snippet swap wrapper with its rise, fade, slide, scale and blur presets | R:- | A:- | S:-
-nav_menu.svelte[EU6S]: F:Renders the bottom navigation sheet: domain pages, page actions and the theme toggle | R:code:ui/shell/nav_menu.svelte.ts,code:ui/shell/main_dock.svelte,code:ui/pages/harness-chat/chat_composer_panel.svelte | A:- | S:It reads $app-nav directly, so a new domain or preset kind appears without editing this file; Harness is excluded as the session tree; items are compact flex cards with 4px padding and 8px gaps
+nav_menu.svelte[EU6S]: F:Renders the bottom navigation sheet: domain pages, page actions, the presets drawer entry and the theme toggle | R:code:ui/shell/nav_menu.svelte.ts,code:ui/shell/main_dock.svelte,code:ui/pages/presets/presets_menu.svelte.ts,code:ui/pages/presets/presets_sheet.svelte | A:- | S:It reads $app-nav directly, so a new domain appears without editing this file; the presets entry closes this sheet and opens the standalone presets drawer; Harness is excluded as the session tree
 nav_menu.svelte.ts[EU4T]: F:Holds the shared open state of the navigation sheet | R:code:ui/shell/nav_menu.svelte,code:ui/shell/main_dock.svelte,code:ui/pages/harness-chat/chat_composer_panel.svelte | A:NavMenuState,navMenu | S:One module-level instance lets the composer and the dock open the same sheet; the sheet binds its open field directly
 navigation_loading.svelte[EU5T]: F:Renders capsule or curtain navigation progress with reduced-motion-aware animation | R:code:ui/router/router.svelte.ts | A:- | S:The capsule wave runs only while loading and motion is allowed; its animation and media-query listener are cleaned up on teardown.
 page.svelte[EU7M]: F:Is the lazy page mount that imports only the active navigation entry | R:code:ui/router/nav_pages.ts | A:- | S:One entry means one dynamic import, so inactive pages are never fetched and the component binding must stay capitalized
@@ -1001,3 +937,12 @@ test_g3_router_events_views.py[TB6L]: F:Tests event encoding, history and sessio
 ===/<repository>/tests/mobile/===
 test_frontend_contract.py[TB4T]: F:Checks that every /api path used in ui/api has a matching backend route | R:code:src/g3_router/admin_routes.py,code:src/g3_router/harness_routes.py | A:- | S:-
 test_mobile.py[TB6M]: F:Tests the single-process assembly end to end: routes, auth, static fallback, data-plane routes and usage logs | R:code:src/mobile/main.py | A:- | S:-
+
+===/<repository>/ui/icon/channel/===
+channel_icon.svelte[LU4T]: F:Renders one channel icon preset as its LlmIcon brand mark | R:code:ui/icon/channel/channel_icons.ts,code:ui/icon/index.ts | A:- | S:Draws only the mark; frame, size context and selection state belong to the caller
+channel_icons.ts[LU4T]: F:Maps stable channel icon keys to LLM brand marks through a preset registry with ordered fallback | R:code:ui/icon/catalog.ts,code:ui/icon/channel/channel_icon.svelte | A:channelIconFor,channelIdForIcon,resolveChannelPreset | S:Preset ids double as storage keys, so renaming one would orphan saved channel settings; unknown keys fall back by row index, never to a raw id
+channel_icons_test.ts[TL4T]: F:Tests the channel icon mapping: preset resolution, id normalization and ordered fallback | R:code:ui/icon/channel/channel_icons.ts | A:- | S:Pins the stable preset ids, because a renamed id would silently orphan saved channel settings
+
+===/<repository>/ui/kit/drawer-header/===
+drawer_header.svelte[EU6S]: F:Is the reusable bottom-drawer header: grabber with pull-to-close, tab strip and an action slot | R:code:ui/kit/sheet/sheet_content.svelte,code:ui/pages/harness-chat/model_combo.svelte,code:ui/pages/presets/presets_sheet.svelte | A:DrawerHeader,DrawerHeaderTab | S:Owns the grabber bar, so callers pass grabber={false} on Sheet.Content or the bar duplicates; it renders no title or close button - the sr-only Sheet.Title and outside taps stay with the caller
+index.ts[EU3T]: F:Re-exports the drawer header family | R:code:ui/kit/drawer-header/drawer_header.svelte | A:DrawerHeader,DrawerHeaderTab | S:-
