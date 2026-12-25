@@ -42,13 +42,14 @@ def _num_or_null(value: Any) -> float | None:
 
 @dataclass(frozen=True, slots=True)
 class MonitorProbeResult:
-    """一次手动探活的结果（写回历史并返回给调用方）。"""
+    """一次手动探活的结果（写回历史并返回给调用方）；reply 为模型回复文本。"""
     ok: bool
     status: str
     status_code: int
     latency_ms: int
     model: str
     error_msg: str
+    reply: str = ""
 
 
 class MonitorError(CodedError):
@@ -205,8 +206,15 @@ class MonitorService:
             raise MonitorError("internal", "probe record failed") from exc
 
     # ---- 手动探活 ----
-    def probe(self, channel_key: str, model: str | None = None, *, timeout: float = 15.0) -> MonitorProbeResult:
-        """手动探活：按 test_model/首个上游模型向上游发最小请求并记录。"""
+    def probe(
+        self,
+        channel_key: str,
+        model: str | None = None,
+        prompt: str | None = None,
+        *,
+        timeout: float = 15.0,
+    ) -> MonitorProbeResult:
+        """手动探活：按 test_model/首个上游模型向上游发最小请求并记录；prompt 缺省为 hi。"""
         channel = self.channels.get(channel_key)
         if channel is None:
             raise MonitorError("not_found", "channel not found")
@@ -217,10 +225,10 @@ class MonitorService:
             raise MonitorError("bad_request", "test_model or channel model is required")
         first_key = channel.keys[0] if channel.keys else ""
         custom_headers = headers_from_settings(channel.settings)
-        result = probe_channel(channel.channel_type, channel.base_url, first_key, chosen, custom_headers, timeout=timeout)
+        result = probe_channel(channel.channel_type, channel.base_url, first_key, chosen, custom_headers, timeout=timeout, prompt=prompt or "")
         status_text = "ok" if result.ok else "error"
         self.record(channel_key, status_text, result.latency_ms, result.model, result.error_msg)
-        return MonitorProbeResult(result.ok, status_text, result.status_code, result.latency_ms, result.model, result.error_msg)
+        return MonitorProbeResult(result.ok, status_text, result.status_code, result.latency_ms, result.model, result.error_msg, result.reply)
 
     def probe_credentials(
         self,
@@ -229,6 +237,7 @@ class MonitorService:
         api_key: str,
         model: str | None = None,
         settings: Any = None,
+        prompt: str | None = None,
         *,
         timeout: float = 15.0,
     ) -> MonitorProbeResult:
@@ -238,8 +247,8 @@ class MonitorService:
         if not model:
             raise MonitorError("bad_request", "model is required")
         custom_headers = headers_from_settings(settings)
-        result = probe_channel(channel_type, base_url, api_key, model, custom_headers, timeout=timeout)
-        return MonitorProbeResult(result.ok, "ok" if result.ok else "error", result.status_code, result.latency_ms, result.model, result.error_msg)
+        result = probe_channel(channel_type, base_url, api_key, model, custom_headers, timeout=timeout, prompt=prompt or "")
+        return MonitorProbeResult(result.ok, "ok" if result.ok else "error", result.status_code, result.latency_ms, result.model, result.error_msg, result.reply)
 
     def fetch_models_with(self, channel_type: str, base_url: str, api_key: str, settings: Any, *, timeout: float = 15.0) -> list[str]:
         """用给定凭据拉取上游模型列表；非 2xx 抛 MonitorError(upstream_error)。"""

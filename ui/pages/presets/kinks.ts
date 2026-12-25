@@ -11,6 +11,8 @@ export interface PresetKind {
 	apply: PresetApply
 	labelKey: string
 	icon: NavigationIconName
+	/** 按种类覆盖正文说明；缺省用 format 的通用说明。 */
+	descKey?: string
 }
 
 export const PRESET_KINDS: readonly PresetKind[] = [
@@ -27,6 +29,7 @@ export const PRESET_KINDS: readonly PresetKind[] = [
 		apply: 'replace',
 		labelKey: 'relay.presets.kind.probe_prompt',
 		icon: 'shield',
+		descKey: 'relay.presets.body_desc.probe_prompt',
 	},
 	{
 		kind: 'harness.model_config',
@@ -34,6 +37,14 @@ export const PRESET_KINDS: readonly PresetKind[] = [
 		apply: 'load',
 		labelKey: 'relay.presets.kind.model_config',
 		icon: 'messages-square',
+	},
+	{
+		kind: 'llm.icon_rules',
+		format: 'json',
+		apply: 'load',
+		labelKey: 'relay.presets.kind.icon_rules',
+		icon: 'tag',
+		descKey: 'relay.presets.body_desc.icon_rules',
 	},
 ]
 

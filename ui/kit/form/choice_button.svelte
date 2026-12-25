@@ -8,7 +8,6 @@
 		editorReducedFocusClass,
 		editorSelectedClass,
 	} from '$kit/beam/index.js'
-	import { Icon } from '$ui/icon/index.js'
 	import { cn } from '$helper/utils.js'
 
 	type Props = {
@@ -19,7 +18,6 @@
 		style?: string
 		class?: string
 		labelClass?: string
-		showCheck?: boolean
 		showGrow?: boolean
 		activateOnHover?: boolean
 		title?: string
@@ -35,7 +33,6 @@
 		style,
 		class: className,
 		labelClass,
-		showCheck = true,
 		showGrow = true,
 		activateOnHover = false,
 		title,
@@ -71,8 +68,5 @@
 		{onclick}
 	>
 		<span class={labelClass ?? 'truncate'}>{label}</span>
-		{#if selected && showCheck}
-			<Icon name="check" size={13} class="text-muted-foreground" />
-		{/if}
 	</Button>
 </EditorBeam>

@@ -2,7 +2,8 @@
 	import { tv, type VariantProps } from "tailwind-variants";
 
 	export const fieldVariants = tv({
-		base: "group/field data-[invalid=true]:text-destructive flex w-full gap-3",
+		// 带描述的字段：描述与控件之间 4px（由 Field 自身管，表单外层只管字段块间距）。
+		base: "group/field data-[invalid=true]:text-destructive flex w-full gap-3 has-[>[data-slot=field-description]]:gap-1",
 		variants: {
 			orientation: {
 				vertical: "flex-col [&>*]:w-full [&>.sr-only]:w-auto",

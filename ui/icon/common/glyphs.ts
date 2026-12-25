@@ -52,6 +52,7 @@ export const GLYPH_LOADERS: Record<string, () => Promise<Loaded>> = {
 	'rotate-ccw': () => import('pulsoicon-svelte/icons/rotate-ccw'),
 	'save': () => import('pulsoicon-svelte/icons/save'),
 	'search': () => import('pulsoicon-svelte/icons/search'),
+	'flask-conical': () => import('pulsoicon-svelte/icons/flask-conical'),
 	'square': () => import('pulsoicon-svelte/icons/square'),
 	'sun': () => import('pulsoicon-svelte/icons/sun'),
 	'terminal': () => import('pulsoicon-svelte/icons/terminal'),

@@ -20,7 +20,6 @@
 	import MotionSwap from './motion_swap.svelte'
 	import DomainSidebar from './domain_sidebar.svelte'
 	import MainDock from './main_dock.svelte'
-	import DetailDock from './detail_dock.svelte'
 	import DetailPane from './detail_pane.svelte'
 	import { useDetail } from './detail.svelte.js'
 	import { decideSwipeAxis } from './swipe_axis.js'
@@ -95,15 +94,13 @@
 	// 侧栏只放 Harness 会话树，不随路由域切换。
 	const treeDomain = $derived(domains.find((domain) => domain.id === 'harness') ?? activeDomain)
 	// 每个激活面板一枚 dock；胶囊来自 kit，内容各不相同。
-	// 目前只有右侧详情面保留 dock；左侧抽屉只放会话树。
-	const dockKind = $derived(detail.open ? 'detail' : navOpen ? null : 'main')
-	/// Harness 聊天页不显示主导航 dock；详情 dock（关闭按钮）与窗口 dock 仍保留。
+	// 详情面不再有 dock（保存/关闭都在详情头部）；左侧抽屉只放会话树。
+	const dockKind = $derived(detail.open || navOpen ? null : 'main')
+	/// Harness 聊天页不显示主导航 dock。
 	const dockHidden = $derived(activeDomainId === 'harness' && dockKind === 'main')
-	// detail dock 跟随详情正文的滚动意图让位；icon-rail 是侧栏自己的入口，
+	// dock 跟随主页面正文的滚动意图让位；icon-rail 是侧栏自己的入口，
 	// 不受 main 面板滚动意图影响，侧栏打开时始终可见。
-	const showDock = $derived(
-		!dockKind ? false : dockKind === 'detail' ? detail.intent.dockVisible : dockVisible,
-	)
+	const showDock = $derived(dockKind !== null && dockVisible)
 	const dockPresence = scrollPresence(() => showDock)
 
 	let stageEl = $state<HTMLElement | null>(null)
@@ -480,15 +477,11 @@
 		aria-hidden={!showDock || undefined}
 	>
 		<MotionSwap token={dockKind} preset="rise" duration={260} distance={8} class="dock-swap">
-			{#if dockKind === 'detail'}
-				<DetailDock actions={detail.view?.actions ?? []} onClose={closeDetail} />
-			{:else}
-				<MainDock
-					{domains}
-					activeId={activeDomainId}
-					onSelect={handleSelectDomain}
-				/>
-			{/if}
+			<MainDock
+				{domains}
+				activeId={activeDomainId}
+				onSelect={handleSelectDomain}
+			/>
 		</MotionSwap>
 	</div>
 {/if}

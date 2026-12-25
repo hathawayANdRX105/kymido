@@ -8,7 +8,7 @@
 	import { FormDialog } from '$kit/form-dialog/index.js'
 	import * as Field from '$kit/field/index.js'
 	import { t } from '$i18n/index.svelte.js'
-	import { channelModelAlias, channelModelUpstream, type HeaderPresetDto, type MonitorHistoryDto, type MonitorProbeDraftRequest, type MonitorProbeResultDto, type ChannelCreateRequest, type ChannelUpdateRequest } from '$api'
+	import { channelModelAlias, channelModelUpstream, listProbePromptPresets, type HeaderPresetDto, type MonitorProbeDraftRequest, type MonitorProbeResultDto, type ProbePromptPresetDto, type ChannelCreateRequest, type ChannelUpdateRequest } from '$api'
 	import type { ModelAliasDto } from '$api'
 	import ChannelBasicPanel from './channel_basic_panel.svelte'
 	import ChannelModelsPanel from './channel_models_panel.svelte'
@@ -16,26 +16,48 @@
 	import type { HeaderRow } from '$kit/headers-editor/index.js'
 	import ChannelAdvancedPanel from './channel_advanced_panel.svelte'
 	import { configFromEntry, defaultModelConfig, type ModelConfig } from './model_config.js'
+	import { sameKeySet, splitKeys } from '$helper/key_list.js'
+	import { matchHeaderPreset } from '$helper/preset_headers.js'
 	import { channelAliasesForRoute, type ChannelRow } from './view_model.js'
 
 	let {
 		headerPresets = [],
+		probePromptPresets = [],
+		channelNames = [],
 		aliases = null,
-		monitors = {},
 		onsubmit,
 		onprobe,
 		onprobedraft,
 	}: {
 		headerPresets?: HeaderPresetDto[]
+		/** 测活提示词预设；抽屉调用方传入，缺省时面板自行拉取。 */
+		probePromptPresets?: ProbePromptPresetDto[]
+		/** 已有渠道名：新建时推导名冲突则自增编号。 */
+		channelNames?: string[]
 		aliases?: ModelAliasDto[] | null
-		monitors?: Record<string, { history: MonitorHistoryDto[] }>
 		onsubmit: (
 			key: string | null,
 			body: ChannelCreateRequest | ChannelUpdateRequest,
 		) => Promise<void>
-		onprobe?: (key: string, model?: string) => Promise<MonitorProbeResultDto>
+		onprobe?: (key: string, model?: string, prompt?: string) => Promise<MonitorProbeResultDto>
 		onprobedraft?: (body: MonitorProbeDraftRequest) => Promise<MonitorProbeResultDto>
 	} = $props()
+
+	// 调用方未传时的兑底拉取：仅浏览器环境（测试环境无 window，不发请求）。
+	let fallbackProbePrompts = $state.raw<ProbePromptPresetDto[]>([])
+	let probePromptLoaded = false
+	async function ensureProbePrompts(): Promise<void> {
+		if (probePromptLoaded || typeof window === 'undefined') return
+		probePromptLoaded = true
+		try {
+			fallbackProbePrompts = await listProbePromptPresets()
+		} catch {
+			// 预设接口不可用时保持空列表，面板显示「先去预设新建」。
+		}
+	}
+	const effectiveProbePrompts = $derived(
+		probePromptPresets.length > 0 ? probePromptPresets : fallbackProbePrompts,
+	)
 
 	let generation = 0
 	let open = $state(false)
@@ -44,6 +66,9 @@
 	let channelType = $state('openai')
 	let baseUrl = $state('')
 	let keys = $state('')
+	// 打开时的密钥快照：没变（含新增/删除后又改回原样）就不提交 keys；
+	// 提交了 keys 就是完整列表（后端按列表整体替换），空数组也能真正删光。
+	let initialKeys = $state('')
 	let selectedModels = $state<string[]>([])
 	// 每个模型自己的参数草稿（上下文 / 输出 / 推理强度 / 输入类型），随模型一起提交到渠道的 models JSON。
 	let modelConfigs = $state<Record<string, ModelConfig>>({})
@@ -98,6 +123,7 @@
 		channelType = channel?.channelType ?? 'openai'
 		baseUrl = channel?.baseUrl ?? ''
 		keys = (channel?.raw.keys ?? []).join('\n')
+		initialKeys = keys
 		selectedModels = channel?.models ?? []
 		const loadedConfigs: Record<string, ModelConfig> = {}
 		for (const entry of channel?.raw.models ?? []) {
@@ -114,10 +140,11 @@
 		testModel = channel?.testModel ?? ''
 		remark = channel?.remark ?? ''
 		headerRows = extractSettingsHeaders(channel?.raw.settings)
-		selectedPresetKey = headerPresets[0]?.key ?? '__none__'
+		selectedPresetKey = matchHeaderPreset(headerPresets, headerRows) ?? '__none__'
 		busy = false
 		error = null
 		open = true
+		void ensureProbePrompts()
 	}
 
 	function setOpen(value: boolean): void {
@@ -135,9 +162,10 @@
 			.map(([k, v]) => ({ name: k, value: String(v) }))
 	}
 
-	// 密钥按行解析：每行一个完整密钥（与基本信息分区同一规则）。
-	function splitKeys(value: string): string[] {
-		return [...new Set(value.split('\n').map((entry) => entry.trim()).filter(Boolean))]
+	// 密钥列表的切分/集合比较复用共享 helper（与连接面板同一规则）。
+	// 子面板的 chip 增删通过 onkeyschange 回写这里（跨层比 $bindable 更可靠）。
+	function onKeysChange(next: string): void {
+		keys = next
 	}
 
 	async function submit(): Promise<void> {
@@ -157,6 +185,8 @@
 			error = t('relay.channels.form.keys_required')
 			return
 		}
+		// 密钥集合没变就不带 keys 字段（后端留空 = 保留已存密钥）。
+		const sameKeys = sameKeySet(keyList, splitKeys(initialKeys))
 // 勾选模型沿用原表的 alias=upstream 映射；未映射的新模型 upstream 落为自身。
 		// 模型参数（上下文 / 输出 / 推理强度 / 输入类型）逐模型保存在 models 条目里。
 		const payloadModels = selectedModels.map((alias) => {
@@ -185,15 +215,15 @@
 					remark: remark.trim(),
 					settings: settings ?? {},
 				}
-				// 留空 = 保留已存储密钥（脱敏值绝不回写）。
-				if (keyList.length > 0) body.keys = keyList
+				// 密钥集合变化时提交完整列表（空数组 = 删光）；没变就不带 keys。
+				if (!sameKeys) body.keys = keyList
 				await onsubmit(channel.key, body)
 			} else {
-				const body: ChannelCreateRequest = {
-					name: name.trim(),
-					channel_type: channelType,
-					base_url: baseUrl.trim(),
-					keys: keyList,
+					const body: ChannelCreateRequest = {
+						name: name.trim(),
+						channel_type: channelType,
+						base_url: baseUrl.trim(),
+						keys: keyList,
 					models: payloadModels,
 					test_model: testModel.trim() || null,
 					remark: remark.trim(),
@@ -227,6 +257,8 @@
 			bind:baseUrl
 			bind:keys
 			editing={editing !== null}
+			existingNames={channelNames}
+			onkeyschange={onKeysChange}
 		/>
 		<ChannelModelsPanel
 			bind:selectedModels
@@ -241,10 +273,9 @@
 		<ChannelHeadersPanel bind:rows={headerRows} bind:selectedPresetKey {headerPresets} />
 		<ChannelAdvancedPanel
 			bind:testModel
-			bind:remark
 			{modelOptions}
 			{editing}
-			{monitors}
+			probePromptPresets={effectiveProbePrompts}
 			{onprobe}
 			{onprobedraft}
 			{channelType}

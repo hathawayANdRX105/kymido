@@ -177,7 +177,7 @@
 			</Field.Field>
 			<Field.Field>
 				<Field.Description class="text-xs" for="preset-body">
-					{t(`relay.presets.body_desc.${activeKind.format}`)}
+					{t(activeKind.descKey ?? `relay.presets.body_desc.${activeKind.format}`)}
 				</Field.Description>
 				<Textarea
 					id="preset-body"

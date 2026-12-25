@@ -132,13 +132,37 @@ def test_http_model_crud_and_validation(tmp_path: Path) -> None:
 
 
 def test_http_presets_crud(tmp_path: Path) -> None:
-    """预设 HTTP：kind 过滤、创建 201、更新、重名冲突 409、删除 204。"""
+    """预设 HTTP：kind 过滤、创建 201、更新、重名冲突 409、删除 204；迁移带测活提示词种子。"""
     app, db = _app(tmp_path)
     try:
 
         async def scenario() -> None:
             async with TestClient(TestServer(app)) as client:
                 h = {"Authorization": "Bearer dev"}
+                r = await client.get("/api/presets?kind=channels.probe_prompt", headers=h)
+                seeded = await r.json()
+                assert r.status == 200 and seeded["total"] == 10
+                assert {row["name"] for row in seeded["items"]} >= {
+                    "模型能力概览",
+                    "代码审查",
+                    "JSON结构化输出",
+                }
+                assert seeded["items"][0]["format"] == "text"
+
+                r = await client.get("/api/presets?kind=channels.headers", headers=h)
+                seeded_headers = await r.json()
+                assert r.status == 200 and seeded_headers["total"] == 5
+                assert {row["name"] for row in seeded_headers["items"]} == {
+                    "Kymido",
+                    "Claude Code",
+                    "Codex",
+                    "opencode",
+                    "Antigravity",
+                }
+                assert all(row["format"] == "headers" for row in seeded_headers["items"])
+                antigravity = next(row for row in seeded_headers["items"] if row["name"] == "Antigravity")
+                assert "antigravity/hub/" in antigravity["body"]
+
                 r = await client.post("/api/presets", json={"kind": "channels.headers", "name": "h", "body": '{"X":"1"}', "format": "headers"}, headers=h)
                 assert r.status == 201
                 key = (await r.json())["key"]
@@ -149,7 +173,7 @@ def test_http_presets_crud(tmp_path: Path) -> None:
 
                 r = await client.get("/api/presets?kind=channels.headers", headers=h)
                 body = await r.json()
-                assert body["total"] == 1 and body["items"][0]["name"] == "h"
+                assert body["total"] == 6 and any(row["name"] == "h" for row in body["items"])
 
                 r = await client.put(f"/api/presets/{key}", json={"name": "renamed"}, headers=h)
                 assert r.status == 200 and (await r.json())["name"] == "renamed"
@@ -214,24 +238,28 @@ def test_http_monitor_endpoints(tmp_path: Path) -> None:
                 from g2_model.upstream_probe import ProbeResult
 
                 original = monitor_mod.probe_channel
+                captured: dict[str, Any] = {}
 
                 def fake_probe(*args: Any, **kwargs: Any) -> ProbeResult:
+                    captured["prompt"] = kwargs.get("prompt", "")
                     return ProbeResult(True, 200, 33, "", "m1")
 
                 monitor_mod.probe_channel = fake_probe  # type: ignore[assignment]
                 try:
-                    r = await client.post(f"/api/monitor/{key}", json={}, headers=h)
+                    r = await client.post(f"/api/monitor/{key}", json={"prompt": "回复：好"}, headers=h)
                     assert r.status == 200
                     body = await r.json()
                     assert body["ok"] and body["status"] == "ok" and body["latency_ms"] == 33
+                    assert captured["prompt"] == "回复：好"
                     r = await client.post(
                         "/api/monitor/probe",
-                        json={"channel_type": "openai", "base_url": "https://api.example.com", "api_key": "sk", "model": "m1"},
+                        json={"channel_type": "openai", "base_url": "https://api.example.com", "api_key": "sk", "model": "m1", "prompt": "ping"},
                         headers=h,
                     )
                     assert r.status == 200
                     draft = await r.json()
                     assert draft["ok"] and draft["latency_ms"] == 33 and draft["model"] == "m1"
+                    assert captured["prompt"] == "ping"
                     r = await client.post("/api/monitor/probe", json={"base_url": "", "model": "m1"}, headers=h)
                     assert r.status == 400 and (await r.json())["code"] == "bad_request"
                 finally:

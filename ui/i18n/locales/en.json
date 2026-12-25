@@ -112,11 +112,18 @@
         "paste_actions": "Paste parse",
         "paste_import": "Paste",
         "parse_action": "Parse",
+        "paste_clear": "Clear",
         "paste_placeholder": "Paste upstream config text; URL and keys are parsed automatically",
         "paste_desc": "Paste channel information here to parse it",
-        "keys_hint": "One key per line; duplicates are removed; at least one is required on create.",
+        "keys_hint": "Type or paste a key and press Enter to add it; duplicates are removed; at least one is required on create.",
         "keys_edit_hint": "What are this upstream channel's API keys?",
         "keys_required": "Creating a channel requires at least one key",
+        "keys_label": "Saved keys",
+        "keys_add": "Add",
+        "keys_add_placeholder": "Paste or type a new key, press Enter to add",
+        "key_copy_hint": "Copy key",
+        "key_copied": "Key copied",
+        "key_remove": "Remove this key",
         "models": "Models",
         "models_empty": "No models yet; fetch models from upstream.",
         "model_actions": "Model actions",
@@ -138,15 +145,15 @@
         "test_model_desc": "Which model should be probed?",
         "test_model_search": "Search models",
         "test_model_empty": "No matching models",
+        "probe_prompt_desc": "Probe prompt: pick a preset to send as the question to the model.",
+        "probe_prompt_no_presets": "No probe prompt presets yet; create one in Presets first.",
+        "probe_reply": "Model reply",
+        "probe_headers_empty": "No custom headers for this channel; requests go out with defaults.",
+        "probe_response_empty": "Not probed yet. Pick a model and prompt, then tap Test.",
         "test_model_btn": "Test now",
         "testing_model": "Testing...",
-        "test_result_ok": "Test passed · {latency} ms ({model})",
-        "test_result_fail": "Test failed · {latency} ms: {error}",
         "remark_desc": "What should be noted about this channel?",
-        "monitor_title": "Probe history",
-        "monitor_empty": "No probe records yet",
-        "section_advanced": "Probe",
-        "models_route_note": "These mappings make upstream models available. Configure alias layers and selection in the alias editor."
+        "section_advanced": "Probe"
       }
     },
     "presets": {
@@ -162,7 +169,8 @@
       "kind": {
         "headers": "Request headers",
         "probe_prompt": "Probe prompt",
-        "model_config": "Model config"
+        "model_config": "Model config",
+        "icon_rules": "Icon match rules"
       },
       "format": {
         "text": "Text",
@@ -174,7 +182,9 @@
         "text": "What text does this preset hold?",
         "headers": "Which JSON object of request headers does this preset hold?",
         "json": "Which JSON configuration does this preset hold?",
-        "options": "Which options configuration does this preset hold?"
+        "options": "Which options configuration does this preset hold?",
+        "probe_prompt": "Probe prompt preset: the body is the user message sent on a probe; pick one in the probe panel to reuse it.",
+        "icon_rules": "Model name → LLM icon rules JSON: [{\"icon\":\"deepseek\",\"tokens\":[\"deepseek\",\"ds\"]}]. Chinese and separators are stripped, then lowercased; preset rules run before built-in defaults."
       }
     },
     "overview": {

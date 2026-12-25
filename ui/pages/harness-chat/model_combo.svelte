@@ -4,7 +4,7 @@
 	// 渠道 tab 列出真实渠道（点击打开渠道详情），combo tab 只列公开模型别名。
 	import { onMount } from 'svelte'
 	import { Button } from '$kit/button/index.js'
-	import { Icon } from '$ui/icon/index.js'
+	import { Icon, LlmIcon } from '$ui/icon/index.js'
 	import { Input } from '$kit/input/index.js'
 	import * as Popover from '$kit/popover/index.js'
 	import * as Drawer from '$kit/drawer/index.js'
@@ -26,6 +26,7 @@
 	import { MODEL_TABS, addActionForTab, resolveTabTarget, tabDragOffset, type ModelTab } from './model_tabs.js'
 	import { compactBaseUrl, truncateLabel } from './channel_url.js'
 	import { buildModelCards, type ModelCard } from './model_cards.js'
+	import { iconRulesState } from '$ui/pages/relay-channels/icon_rules_state.svelte.js'
 	import ChannelDialog from '$ui/pages/relay-channels/channel_dialog.svelte'
 	import { ChannelsStore } from '$ui/pages/relay-channels/hooks.svelte.js'
 	import { useDetail } from '$shell/detail.svelte.js'
@@ -101,13 +102,20 @@
 	}
 
 	// 生命周期：首次挂载时确保模型数据已加载。
+	// 生命周期：首次挂载时确保模型数据已加载。
 	onMount(() => {
 		void harnessModelState.ensureLoaded()
+		void iconRulesState.ensureLoaded()
 	})
 
 	// 卡片数据：模型 tab = combo + 渠道内部模型；combo tab = 只取 combo。
+	// 图标来自名称相似度匹配，预设规则（llm.icon_rules）优先，内置默认兑底。
 	const modelCards = $derived(
-		buildModelCards(harnessModelState.channels, harnessModelState.configuredChannels),
+		buildModelCards(
+			harnessModelState.channels,
+			harnessModelState.configuredChannels,
+			iconRulesState.all,
+		),
 	)
 	const comboCards = $derived(modelCards.filter((card) => card.kind === 'combo'))
 	const filteredCards = $derived.by(() => {
@@ -409,10 +417,20 @@
 					{#if tab === 'models'}
 						<button
 							type="button"
-							class="grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+							class="grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground {searching
+								? 'border-foreground/25 bg-accent/60 text-foreground'
+								: ''}"
 							aria-label={t('harness.models.search')}
 							title={t('harness.models.search')}
-							onclick={() => (searching = true)}
+							aria-pressed={searching}
+							onclick={() => {
+								if (searching) {
+									searching = false
+									query = ''
+								} else {
+									searching = true
+								}
+							}}
 						>
 							<Icon name="search" size={15} />
 						</button>
@@ -522,7 +540,10 @@
 										onclick={() => pick(card)}
 									>
 										<span class="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-1">
-											<span class="truncate text-xs text-foreground">{card.name}</span>
+											<span class="flex min-w-0 items-center gap-1.5">
+												<LlmIcon name={card.icon} size={14} />
+												<span class="truncate text-xs text-foreground">{card.name}</span>
+											</span>
 											<span class="shrink-0 font-mono text-[0.58rem] text-muted-foreground">#{card.sourceId}</span>
 										</span>
 										<span class="truncate text-[0.62rem] text-muted-foreground">{card.subtitle}</span>
@@ -628,10 +649,10 @@
 <ChannelDialog
 	bind:this={channelDialog}
 	headerPresets={channelStore.headerPresets}
+	channelNames={channelStore.channels.map((channel) => channel.name)}
 	aliases={channelStore.aliases}
-	monitors={channelStore.monitors}
 	onsubmit={saveChannel}
-	onprobe={(key, model) => channelStore.probe(key, model)}
+	onprobe={(key, model, prompt) => channelStore.probe(key, model, prompt)}
 	onprobedraft={(body) => channelStore.probeDraft(body)}
 />
 

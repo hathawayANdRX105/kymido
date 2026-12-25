@@ -9,7 +9,7 @@ import g3_migration
 
 
 def test_apply_is_idempotent_and_records_both_ledgers(tmp_path: Path) -> None:
-    """重复 apply 不重跑 SQL：model_migrations 记 4 条、presets_migrations 记 1 条。"""
+    """重复 apply 不重跑 SQL：model_migrations 记 4 条、presets_migrations 记 3 条。"""
     db = Database.open(str(tmp_path / "models.db"))
     try:
         g3_migration.apply(db)
@@ -17,7 +17,7 @@ def test_apply_is_idempotent_and_records_both_ledgers(tmp_path: Path) -> None:
         model_rows = db.query_one("SELECT COUNT(*) AS n FROM model_migrations")
         preset_rows = db.query_one("SELECT COUNT(*) AS n FROM presets_migrations")
         assert model_rows is not None and model_rows["n"] == 4
-        assert preset_rows is not None and preset_rows["n"] == 1
+        assert preset_rows is not None and preset_rows["n"] == 3
     finally:
         db.close()
 
@@ -38,4 +38,4 @@ def test_selected_domains_are_model_then_presets() -> None:
     """应用顺序固定：模型域在前，预设域在后。"""
     assert [domain.ledger for domain in g3_migration.SELECTED] == ["model_migrations", "presets_migrations"]
     assert len(g3_migration.SELECTED[0].migrations) == 4
-    assert len(g3_migration.SELECTED[1].migrations) == 1
+    assert len(g3_migration.SELECTED[1].migrations) == 3

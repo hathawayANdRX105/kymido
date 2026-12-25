@@ -1,10 +1,10 @@
 <script lang="ts">
-	// 请求头编辑：预设按钮组 + 文本输入框（每行 `name: value`）。
+	// 请求头编辑：预设按钮组 + JSON 编辑框（{"name": "value"}）。
 	// 预设数据由调用方提供，本组件不认识任何 API。
 	import { Spring } from 'svelte/motion'
 	import { ChoiceButton } from '$kit/form/index.js'
 	import { Textarea } from '$kit/textarea/index.js'
-	import { parsePresetHeaders } from '$helper/preset_headers.js'
+	import { presetHeaderRows } from '$helper/preset_headers.js'
 	import { t } from '$i18n/index.svelte.js'
 
 	export type HeaderRow = { name: string; value: string }
@@ -24,55 +24,73 @@
 
 	// 预设选中项切换的弹放动效；仅新选中项读取进度。
 	const presetPop = new Spring(1, { stiffness: 0.2, damping: 0.35 })
-	let text = $state(rowsToText(rows))
+	let text = $state(rowsToJSON(rows))
 
-	function rowsToText(list: HeaderRow[]): string {
-		return list
-			.filter((row) => row.name.trim())
-			.map((row) => `${row.name.trim()}: ${row.value}`)
-			.join('\n')
+	// HeaderRow[] → JSON 字符串（2 空格缩进）。
+	function rowsToJSON(list: HeaderRow[]): string {
+		const obj: Record<string, string> = {}
+		for (const row of list) {
+			if (row.name.trim()) obj[row.name.trim()] = row.value
+		}
+		return Object.keys(obj).length > 0 ? JSON.stringify(obj, null, 2) : ''
 	}
 
-	function textToRows(value: string): HeaderRow[] {
-		return value
-			.split('\n')
-			.map((line) => line.trim())
-			.filter(Boolean)
-			.map((line) => {
-				const colon = line.indexOf(':')
-				return colon < 0
-					? { name: line, value: '' }
-					: { name: line.slice(0, colon).trim(), value: line.slice(colon + 1).trim() }
-			})
-			.filter((row) => row.name)
+	// JSON 字符串 → HeaderRow[]；空文本或非法 JSON 都按空处理（编辑中不打断输入）。
+	function jsonToRows(value: string): HeaderRow[] {
+		if (!value.trim()) return []
+		try {
+			const parsed = JSON.parse(value) as unknown
+			if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return []
+			return Object.entries(parsed as Record<string, unknown>)
+				.filter((entry): entry is [string, string] => typeof entry[1] === 'string')
+				.map(([name, value]) => ({ name: name.trim(), value }))
+				.filter((row) => row.name)
+		} catch {
+			return []
+		}
 	}
 
 	function onInput(value: string): void {
 		text = value
-		rows = textToRows(value)
+		rows = jsonToRows(value)
 	}
 
-	// 点选预设：按预设 headers 与现有行合并去重，并弹放一下。
+	// 当前选中的预设（selectedPresetKey 匹配时）；选中即锁定 textarea，只读展示预设 JSON。
+	const lockedPreset = $derived(presets.find((entry) => entry.key === selectedPresetKey))
+	// 锁定时始终展示预设自己的 JSON（含空对象 {}），不跟随编辑态 text。
+	const displayText = $derived(lockedPreset ? prettyHeaders(lockedPreset.headers) : text)
+
+	// 预设 JSON 美化展示（2 空格缩进）；空对象显示 {}。
+	function prettyHeaders(raw: string): string {
+		try {
+			const parsed = JSON.parse(raw) as unknown
+			if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return raw
+			return JSON.stringify(parsed, null, 2)
+		} catch {
+			return raw
+		}
+	}
+
+	// 点选预设：用预设内容替换当前行（切换预设不留旧头；空对象 = 清空自定义头，回到默认）。
 	function applyHeaderPreset(presetKey: string): void {
+		// 再次点选已选中的预设 = 解除锁定，回到可编辑状态。
+		if (selectedPresetKey === presetKey) {
+			selectedPresetKey = '__none__'
+			return
+		}
 		selectedPresetKey = presetKey
-		if (presetKey === '__none__') return
 		presetPop.set(1.12, { instant: true })
 		presetPop.set(1)
 		const preset = presets.find((entry) => entry.key === presetKey)
 		if (!preset) return
-		const merged = new Map(
-			rows.filter((row) => row.name.trim()).map((row) => [row.name.trim(), row.value] as const),
-		)
-		for (const [name, value] of Object.entries(parsePresetHeaders(preset.headers))) {
-			merged.set(name, value)
-		}
-		rows = [...merged.entries()].map(([name, value]) => ({ name, value }))
-		text = rowsToText(rows)
+		rows = presetHeaderRows(preset.headers)
+		text = prettyHeaders(preset.headers)
 	}
 
-	// 首次拿到预设时默认落在第一项。
+	// 没有任何自定义头时默认选中第一个预设（通常就是默认/透传预设）；
+	// 已有头（编辑旧渠道）不强行选中，由调用方匹配预设。
 	$effect(() => {
-		if (selectedPresetKey === '__none__' && presets.length > 0) {
+		if (selectedPresetKey === '__none__' && presets.length > 0 && rows.length === 0) {
 			selectedPresetKey = presets[0].key
 		}
 	})
@@ -96,10 +114,14 @@
 	{/if}
 	<Textarea
 		aria-label={t('relay.channels.form.headers')}
-		value={text}
+		value={displayText}
 		oninput={(event: Event) => onInput((event.currentTarget as HTMLTextAreaElement).value)}
-		rows={4}
+		rows={6}
+		disabled={lockedPreset !== undefined}
 		class="font-mono text-xs"
-		placeholder="Authorization: Bearer ...&#10;X-Request-Id: ..."
+		placeholder={`{
+  "Authorization": "Bearer ...",
+  "X-Request-Id": "..."
+}`}
 	/>
 </div>

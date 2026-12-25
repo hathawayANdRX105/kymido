@@ -107,6 +107,7 @@ vi.mock('$kit/icon-button/index.js', () => ({
 }))
 vi.mock('$ui/icon/index.js', () => ({
 	Icon: () => ({}),
+	LlmIcon: () => ({}),
 }))
 vi.mock('$kit/button/index.js', () => ({
 	Button: (renderer: { push: () => void; pop: () => void }, props: ButtonProps) => {
@@ -151,7 +152,7 @@ function createDialog(row: ChannelRow | null = sampleRow) {
 	const onsubmit = vi
 		.fn<(key: string | null, body: ChannelCreateRequest | ChannelUpdateRequest) => Promise<void>>()
 		.mockResolvedValue(undefined)
-	const props = { headerPresets: [], monitors: {}, onsubmit }
+	const props = { headerPresets: [], onsubmit }
 	let show!: (row?: ChannelRow | null) => void
 	Object.defineProperty(props, 'show', {
 		set(value: typeof show) {
@@ -327,11 +328,50 @@ describe('渠道抽屉的代次隔离', () => {
 		expect(dialog.onsubmit).toHaveBeenCalledTimes(2)
 		expect(renderFields(dialog.root)).not.toContain('Old channel write failed')
 		expect(seam.inputs.get('channel-name')!.value).toBe('Channel B')
-		expect(seam.inputs.get('channel-remark')!.value).toBe('B edit')
 		second.resolve()
 		await pendingB
 		expect(dialog.root.open).toBe(false)
 		renderFields(dialog.root)
 		expect(dialog.busy()).toBe(false)
+	})
+})
+
+describe('渠道抽屉的密钥按钮', () => {
+	// Purpose：密钥是按钮形态，删除一个后提交剩余完整列表（不再多行文本框）。
+	// Scenario：渠道带两个密钥，点第一个 chip 的删除按钮再保存。
+	// Acceptance：chip 数从 2 变 1；提交体带 keys=['sk-beta-secret']。
+	it('删除一个密钥后提交剩余完整列表', async () => {
+		const row = buildChannelRows(
+			[{ ...catalogWire.nullableChannel, keys: ['sk-alpha-secret', 'sk-beta-secret'] }],
+			{},
+		)[0]!
+		const dialog = createDialog(row)
+		const label = t('relay.channels.form.key_remove')
+		expect(seam.iconButtons.filter((btn) => btn['aria-label'] === label)).toHaveLength(2)
+		seam.iconButtons.find((btn) => btn['aria-label'] === label)!.onclick?.()
+		renderFields(dialog.root)
+		expect(seam.iconButtons.filter((btn) => btn['aria-label'] === label)).toHaveLength(1)
+		await dialog.submit()
+		expect(dialog.onsubmit).toHaveBeenCalledExactlyOnceWith(row.key, {
+			name: 'Example',
+			channel_type: 'openai',
+			base_url: 'https://upstream.example.test',
+			models: [],
+			test_model: '',
+			remark: '',
+			settings: {},
+			keys: ['sk-beta-secret'],
+		})
+	})
+
+	// Purpose：没动过密钥就不回传 keys（后端留空 = 保留已存密钥）。
+	// Scenario：带一个密钥打开编辑，改别的字段后保存。
+	// Acceptance：提交体不含 keys 字段。
+	it('密钥未变时提交体不带 keys', async () => {
+		const row = buildChannelRows([{ ...catalogWire.nullableChannel, keys: ['sk-only-secret'] }], {})[0]!
+		const dialog = createDialog(row)
+		await dialog.submit()
+		const body = dialog.onsubmit.mock.calls[0]![1]
+		expect(body).not.toHaveProperty('keys')
 	})
 })

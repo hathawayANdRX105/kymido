@@ -22,6 +22,7 @@
 		id,
 		disabled = false,
 		class: className,
+		onvaluechange,
 	}: {
 		options: { label: string; value: string }[]
 		value?: string
@@ -31,6 +32,8 @@
 		id?: string
 		disabled?: boolean
 		class?: string
+		/** 选中项变化时回调（非双向绑定的调用方同步自己的状态）。 */
+		onvaluechange?: (value: string) => void
 	} = $props()
 
 	let open = $state(false)
@@ -65,7 +68,7 @@
 			<Icon name="chevrons-up-down" size={14} class="shrink-0 opacity-50" />
 		</Popover.Trigger>
 	</EditorBeam>
-	<Popover.Content class="w-(--bits-popover-trigger-width) min-w-48 p-0" align="start">
+	<Popover.Content class="w-(--bits-popover-trigger-width) min-w-48 p-0" align="start" onOpenAutoFocus={(event) => event.preventDefault()}>
 		<Command.Root value={selectedLabel}>
 			<Command.Input placeholder={searchPlaceholder || placeholder} />
 			<Command.List>
@@ -76,6 +79,7 @@
 							value={option.value}
 							onSelect={() => {
 								value = option.value
+								onvaluechange?.(option.value)
 								closeAndFocusTrigger()
 							}}
 						>

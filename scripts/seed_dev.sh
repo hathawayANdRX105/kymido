@@ -30,8 +30,10 @@ for i in 1 2 3 4 5; do
   auth_post "/api/models" "{\"name\":\"Model ${i} (${RAND_SUF})\",\"description\":\"演示别名 ${i}：本地开发数据\",\"upstream\":\"https://api-${i}.example.com/v1\",\"model_type\":\"openai\",\"base_url\":\"https://api-${i}.example.com/v1\",\"api_key\":\"sk-test-${RANDOM}${RANDOM}${RANDOM}\"}"
 done >/dev/null 2>&1 || true
 
-echo "[seed] creating presets ..."
-auth_post "/api/presets" '{"kind":"channels.headers","name":"演示请求头","format":"headers","body":"{\"X-Custom-1\":\"value-1\",\"X-Trace-Id\":\"dev-demo\"}"}'
+echo "[seed] presets come from the g2_presets migrations; nothing to seed here"
+
+
+echo "[seed] dev data ready"
 
 
 echo "[seed] dev data ready"

@@ -248,6 +248,7 @@
 
 <style>
 	.dialog-scroll {
+		overscroll-behavior: contain;
 		scrollbar-width: thin;
 		scrollbar-color: var(--line-default) transparent;
 	}

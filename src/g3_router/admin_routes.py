@@ -218,7 +218,12 @@ async def handle_monitor_probe(request: web.Request) -> web.StreamResponse:
     """POST /api/monitor/{key}：触发一次手动探活并记录。"""
     body = await _body(request, allow_empty=True)
     model = body.get("model")
-    result = _monitor(request).probe(request.match_info["key"], model if isinstance(model, str) else None)
+    prompt = body.get("prompt")
+    result = _monitor(request).probe(
+        request.match_info["key"],
+        model if isinstance(model, str) else None,
+        prompt if isinstance(prompt, str) else None,
+    )
     return web.json_response(asdict(result))
 
 
@@ -230,6 +235,7 @@ async def handle_monitor_probe_draft(request: web.Request) -> web.StreamResponse
     api_key = body.get("api_key") or ""
     model = body.get("model")
     settings = body.get("settings")
+    prompt = body.get("prompt")
     if not isinstance(channel_type, str) or not isinstance(base_url, str) or not isinstance(api_key, str):
         return json_error("bad_request", "invalid probe body", 400)
     if not base_url:
@@ -240,6 +246,7 @@ async def handle_monitor_probe_draft(request: web.Request) -> web.StreamResponse
         api_key,
         model if isinstance(model, str) else None,
         settings,
+        prompt if isinstance(prompt, str) else None,
     )
     return web.json_response(asdict(result))
 

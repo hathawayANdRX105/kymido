@@ -68,7 +68,7 @@ vi.mock('$kit/action-icon/index.js', () => ({
 		return {}
 	},
 }))
-vi.mock('$ui/icon/index.js', () => ({ Icon: () => ({}) }))
+vi.mock('$ui/icon/index.js', () => ({ Icon: () => ({}), LlmIcon: () => ({}) }))
 vi.mock('$kit/button/index.js', () => ({
 	Button: (renderer: { push: () => void; pop: () => void }, props: ButtonProps) => {
 		seam.buttons.push(props)

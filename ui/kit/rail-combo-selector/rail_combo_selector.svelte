@@ -312,7 +312,6 @@
 									selected={!!cell.option.disabled}
 									{disabled}
 									activateOnHover
-									showCheck={false}
 									title={cell.option.label}
 									aria-label={`${cell.option.label} (${group.label})`}
 									data-channel={group.value}

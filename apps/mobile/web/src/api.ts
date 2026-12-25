@@ -56,6 +56,7 @@ export {
 	updatePreset,
 	deletePreset,
 	listHeaderPresets,
+	listProbePromptPresets,
 } from '$ui/api/presets.js'
 
 export type {
@@ -64,6 +65,7 @@ export type {
 	PresetCreateRequest,
 	PresetUpdateRequest,
 	HeaderPresetDto,
+	ProbePromptPresetDto,
 } from '$ui/api/presets.js'
 
 export {

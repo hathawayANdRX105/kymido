@@ -102,8 +102,8 @@ export class ChannelsStore {
 		return created
 	}
 
-	async probe(key: string, model?: string): Promise<MonitorProbeResultDto> {
-		const res = await probeChannelMonitor(key, model)
+	async probe(key: string, model?: string, prompt?: string): Promise<MonitorProbeResultDto> {
+		const res = await probeChannelMonitor(key, model, prompt)
 		try {
 			const fresh = await getChannelMonitor(key, 30, 30)
 			this.monitors = { ...this.monitors, [key]: fresh }
