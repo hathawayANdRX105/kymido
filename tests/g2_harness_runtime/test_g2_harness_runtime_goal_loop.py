@@ -208,3 +208,29 @@ def test_inner_prompt_carries_goal_focus_state_block() -> None:
     assert "CURRENT GOAL/FOCUS STATE" in prompt and "focus 1: [active] sub" in prompt
     assert "do not drop it" in prompt
     assert "CURRENT GOAL/FOCUS STATE" not in _inner_prompt("rendered", "instr", (), "", "")
+
+
+def test_session_history_unlocked_after_compaction_is_dispatched(tmp_path) -> None:
+    """压缩（records 里有 Summary）后 session_history 解锁且能被 dispatch 到（不是 tool not found）。"""
+    from g0_core.harness_types.record import Assistant, Input, Summary
+
+    storage = Storage.open(str(tmp_path / "sessions.db"))
+    try:
+        agent = _agent(storage)
+        # 放一段历史 + 一条 Summary 检查点：last_summary(...) 非 None → FLAG_COMPACTED 为真。
+        agent.append(1, Input("task"))
+        agent.append(1, Assistant("did something"))
+        agent.append(1, Summary(until=2, text="Objective\ndo the task"))
+        model = _ScriptModel([
+            Response("", tool_calls=(Call(id="s1", name="session_history", arguments='{"action": "overview"}'),)),
+            Response("report", tool_calls=(_call("g1", action="complete"),)),
+        ])
+        reason = agent.run(model, [_EchoTool()], "hi", Observer(), Control(), Env("."))
+        assert isinstance(reason, Completed)
+        names = [tool.name for tool in model.requests[0].tools]
+        assert "session_history" in names
+        outputs = [result.output for result in _results(agent)]
+        assert not any("tool not found" in output for output in outputs)
+        assert any("no committed" in output or "objective" in output.lower() for output in outputs)
+    finally:
+        storage.close()
