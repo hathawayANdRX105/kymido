@@ -7,9 +7,9 @@ from pathlib import Path
 import pytest
 
 from g0_core.harness_types.tool_contract import Call, Env, Risk
-from g1_harness_tools.builder import BuildError, Diagnostic, build
-from g1_harness_tools.platform_profile import PlatformProfile
-from g1_harness_tools.preset import ToolName, UsagePreset
+from g1_harness_tools.assembly.builder import BuildError, Diagnostic, build
+from g1_harness_tools.assembly.platform_profile import PlatformProfile
+from g1_harness_tools.assembly.preset import ToolName, UsagePreset
 from g1_harness_tools.shell.bash import BashTool, describe_bash
 from g1_harness_tools.shell.discovery import find_bash, find_pwsh
 from g1_harness_tools.shell.execute import (

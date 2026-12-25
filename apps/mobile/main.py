@@ -10,7 +10,7 @@ Harness/数据面路由与鉴权 → aiohttp 应用；`python -m mobile.main` �
     （渠道 / 公开模型别名 / 定价 / 探活 / 用量 / 预设），数据在 `{KYMIDO_DATA_DIR}/server/models.db`；
     访问级别 ADMIN（需要 `role >= 10`）。
   - `/api/harness/*`：Harness（会话、对话流 NDJSON、工作区、目录、checkout / rewind / fork /
-    checkpoint），数据在 `{KYMIDO_DATA_DIR}/harness/sessions.db`（schema v9）；访问级别 USER（需要 Bearer）。
+    checkpoint），数据在 `{KYMIDO_DATA_DIR}/harness/sessions.db`（schema v10）；访问级别 USER（需要 Bearer）。
   - `/v1/chat/completions`、`/v1/responses`、`/v1/messages`、`/v1beta/models/{model}:generateContent`、
     `/v1beta/models/{model}:streamGenerateContent`、`/v1/{tail}`：数据面协议转发，访问级别 PUBLIC
     （不做鉴权闸）。
@@ -50,7 +50,7 @@ from g0_core.http.application import create_app
 from g0_core.http.auth import AuthPolicy
 from g0_core.http.routes import Access, RouteSpec
 from g1_harness_tools import PlatformProfile, UsagePreset
-from g1_harness_tools.builder import build as build_toolset
+from g1_harness_tools.assembly.builder import build as build_toolset
 from g1_model_request import Forwarder, ForwarderBackend, UsageRecord, factory as model_factory
 from g2_harness_runtime.runtime import RuntimeConfig as HarnessRuntimeConfig
 from g2_model import UsageEvent, load_catalog, record_usage_event

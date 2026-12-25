@@ -310,6 +310,17 @@
         "enabled": true
       },
       {
+        "rule_id": "deps-observe",
+        "action": "observe",
+        "pattern": "src/.deps/**",
+        "pattern_kind": "glob",
+        "reason": "pip --target dependencies are not project source; they are vendored into src/.deps at setup time and never indexed",
+        "source": "user",
+        "created_by": "pi",
+        "order": 499,
+        "enabled": true
+      },
+      {
         "rule_id": "tests-index",
         "action": "index",
         "pattern": "tests/**",

@@ -6,8 +6,8 @@ import os
 from dataclasses import dataclass
 from typing import Mapping
 
-from .shell.discovery import find_bash, find_pwsh
-from .shell.execute import Executable, HostOs, host_os
+from ..shell.discovery import find_bash, find_pwsh
+from ..shell.execute import Executable, HostOs, host_os
 
 
 @dataclass(frozen=True, slots=True)

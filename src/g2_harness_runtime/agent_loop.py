@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
@@ -44,14 +44,17 @@ from g0_core.harness_types.record import (
     TurnEnd,
 )
 from g0_core.harness_types.tool_contract import Env, Tool
-from g1_harness_context import compact_if_needed, estimate_tokens
+from g1_harness_context import compact_if_needed, compact_in_turn, estimate_tokens, last_summary
 from g1_harness_storage.checkpoint.id import uuid7
 from g1_harness_storage.checkpoint.store import Store as CheckpointStore
 from g1_harness_storage.checkpoint.types import Origin
-from g1_prompt import Prompt
+from g1_harness_tools.assembly.gating import FLAG_COMPACTED, ToolsetSpec, resolve_turn_tools
+from g1_harness_tools.context.state import DeclaredSegment
+from g1_harness_tools.goal_tool import GOAL_NAME, ITEM_FOCUS, ITEM_GOAL, ITEM_SWITCH, GoalTool
+from g1_prompt import HISTORY_COMPACTED_NOTE, Prompt, goal_reminder
 from g1_state import View as StateView
 
-from . import checkpointing
+from . import checkpointing, compaction_session
 from .checkpointing import Frame as CheckpointFrame
 from .completion import (
     COMPLETE_ACCEPTED,
@@ -62,12 +65,15 @@ from .completion import (
     REMINDER_EMPTY_ARGUMENTS,
     REMINDER_FINAL_MISSING,
     ResponseVerdict,
+    completion_arguments_ok,
     first_completion_call,
     has_visible_text,
-    is_complete_arguments,
+    is_completion_call,
     prepare_tools,
 )
-from .tool_dispatch import dispatch_tool_call, record_tool_result
+from .tool_dispatch import dispatch, record_tool_result
+from g2_harness_runtime.middleware.contract import CallContext
+from g2_harness_runtime.middleware.pipeline import default_stages
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -185,6 +191,89 @@ class Turn:
     added: list[Record]
 
 
+def _load_declared_segments(storage: Any, agent_id: int, from_seq: int, to_seq: int) -> tuple[DeclaredSegment, ...]:
+    """读取已落库且区间落在本次压缩范围内的声明段（声明优先）。
+
+    segments 行是 (item_type, text, until_id)：goal / focus 类型的行按标题最新
+    状态各成一个声明段（同一标题的 active/superseded/cancelled 状态行都封到
+    同一个 head，投影只保留每标题的最新一行，区间 [prev_until+1, latest.until]），
+    focus 行带焦点 id（1 起，goal 工具 _focus_rows 口径，模型用 [focus=K] 引用），
+    goal 行不带。segment 类型的行（内部会话产物）按出现顺序重建区间。switch 行
+    不占区间，只把下一段的起点推到它的 until（切换/取消记录是段边界锚点）。
+    until 为 None 的行不携带区间，跳过。范围交集判定用半开区间相交。被取消的
+    焦点（status=cancelled）是封闭的历史片段：不占「已声明待保留」，但作为一段
+    note 带 [cancelled] 标记的声明段交给内部会话（压缩模型要看到这段工作被取消过）。
+    """
+    latest_by_title: dict[str, tuple[int, str]] = {}  # title -> (until, text)
+    title_order: list[str] = []
+    segment_rows: list[tuple[int, str]] = []  # (until, text)
+    for row in storage.load_segments(agent_id):
+        if row.item_type == ITEM_SWITCH:
+            # 切换/取消记录不占区间，只在重建时当作段边界。
+            continue
+        if row.item_type == ITEM_GOAL:
+            # 主线目标：单行，作为独立声明段（与焦点同序）。
+            if row.until_id is not None:
+                title_order.append(f"__goal__{row.text}")
+                latest_by_title[f"__goal__{row.text}"] = (row.until_id, row.text)
+            continue
+        if row.item_type == ITEM_FOCUS:
+            if row.until_id is None:
+                continue
+            title = _parse_focus_title(row.text)
+            if title is None:
+                continue
+            if title not in latest_by_title:
+                title_order.append(title)
+            latest_by_title[title] = (row.until_id, row.text)
+            continue
+        if row.item_type == "segment" and row.until_id is not None:
+            segment_rows.append((row.until_id, row.text))
+    # 区间重建：标题段按声明顺序取「最新一行」的 until；switch 行把下一段的
+    # 起点推到它的 until（段边界锚点，与旧行为一致）。focus 行的焦点 id 按
+    # title_order 里 focus 标题的出现序（1 起，与 goal 工具 _focus_rows 同口径）。
+    focus_number = 0
+    declared: list[DeclaredSegment] = []
+    prev_until = 0
+    switch_bounds = [
+        row.until_id for row in storage.load_segments(agent_id) if row.item_type == ITEM_SWITCH and row.until_id is not None
+    ]
+    bounds_iter = iter(switch_bounds)
+    next_bound = next(bounds_iter, None)
+    for title in title_order:
+        end, text = latest_by_title[title]
+        # switch 边界先于本段终点出现时，边界推进段起点。
+        while next_bound is not None and next_bound < end:
+            prev_until = max(prev_until, next_bound)
+            next_bound = next(bounds_iter, None)
+        start = prev_until + 1
+        prev_until = max(prev_until, end)
+        if start <= to_seq and from_seq <= end:
+            if title.startswith("__goal__"):
+                declared.append(DeclaredSegment(from_seq=start, to_seq=end, note=text))
+            else:
+                focus_number += 1
+                note = text if len(text) <= 200 else text[:200] + " […truncated]"
+                declared.append(DeclaredSegment(from_seq=start, to_seq=end, note=note, focus_id=focus_number))
+    for end, text in segment_rows:
+        if end <= prev_until:
+            continue  # 迟到的低 until 段行（落后于 switch 边界）不重建坏区间。
+        start = prev_until + 1
+        prev_until = max(prev_until, end)
+        if start <= to_seq and from_seq <= end:
+            note = text if len(text) <= 200 else text[:200] + " […truncated]"
+            declared.append(DeclaredSegment(from_seq=start, to_seq=end, note=note))
+    return tuple(declared)
+
+
+def _parse_focus_title(text: str) -> str | None:
+    """从 focus 行文本取标题（`focus[status] 标题 | 简介`）；非 focus 行返回 None。"""
+    if not text.startswith("focus["):
+        return None
+    body = text.partition("] ")[2]
+    return body.partition(" | ")[0]
+
+
 def _now_ms() -> int:
     return int(time.time() * 1000)
 
@@ -231,6 +320,10 @@ class Agent:
         self.storage: Any = None  # g1_harness_storage.Storage
         # 系统提示来源；默认静态文本，应用层可注入动态渲染。
         self.prompt: Prompt = Prompt()
+        # 工具门控声明；None 表示静态 tools 表全部可用（旧行为）。
+        self.toolset_spec: ToolsetSpec | None = None
+        # 内部压缩会话开关：启用后 S3/S5 走白名单工具会话（否则单发 prompt 旧路径）。
+        self.compaction_session_enabled = False
 
     # ---- 恢复与元数据 ----
     @classmethod
@@ -423,6 +516,7 @@ class Agent:
                 self.context_options,
                 control,
                 self.append,
+                session_runner=self._compaction_session_runner(),
             )
         except ModelCallError as exc:
             if exc.kind == "Cancelled":
@@ -445,8 +539,60 @@ class Agent:
         self.records[-1] = Record(last.id, last.parent_id, last.turn_id, last.part, created_at=ctx.started_at)
         ctx.has_input = True
 
-        ctx.sent_tools = prepare_tools(tools)
+        # 本 turn 暴露的工具：有门控声明时按当前历史求值 flags，否则静态全量。
+        # internal 会话（压缩编排）的工具白名单不再在这里收口：由 RiskGuard
+        # 中间件在 dispatch 层拦截（见 _tooling），sent_tools 仍全量下发。
+        if self.toolset_spec is not None:
+            flags = {FLAG_COMPACTED: last_summary(self.records) is not None}
+            tools = resolve_turn_tools(self.toolset_spec, tools, flags)
+        # 完成调用：有 goal 工具时走 goal(action="complete")，不再注入 complete_task
+        # （回落：goal 被关掉时注入 complete_task）。
+        has_goal = any(tool.name == GOAL_NAME for tool in tools)
+        ctx.sent_tools = prepare_tools(tools, inject_complete_task=not has_goal)
         return _Transition.PREPARED
+
+    def _compaction_session_runner(self) -> Callable[..., Any] | None:
+        """内部压缩会话 runner：显式启用且 Storage 可用时注入。
+
+        runner 包装 compaction_session.run：成功后把 segment/item 行写进 Storage
+        （commit 握手已由内部会话完成）；Summary 检查点由 compact_if_needed 统一
+        append。返回 None 表示本 turn 走单发 prompt 的旧路径。
+        """
+        if self.storage is None or not self.compaction_session_enabled:
+            return None
+
+        def runner(model: Any, history: Any, from_index: int, to_index: int, until: int, instruction: str, control: Control, max_rounds: int = 12) -> Any:
+            # 声明优先：已落库且区间落在本次压缩范围内的 goal/focus 段直接落库，
+            # 内部会话只负责没有声明覆盖的区间（prompt 里说明哪些段已声明）。
+            declared = _load_declared_segments(self.storage, self.id, from_index, to_index)
+            # goal/focus 当前状态（goal 行 + focus 栈）：压缩时没完成的 goal/focus
+            # 要在内部会话 prompt 里提醒模型带进交接（不能让压缩把未完成工作丢掉）。
+            goal_state = GoalTool(self.storage, self.id).list_text()
+            # 转录出参：无论 commit 成败（含轮数耗尽 / commit 被拒 / 模型失败）都落库。
+            transcript: list[Record] = []
+            outcome = compaction_session.run(
+                model, list(history), from_index, to_index, until, instruction, control,
+                max_rounds=max_rounds, declared=declared, transcript_out=transcript, goal_state=goal_state,
+            )
+            if transcript:
+                try:
+                    self.storage.add_internal_transcript(self.id, transcript)
+                except Exception:  # noqa: BLE001 - 转录失败不影响压缩结果
+                    _LOGGER.warning("internal transcript save failed", exc_info=True)
+            if outcome is None:
+                return None
+            # 结构化 section 落库（context_sections 表，until=检查点 seq）：可查、
+            # 与 Summary 定稿同源。refs 里是校验过的 [seq=N]/[focus=K] 引用。
+            if outcome.sections:
+                try:
+                    self.storage.add_context_sections(
+                        self.id, outcome.summary.until, outcome.sections,
+                    )
+                except Exception:  # noqa: BLE001 - sections 落库失败不影响压缩产物
+                    _LOGGER.warning("context sections save failed", exc_info=True)
+            return outcome.summary
+
+        return runner
 
     def _state_view(self, turn_id: int) -> StateView:
         """当前 turn 的只读状态投影，供 prompt 渲染使用。"""
@@ -496,8 +642,42 @@ class Agent:
             self._emit_reset(observer, ctx.attempt)
             return _Transition.CANCEL_REQUESTED
 
+        # turn 内压缩：长任务（如终端任务）在同一 turn 里反复调工具，_preparing
+        # 只跑在 turn 开始前；这里在每次模型请求前按阈值检查，够大就切掉较早
+        # 部分写检查点（尾部留 in_turn_keep_tokens 原文）。压缩失败不阻塞对话。
+        try:
+            if compact_in_turn(
+                model, self.records, ctx.turn_id, self.context_options, control,
+                self.append, session_runner=self._compaction_session_runner(),
+            ):
+                self._save_checkpoint(
+                    CheckpointFrame(origin=Origin.UPDATE, turn_id=ctx.turn_id,
+                                    record_id=self.records[-2].id if len(self.records) > 1 else 0,
+                                    compacted=True)
+                )
+        except ModelCallError as exc:
+            if exc.kind == "Cancelled":
+                ctx.terminal = Cancelled()
+                return _Transition.CANCEL_REQUESTED
+        except Exception:  # noqa: BLE001 - 压缩失败不阻塞对话
+            pass
+
         try:
             system_prompt = self.prompt.render(self._state_view(ctx.turn_id))
+            # 压缩后的一次性事实：动态渲染未追加时在这里补（对静态 Prompt 也生效）。
+            if HISTORY_COMPACTED_NOTE not in system_prompt and last_summary(self.records) is not None:
+                system_prompt = f"{system_prompt}\n\n{HISTORY_COMPACTED_NOTE}"
+            # goal/focus 条件提醒（每 turn 现拼，不写 records）：有 goal 工具、且还没声明过
+            # goal 或距上次 goal 调用已过 interval 个工具调用时补一行。
+            if any(tool.name == GOAL_NAME for tool in ctx.sent_tools):
+                note = goal_reminder(
+                    self.records,
+                    budget_tools=self.context_options.focus_budget_tools,
+                    extend_tools=self.context_options.focus_extend_tools,
+                    interval=self.context_options.goal_reminder_interval,
+                )
+                if note is not None and note not in system_prompt:
+                    system_prompt = f"{system_prompt}\n\n{note}"
         except Exception:  # noqa: BLE001 - prompt 渲染失败不发起请求
             ctx.terminal = Failed("RenderFailed")
             return _Transition.TURN_STOPPED
@@ -569,11 +749,23 @@ class Agent:
         control: Control,
     ) -> _Transition:
         calls = ctx.response.tool_calls if ctx.response is not None else ()
-        for call in calls:
+        middlewares = (
+            tuple(self.toolset_spec.middlewares) if self.toolset_spec is not None and self.toolset_spec.middlewares is not None else default_stages()
+        )
+        for call_index, call in enumerate(calls):
             if control.cancelled() or self.turn_cancelled():
                 ctx.terminal = Cancelled()
                 return _Transition.CANCEL_REQUESTED
-            dispatch_tool_call(tools, ctx.turn_id, call, observer, env, self.append)
+            # 统一调度入口：扁平 pipeline（RiskGuard/LoopGuard/FocusGuard 按序拦截，拒绝短路）。
+            # 派发用本 turn 实际下发的工具集 ctx.sent_tools（含按 gate 解锁的 goal /
+            # session_history）——不是 run 传入的静态 tools，否则解锁的 extra tool
+            # 模型调了会得到 tool not found。
+            result = dispatch(
+                call, ctx.sent_tools,
+                CallContext(session_id=self.id, turn_id=ctx.turn_id, round=ctx.attempt, internal=control.internal, call_index=call_index),
+                env, middlewares,
+            )
+            record_tool_result(self.append, ctx.turn_id, observer, result.call_id, result.output, result.failed)
         ctx.response = None
         return _Transition.TOOL_RESULT
 
@@ -586,7 +778,7 @@ class Agent:
         if completion is not None:
             if len(response.tool_calls) != 1:
                 return self._reject_batch(ctx, observer, REMINDER_BATCH_REJECTED)
-            if not is_complete_arguments(response.tool_calls[completion].arguments):
+            if not completion_arguments_ok(response.tool_calls[completion]):
                 return self._reject_batch(ctx, observer, REMINDER_EMPTY_ARGUMENTS)
             if has_visible_text(response.text):
                 ctx.candidate = None
@@ -695,10 +887,19 @@ class Agent:
             if final:
                 for call in response.tool_calls:
                     self.append(ctx.turn_id, ToolCallPart(call))
-                    if call.name == COMPLETE_TASK_NAME:
+                    if is_completion_call(call):
                         if observer.on_tool is not None:
                             observer.on_tool(("call", call))
-                        record_tool_result(self.append, ctx.turn_id, observer, call.id, COMPLETE_ACCEPTED, False)
+                        message = COMPLETE_ACCEPTED
+                        failed = False
+                        if call.name == GOAL_NAME:
+                            # goal(action="complete")：执行 goal 工具把 active goal/focus 标 done。
+                            tool = next((item for item in ctx.sent_tools if item.name == GOAL_NAME), None)
+                            if tool is not None:
+                                res = tool.invoke(call, Env("."))
+                                message = res.output
+                                failed = res.failed
+                        record_tool_result(self.append, ctx.turn_id, observer, call.id, message, failed)
                 if has_visible_text(response.text):
                     self.append(ctx.turn_id, Final(response.text))
                 return

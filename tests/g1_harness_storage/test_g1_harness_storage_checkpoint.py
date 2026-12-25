@@ -71,7 +71,7 @@ def _record(seq: int, text: str) -> Record:
 
 def test_uuid_generation_format_and_order() -> None:
     """uuid6/uuid7 是 36 字符带版本位，且字典序等于时间序；normalize_uuid 接受紧凑形式。"""
-    assert migrations.SCHEMA_VERSION == 9
+    assert migrations.SCHEMA_VERSION == 12
     u7 = uuid7_at(1_700_000_000_000)
     u6 = uuid6_at(1_700_000_000_000)
     assert len(u7) == 36 and u7[14] == "7" and u6[14] == "6"

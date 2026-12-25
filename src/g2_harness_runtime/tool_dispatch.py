@@ -1,4 +1,9 @@
-"""工具调度：参数校验、调用执行与结果记录（不含状态机与 turn 循环）。"""
+"""工具调度：参数校验、调用执行与结果记录（不含状态机与 turn 循环）。
+
+`dispatch` 是主循环与内部压缩会话共用的单一调度入口：中间件链（洋葱模型）
+先于工具执行，before 拒绝时直接失败 Result 回给模型；`dispatch_tool_call`
+是主循环的落盘包装（观察者 + 会话记录）。
+"""
 
 from __future__ import annotations
 
@@ -7,6 +12,10 @@ from collections.abc import Callable, Sequence
 
 from g0_core.harness_types.record import Observer, Part, ToolResultPart
 from g0_core.harness_types.tool_contract import Call, Env, Kind, Result, Tool
+from .middleware.contract import CallContext, Rejected, Stage
+from .middleware.loop_guard import LoopGuard
+from .middleware.pipeline import default_stages, run_pipeline
+from .middleware.risk_guard import RiskGuard
 
 
 def _matches_kind(kind: Kind, items: Kind | None, enum_values: tuple[str, ...], value: object) -> bool:
@@ -49,6 +58,41 @@ def validate_arguments(tool: Tool, arguments: str) -> str | None:
         if not _matches_kind(prop.kind, prop.items, prop.enum_values, parsed_obj[name]):
             return f'invalid arguments: "{name}" must be {prop.kind.json_name()}'
     return None
+
+
+def dispatch(
+    call: Call,
+    tools: Sequence[Tool],
+    ctx: CallContext,
+    env: Env,
+    middlewares: Sequence[Stage] = (),
+) -> Result:
+    """单一调度入口：扁平 before-pipeline → 参数校验 → 工具执行。
+
+    阶段链按序执行，任一阶段 Rejected 立即短路（不调工具），reason 直接作为
+    失败 Result 回给模型；工具不存在 / 参数不合法 / 工具抛异常都转成失败
+    Result（循环继续）。工具执行后给 LoopGuard 类阶段记账结果成败
+    （observe），供下一次调用的循环检测使用。
+    """
+    stages = tuple(middlewares)
+    outcome = run_pipeline(stages, call, ctx)
+    if isinstance(outcome, Rejected):
+        return Result(call_id=call.id, output=outcome.reason, failed=True)
+    call = outcome
+    tool = next((item for item in tools if item.name == call.name), None)
+    if tool is None:
+        return Result(call_id=call.id, output="tool not found", failed=True)
+    message = validate_arguments(tool, call.arguments)
+    if message is not None:
+        return Result(call_id=call.id, output=message, failed=True)
+    try:
+        result: Result = tool.invoke(call, env)
+    except Exception as exc:  # noqa: BLE001 - 工具失败只回写结果，不中断 turn
+        return Result(call_id=call.id, output=f"tool failed: {exc.__class__.__name__}", failed=True)
+    for stage in stages:
+        if isinstance(stage, LoopGuard):
+            stage.observe(call, result)
+    return result
 
 
 def dispatch_tool_call(
