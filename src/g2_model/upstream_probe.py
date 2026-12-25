@@ -19,10 +19,6 @@ from g1_model_request.upstream import (
 )
 
 DEFAULT_TIMEOUT_SECONDS = 15.0
-# 测活默认提示词：预设（channels.probe_prompt）可为每次探测指定更具体的 prompt。
-DEFAULT_PROBE_PROMPT = "hi"
-# 测活请求的输出上限：要能装下测试 prompt 的完整回复（不是只发一个 token 的 liveness）。
-PROBE_MAX_TOKENS = 512
 # 回复文本上限：面板展示用，超出截断。
 REPLY_LIMIT = 4000
 
@@ -111,21 +107,15 @@ def fetch_models(
     return FetchResult(tuple(parse_models_response(proto, body)))
 
 
-def build_probe_payload(
-    proto: Protocol,
-    model: str,
-    prompt: str = DEFAULT_PROBE_PROMPT,
-    max_tokens: int = PROBE_MAX_TOKENS,
-) -> bytes:
-    """构造测活请求体（默认最多 512 个输出 token），形状按协议族区分；prompt 为空回落默认。"""
-    text = prompt or DEFAULT_PROBE_PROMPT
+def build_probe_payload(proto: Protocol, model: str, prompt: str) -> bytes:
+    """构造测活请求体，形状按协议族区分；prompt 原样发出，不设默认也不限制输出。"""
     match proto:
         case Protocol.GEMINI:
-            payload: dict[str, Any] = {"contents": [{"parts": [{"text": text}]}], "generationConfig": {"maxOutputTokens": max_tokens}}
+            payload: dict[str, Any] = {"contents": [{"parts": [{"text": prompt}]}]}
         case Protocol.RESPONSES:
-            payload = {"model": model, "input": text, "max_output_tokens": max_tokens}
+            payload = {"model": model, "input": prompt}
         case _:
-            payload = {"model": model, "max_tokens": max_tokens, "messages": [{"role": "user", "content": text}]}
+            payload = {"model": model, "messages": [{"role": "user", "content": prompt}]}
     return json.dumps(payload, separators=(",", ":")).encode("utf-8")
 
 
@@ -192,7 +182,7 @@ def probe_channel(
     custom_headers: list[tuple[str, str]],
     *,
     timeout: float = DEFAULT_TIMEOUT_SECONDS,
-    prompt: str = DEFAULT_PROBE_PROMPT,
+    prompt: str = "",
 ) -> ProbeResult:
     """向上游发一次最小 LLM 请求；2xx 视为 ok，其余记 HTTP 状态与截断的错误体。"""
     start_ms = int(time.monotonic() * 1000)

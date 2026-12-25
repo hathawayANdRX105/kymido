@@ -71,10 +71,12 @@
 		promptDraft = preset.prompt
 	}
 
-	// 渠道自定义请求头（settings.headers），只读展示为 JSON；空时显示占位说明。
+	// 渠道自定义请求头（settings.headers），只读展示为 JSON；无自定义头时显示后端
+	// 默认出站头（与 g1_model_request.upstream.DEFAULT_USER_AGENT 保持一致），不可编辑。
+	const DEFAULT_HEADERS_JSON = JSON.stringify({ 'user-agent': 'kymido/0.1' }, null, 2)
 	const headersJSON = $derived.by(() => {
 		const raw = settings?.headers
-		if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return ''
+		if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return DEFAULT_HEADERS_JSON
 		const entries = Object.entries(raw as Record<string, unknown>).filter(
 			(entry): entry is [string, string] => typeof entry[1] === 'string',
 		)
@@ -186,7 +188,6 @@
 			disabled
 			class="font-mono text-xs"
 			aria-label={t('relay.channels.form.headers')}
-			placeholder={t('relay.channels.form.probe_headers_empty')}
 		/>
 	</Field.Field>
 

@@ -214,7 +214,7 @@ class MonitorService:
         *,
         timeout: float = 15.0,
     ) -> MonitorProbeResult:
-        """手动探活：按 test_model/首个上游模型向上游发最小请求并记录；prompt 缺省为 hi。"""
+        """手动探活：按 test_model/首个上游模型向上游发最小请求并记录；prompt 原样发出。"""
         channel = self.channels.get(channel_key)
         if channel is None:
             raise MonitorError("not_found", "channel not found")

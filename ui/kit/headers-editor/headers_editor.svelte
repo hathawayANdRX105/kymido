@@ -57,6 +57,8 @@
 
 	// 当前选中的预设（selectedPresetKey 匹配时）；选中即锁定 textarea，只读展示预设 JSON。
 	const lockedPreset = $derived(presets.find((entry) => entry.key === selectedPresetKey))
+	// Kymido 预设始终锁定（固定后端默认出站头，不可解锁编辑）。
+	const lockedOnly = $derived(lockedPreset?.name === 'Kymido')
 	// 锁定时始终展示预设自己的 JSON（含空对象 {}），不跟随编辑态 text。
 	const displayText = $derived(lockedPreset ? prettyHeaders(lockedPreset.headers) : text)
 
@@ -72,9 +74,10 @@
 	}
 
 	// 点选预设：用预设内容替换当前行（切换预设不留旧头；空对象 = 清空自定义头，回到默认）。
+	// Kymido 预设（固定后端默认出站头）不可解锁编辑，再点也不解除。
 	function applyHeaderPreset(presetKey: string): void {
-		// 再次点选已选中的预设 = 解除锁定，回到可编辑状态。
 		if (selectedPresetKey === presetKey) {
+			if (lockedOnly) return
 			selectedPresetKey = '__none__'
 			return
 		}

@@ -109,6 +109,9 @@ def _custom_headers_override_auth(custom: list[tuple[str, str]], proto: Protocol
     return any(name.lower() == auth_name for name, _ in custom)
 
 
+DEFAULT_USER_AGENT = "kymido/0.1"
+
+
 def append_auth_and_custom_headers(
     proto: Protocol,
     api_key: str,
@@ -116,8 +119,8 @@ def append_auth_and_custom_headers(
     *,
     include_content_type: bool,
 ) -> dict[str, str]:
-    """组装请求头：默认认证头按协议派生，自定义头里已有认证头时以自定义为准。"""
-    headers: dict[str, str] = {}
+    """组装请求头：默认认证头按协议派生，默认 UA 标识来源，自定义头优先于默认。"""
+    headers: dict[str, str] = {"user-agent": DEFAULT_USER_AGENT}
     if include_content_type:
         headers["content-type"] = "application/json"
     if api_key and not _custom_headers_override_auth(custom, proto):
@@ -131,5 +134,8 @@ def append_auth_and_custom_headers(
                 headers["authorization"] = f"Bearer {api_key}"
     for name, value in custom:
         if name:
+            existing = next((key for key in headers if key.lower() == name.lower()), None)
+            if existing is not None:
+                del headers[existing]
             headers[name] = value
     return headers

@@ -82,7 +82,7 @@ def test_headers_from_settings_and_auth_override() -> None:
     override = probe.append_auth_and_custom_headers(
         Protocol.CHAT, "sk-1", [("Authorization", "Bearer custom")], include_content_type=False
     )
-    assert override == {"Authorization": "Bearer custom"}
+    assert override == {"Authorization": "Bearer custom", "user-agent": "kymido/0.1"}
 
 
 def test_probe_channel_reports_error_status(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -106,7 +106,7 @@ def test_probe_channel_reports_error_status(monkeypatch: pytest.MonkeyPatch) -> 
 
 
 def test_build_probe_payload_uses_custom_prompt() -> None:
-    """prompt 显式给出时各协议都用它，缺省回落 hi。"""
+    """prompt 原样发出，不设默认也不限制输出。"""
     import json as _json
 
     chat = probe.build_probe_payload(Protocol.CHAT, "m1", "回复：好")
@@ -115,11 +115,11 @@ def test_build_probe_payload_uses_custom_prompt() -> None:
     assert _json.loads(responses)["input"] == "ping"
     gemini = probe.build_probe_payload(Protocol.GEMINI, "m1", "回复 pong")
     assert _json.loads(gemini)["contents"][0]["parts"][0]["text"] == "回复 pong"
-    # 空 prompt（None 路径之外的空串）回落默认 hi，避免向上游发空消息。
-    assert _json.loads(probe.build_probe_payload(Protocol.CHAT, "m1", ""))["messages"][0]["content"] == "hi"
-    assert _json.loads(probe.build_probe_payload(Protocol.CHAT, "m1"))["messages"][0]["content"] == "hi"
-    # 测活输出上限要装得下测试 prompt 的回复（不再是 1 token）。
-    assert _json.loads(chat)["max_tokens"] == probe.PROBE_MAX_TOKENS > 1
+    # 空 prompt 原样发出（无默认 hi），body 里不出现 max_tokens / maxOutputTokens。
+    assert _json.loads(probe.build_probe_payload(Protocol.CHAT, "m1", ""))["messages"][0]["content"] == ""
+    assert "max_tokens" not in _json.loads(chat)
+    assert "maxOutputTokens" not in _json.loads(gemini)
+    assert "max_output_tokens" not in _json.loads(responses)
 
 
 def test_extract_reply_reads_each_protocol_family() -> None:
@@ -295,7 +295,7 @@ def test_monitor_probe_uses_channel_config_and_records(db: Database, monkeypatch
     result = MonitorService(db).probe(key)
     assert result.ok and result.status == "ok" and result.latency_ms == 42
     assert captured["model"] == "claude-real" and captured["api_key"] == "sk-1"
-    assert captured["prompt"] == ""  # 未指定 prompt 时回落内置默认 hi
+    assert captured["prompt"] == ""  # 未指定 prompt 时空串原样发出（无内置默认）
     history = MonitorService(db).history(key, 1, 30)
     assert history["total"] == 1 and history["items"][0]["status"] == "ok"
 

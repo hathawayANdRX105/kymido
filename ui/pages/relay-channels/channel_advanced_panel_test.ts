@@ -224,17 +224,20 @@ describe('测活提示词预设按钮', () => {
 		expect(panel.body).not.toContain(t('relay.channels.form.remark_desc'))
 	})
 
-	// Purpose：无自定义请求头时请求头面板给空态文案。
-	// Scenario：settings 不带 headers。
-	// Acceptance：正文含空态提示。
-	it('无自定义请求头时显示空态', () => {
+	// Purpose：渠道无自定义请求头时，请求头面板显示后端默认出站头（kymido UA），只读。
+	// Scenario：编辑渠道，settings 不带 headers。
+	// Acceptance：正文含默认 UA 的 JSON，且该 textarea 为 disabled。
+	it('无自定义请求头时显示默认出站头', () => {
 		const panel = renderPanel({
 			testModel: 'm1',
 			modelOptions: [{ label: 'm1', value: 'm1' }],
 			editing: { key: 'ch-1' },
 			probePromptPresets: presets,
 		})
-		expect(panel.body).toContain(t('relay.channels.form.probe_headers_empty'))
+		const headersTextarea =
+			panel.body?.match(/<textarea[^>]*>[\s\S]*?kymido\/0\.1[\s\S]*?<\/textarea>/)?.at(0) ?? ''
+		expect(headersTextarea).toContain('kymido/0.1')
+		expect(headersTextarea).toContain('disabled')
 	})
 
 	// Purpose：还没测过时响应面板显示空态文案。

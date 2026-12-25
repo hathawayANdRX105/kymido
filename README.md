@@ -1,7 +1,7 @@
 # kymido
-以 **Harness** 为中心的移动端 AI 开发环境：单进程移动端应用，围绕 Agent 运行时、
-协议转发与模型域管理面组织。后端为 Python 实现，模块在 `src/`，入口是 `apps/mobile/main.py`
-（`python -m mobile.main`）；前端在 `apps/mobile/web`（共享源码在 `ui/`）。
+kymido 是一个手机上的 harness 项目。你在手机上打开网页，就能和 AI 一起写代码。
+它把对话、模型渠道和协议转发装在同一个进程里，后端用 Python 写在 `src/`，启动入口是
+`apps/mobile/main.py`，前端在 `apps/mobile/web`，共享源码在 `ui/`。
 
 ## 目录结构与分层
 `src/` 下每个顶层目录是一个 Python 模块，各自只有一个 `__init__.py` 且只做 re-export；
@@ -111,5 +111,4 @@ CI（`.github/workflows/ci.yml`）包含 `python` job（Python 3.14：pytest + t
 - 本地认证目前是单用户桩（无登录页）；公开版会替换为真正的认证。
 
 ## License
-本项目使用 **PolyForm Noncommercial License 1.0.0**（见根目录 `LICENSE`）：
-允许非商业用途，**禁止任何商业用途**。商业使用需另行取得授权。
+本项目使用 **PolyForm Noncommercial License 1.0.0**，见根目录 `LICENSE`。允许非商业使用，商业使用需另行授权。
