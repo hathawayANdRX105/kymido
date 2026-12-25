@@ -42,6 +42,7 @@ from g1_model_request.forward import (
 from g1_model_request.openai_model import OpenAiConfig, OpenAiModel
 from g1_model_request.protocol.ir import Protocol
 from g1_model_request.routing import AttemptOutcome, AttemptReport, HealthTable
+from g1_model_request import upstream
 from g1_model_request.upstream import (
     append_auth_and_custom_headers,
     build_passthrough_url,
@@ -210,11 +211,11 @@ def test_header_helpers_and_auth_override() -> None:
     assert headers_from_settings(ChannelSettings(headers={"X-A": "1"})) == [("X-A", "1")]
     assert headers_from_settings({"headers": {"X-A": "1", "X-B": 2}}) == [("X-A", "1")]
     chat = append_auth_and_custom_headers(Protocol.CHAT, "sk", [], include_content_type=True)
-    assert chat == {"content-type": "application/json", "authorization": "Bearer sk"}
+    assert chat == {"content-type": "application/json", "authorization": "Bearer sk", "user-agent": upstream.DEFAULT_USER_AGENT}
     gemini = append_auth_and_custom_headers(Protocol.GEMINI, "g", [], include_content_type=False)
-    assert gemini == {"x-goog-api-key": "g"}
-    override = append_auth_and_custom_headers(Protocol.CHAT, "sk", [("Authorization", "Bearer custom")], include_content_type=False)
-    assert override == {"Authorization": "Bearer custom"}
+    assert gemini == {"x-goog-api-key": "g", "user-agent": upstream.DEFAULT_USER_AGENT}
+    override = append_auth_and_custom_headers(Protocol.CHAT, "sk", [("Authorization", "Bearer custom"), ("User-Agent", "cli/1")], include_content_type=False)
+    assert override == {"Authorization": "Bearer custom", "User-Agent": "cli/1"}
 
 
 def test_request_helpers() -> None:

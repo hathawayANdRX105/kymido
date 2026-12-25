@@ -91,8 +91,24 @@
 	:global([data-slot='drawer-content'][data-side='bottom'][data-state='open']) {
 		animation: drawer-bottom-settle 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
 	}
+	/* 关闭位移动画：整体下滑出屏（覆盖 tw 的 fade-out + slide-out-to-bottom-10，
+	 * 那个只移 2.5rem，看不出滑动感）。 */
+	@keyframes drawer-bottom-leave {
+		from {
+			transform: translateY(0);
+			opacity: 1;
+		}
+		to {
+			transform: translateY(100%);
+			opacity: 0.6;
+		}
+	}
+	:global([data-slot='drawer-content'][data-side='bottom'][data-state='closed']) {
+		animation: drawer-bottom-leave 240ms cubic-bezier(0.4, 0, 1, 1) both;
+	}
 	@media (prefers-reduced-motion: reduce) {
-		:global([data-slot='drawer-content'][data-side='bottom'][data-state='open']) {
+		:global([data-slot='drawer-content'][data-side='bottom'][data-state='open']),
+		:global([data-slot='drawer-content'][data-side='bottom'][data-state='closed']) {
 			animation-duration: 1ms;
 		}
 	}

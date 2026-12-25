@@ -30,9 +30,42 @@ def run_migrations(ledger_table: str, db: Database, migrations: list[Migration])
 
 
 def _split_statements(sql: str) -> list[str]:
-    """把迁移脚本按分号切分；忽略只有注释的空段。"""
+    """把迁移脚本按分号切分（引号内的分号不算）；忽略只有注释的空段。"""
+    chunks: list[str] = []
+    current: list[str] = []
+    quote: str | None = None
+    index = 0
+    length = len(sql)
+    while index < length:
+        char = sql[index]
+        if quote is not None:
+            current.append(char)
+            if char == quote:
+                # SQL 字符串里 '' 是转义的字面引号，不结束字符串。
+                if index + 1 < length and sql[index + 1] == quote:
+                    current.append(sql[index + 1])
+                    index += 2
+                    continue
+                quote = None
+            index += 1
+            continue
+        if char in ("'", '"'):
+            quote = char
+            current.append(char)
+            index += 1
+            continue
+        if char == ";":
+            chunks.append("".join(current))
+            current = []
+            index += 1
+            continue
+        current.append(char)
+        index += 1
+    if current:
+        chunks.append("".join(current))
+
     statements: list[str] = []
-    for chunk in sql.split(";"):
+    for chunk in chunks:
         stripped = "\n".join(line for line in chunk.splitlines() if not line.strip().startswith("--")).strip()
         if stripped:
             statements.append(stripped)

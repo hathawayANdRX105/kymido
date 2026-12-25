@@ -132,7 +132,7 @@
 			id="alias-create-details"
 			title={t('relay.common.section_details')}
 		>
-			<div class="flex flex-col gap-2">
+			<Field.Field class="gap-1">
 				<Field.Description
 					class="text-xs"
 					for="alias-create-name"
@@ -140,6 +140,8 @@
 					{t('relay.aliases.form.alias_name_desc')}
 				</Field.Description>
 				<Input id="alias-create-name" class="font-mono" bind:value={name} />
+			</Field.Field>
+			<Field.Field class="gap-1">
 				<Field.Description
 					class="text-xs"
 					for="alias-create-description"
@@ -147,8 +149,12 @@
 					{t('relay.aliases.form.description_desc')}
 				</Field.Description>
 				<Textarea id="alias-create-description" rows={3} bind:value={description} />
+			</Field.Field>
+			<Field.Field class="gap-1">
 				<Field.Description class="text-xs">{t('relay.aliases.form.icon_desc')}</Field.Description>
 				<IconPicker bind:value={iconSelection} category="llm" />
+			</Field.Field>
+			<Field.Field class="gap-1">
 				<Field.Description
 					class="text-xs"
 					for="alias-create-owner"
@@ -156,6 +162,8 @@
 					{t('relay.aliases.form.owner_desc')}
 				</Field.Description>
 				<Input id="alias-create-owner" bind:value={owner} />
+			</Field.Field>
+			<Field.Field class="gap-1">
 				<Field.Description
 					class="text-xs"
 					for="alias-create-api-key"
@@ -180,15 +188,15 @@
 						<Icon name={showApiKey ? 'eye-off' : 'eye'} size={14} />
 					</IconButton>
 				</div>
-			</div>
+			</Field.Field>
 		</FormPanel>
 		<!-- 接入参数：模型类型与上下文窗口 -->
 		<FormPanel
 			id="alias-create-access"
 			title={t('relay.common.section_access')}
 		>
-			<div class="grid gap-3 sm:grid-cols-2">
-				<div class="flex flex-col gap-2">
+			<div class="grid gap-2 sm:grid-cols-2">
+				<Field.Field class="gap-1">
 					<Field.Description
 						class="text-xs"
 						for="alias-create-model-type"
@@ -205,8 +213,8 @@
 							{/each}
 						</Select.Content>
 					</Select.Root>
-				</div>
-				<div class="flex flex-col gap-2">
+				</Field.Field>
+				<Field.Field class="gap-1">
 					<Field.Description
 						class="text-xs"
 						for="alias-create-context"
@@ -220,7 +228,7 @@
 						step="1"
 						bind:value={contextWindow}
 					/>
-				</div>
+				</Field.Field>
 			</div>
 		</FormPanel>
 		<!-- 接入地址：Base URL -->
@@ -228,7 +236,7 @@
 			id="alias-create-pricing"
 			title={t('relay.aliases.form.section_pricing')}
 		>
-			<div class="flex flex-col gap-2">
+			<Field.Field class="gap-1">
 				<Field.Description
 					class="text-xs"
 					for="alias-create-base-url"
@@ -240,7 +248,7 @@
 					bind:value={baseUrl}
 					placeholder="https://api.example.com/v1"
 				/>
-			</div>
+			</Field.Field>
 		</FormPanel>
 		{#if error}<p class="text-destructive text-xs">{error}</p>{/if}
 	</Field.Group>

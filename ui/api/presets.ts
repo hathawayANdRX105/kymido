@@ -94,3 +94,17 @@ export function createHeaderPreset(
 		format: 'headers',
 	})
 }
+
+// 测活提示词预设：kind channels.probe_prompt，body 即探测请求里的用户 prompt。
+// 默认种子在迁移里写入，测活面板与预设抽屉共用这一列表。
+export interface ProbePromptPresetDto {
+	key: string
+	name: string
+	prompt: string
+}
+
+export function listProbePromptPresets(): Promise<ProbePromptPresetDto[]> {
+	return listPresets('channels.probe_prompt').then((rows) =>
+		rows.map((row) => ({ key: row.key, name: row.name, prompt: row.body })),
+	)
+}

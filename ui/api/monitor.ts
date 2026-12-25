@@ -60,16 +60,19 @@ export interface MonitorProbeResultDto {
   latency_ms: number;
   model: string;
   error_msg: string;
+  /** 模型回复文本（2xx 时从响应体提取；失败为空）。 */
+  reply?: string;
 }
 
-/** POST /api/monitor/{key} —— 触发一次上游测活探针。 */
+/** POST /api/monitor/{key} —— 触发一次上游测活探针；prompt 为本轮测活提示词（预设）。 */
 export function probeChannelMonitor(
   key: string,
   model?: string,
+  prompt?: string,
 ): Promise<MonitorProbeResultDto> {
   return api.post<MonitorProbeResultDto>(
     `/api/monitor/${key}`,
-    model ? { model } : {},
+    { ...(model ? { model } : {}), ...(prompt ? { prompt } : {}) },
   );
 }
 
@@ -79,6 +82,7 @@ export interface MonitorProbeDraftRequest {
   base_url: string;
   api_key?: string;
   model?: string;
+  prompt?: string;
   settings?: unknown;
 }
 

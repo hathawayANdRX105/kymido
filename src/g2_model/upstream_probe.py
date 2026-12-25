@@ -19,6 +19,8 @@ from g1_model_request.upstream import (
 )
 
 DEFAULT_TIMEOUT_SECONDS = 15.0
+# 回复文本上限：面板展示用，超出截断。
+REPLY_LIMIT = 4000
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,13 +33,14 @@ class FetchResult:
 
 @dataclass(frozen=True, slots=True)
 class ProbeResult:
-    """一次探活的结果：ok 为 2xx，否则记录状态码、耗时与截断后的错误体。"""
+    """一次探活的结果：ok 为 2xx，否则记录状态码、耗时与截断后的错误体；reply 为模型回复。"""
 
     ok: bool
     status_code: int
     latency_ms: int
     error_msg: str
     model: str
+    reply: str = ""
 
 
 def _http(method: str, url: str, headers: dict[str, str], payload: bytes | None, timeout: float) -> tuple[int, bytes]:
@@ -104,16 +107,64 @@ def fetch_models(
     return FetchResult(tuple(parse_models_response(proto, body)))
 
 
-def build_probe_payload(proto: Protocol, model: str) -> bytes:
-    """构造最小 LLM 请求体（max_tokens=1），形状按协议族区分。"""
+def build_probe_payload(proto: Protocol, model: str, prompt: str) -> bytes:
+    """构造测活请求体，形状按协议族区分；prompt 原样发出，不设默认也不限制输出。"""
     match proto:
         case Protocol.GEMINI:
-            payload: dict[str, Any] = {"contents": [{"parts": [{"text": "hi"}]}], "generationConfig": {"maxOutputTokens": 1}}
+            payload: dict[str, Any] = {"contents": [{"parts": [{"text": prompt}]}]}
         case Protocol.RESPONSES:
-            payload = {"model": model, "input": "hi", "max_output_tokens": 1}
+            payload = {"model": model, "input": prompt}
         case _:
-            payload = {"model": model, "max_tokens": 1, "messages": [{"role": "user", "content": "hi"}]}
+            payload = {"model": model, "messages": [{"role": "user", "content": prompt}]}
     return json.dumps(payload, separators=(",", ":")).encode("utf-8")
+
+
+def _join_texts(items: object) -> str:
+    """把 text / {text} / {content:[...]} 形态的片段拼成一段文本。"""
+    if isinstance(items, str):
+        return items
+    if not isinstance(items, list):
+        return ""
+    parts: list[str] = []
+    for item in items:
+        if isinstance(item, str):
+            parts.append(item)
+        elif isinstance(item, dict):
+            text = item.get("text")
+            if isinstance(text, str):
+                parts.append(text)
+                continue
+            nested = item.get("content")
+            if nested is not None:
+                parts.append(_join_texts(nested))
+    return "".join(parts)
+
+
+def extract_reply(proto: Protocol, body: bytes) -> str:
+    """从测活响应体里取模型回复文本（按协议族）；非 JSON 或取不到返回空串。"""
+    try:
+        root = json.loads(body.decode("utf-8", "replace"))
+    except ValueError:
+        return ""
+    if not isinstance(root, dict):
+        return ""
+    match proto:
+        case Protocol.MESSAGES:
+            reply = _join_texts(root.get("content"))
+        case Protocol.GEMINI:
+            candidates = root.get("candidates")
+            first = candidates[0] if isinstance(candidates, list) and candidates and isinstance(candidates[0], dict) else None
+            content = first.get("content") if first is not None else None
+            reply = _join_texts(content.get("parts")) if isinstance(content, dict) else ""
+        case Protocol.RESPONSES:
+            output_text = root.get("output_text")
+            reply = output_text if isinstance(output_text, str) and output_text else _join_texts(root.get("output"))
+        case _:
+            choices = root.get("choices")
+            choice = choices[0] if isinstance(choices, list) and choices and isinstance(choices[0], dict) else None
+            message = choice.get("message") if choice is not None else None
+            reply = _join_texts(message.get("content")) if isinstance(message, dict) else ""
+    return reply[:REPLY_LIMIT]
 
 
 def _sanitize_snippet(body: bytes) -> str:
@@ -131,6 +182,7 @@ def probe_channel(
     custom_headers: list[tuple[str, str]],
     *,
     timeout: float = DEFAULT_TIMEOUT_SECONDS,
+    prompt: str = "",
 ) -> ProbeResult:
     """向上游发一次最小 LLM 请求；2xx 视为 ok，其余记 HTTP 状态与截断的错误体。"""
     start_ms = int(time.monotonic() * 1000)
@@ -138,7 +190,7 @@ def probe_channel(
     try:
         url = build_probe_url(base_url, proto, model)
         headers = append_auth_and_custom_headers(proto, api_key, custom_headers, include_content_type=True)
-        payload = build_probe_payload(proto, model)
+        payload = build_probe_payload(proto, model, prompt)
     except Exception as exc:  # noqa: BLE001
         return ProbeResult(False, 0, 0, exc.__class__.__name__, model)
     try:
@@ -147,5 +199,5 @@ def probe_channel(
         return ProbeResult(False, 0, max(0, int(time.monotonic() * 1000) - start_ms), exc.__class__.__name__, model)
     latency = max(0, int(time.monotonic() * 1000) - start_ms)
     if 200 <= status < 300:
-        return ProbeResult(True, status, latency, "", model)
+        return ProbeResult(True, status, latency, "", model, extract_reply(proto, body))
     return ProbeResult(False, status, latency, f"HTTP {status}: {_sanitize_snippet(body)}", model)

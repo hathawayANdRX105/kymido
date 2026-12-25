@@ -82,7 +82,7 @@ def test_headers_from_settings_and_auth_override() -> None:
     override = probe.append_auth_and_custom_headers(
         Protocol.CHAT, "sk-1", [("Authorization", "Bearer custom")], include_content_type=False
     )
-    assert override == {"Authorization": "Bearer custom"}
+    assert override == {"Authorization": "Bearer custom", "user-agent": "kymido/0.1"}
 
 
 def test_probe_channel_reports_error_status(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -103,6 +103,60 @@ def test_probe_channel_reports_error_status(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr(probe, "_http", fake_ok)
     ok = probe.probe_channel("openai", "https://x.example/v1", "k", "m", [])
     assert ok.ok and ok.status_code == 200 and ok.error_msg == ""
+
+
+def test_build_probe_payload_uses_custom_prompt() -> None:
+    """prompt 原样发出，不设默认也不限制输出。"""
+    import json as _json
+
+    chat = probe.build_probe_payload(Protocol.CHAT, "m1", "回复：好")
+    assert _json.loads(chat)["messages"][0]["content"] == "回复：好"
+    responses = probe.build_probe_payload(Protocol.RESPONSES, "m1", "ping")
+    assert _json.loads(responses)["input"] == "ping"
+    gemini = probe.build_probe_payload(Protocol.GEMINI, "m1", "回复 pong")
+    assert _json.loads(gemini)["contents"][0]["parts"][0]["text"] == "回复 pong"
+    # 空 prompt 原样发出（无默认 hi），body 里不出现 max_tokens / maxOutputTokens。
+    assert _json.loads(probe.build_probe_payload(Protocol.CHAT, "m1", ""))["messages"][0]["content"] == ""
+    assert "max_tokens" not in _json.loads(chat)
+    assert "maxOutputTokens" not in _json.loads(gemini)
+    assert "max_output_tokens" not in _json.loads(responses)
+
+
+def test_extract_reply_reads_each_protocol_family() -> None:
+    """各协议族的测活响应都能取出模型回复文本。"""
+    chat = '{"choices":[{"message":{"content":"你好"}}]}'.encode("utf-8")
+    assert probe.extract_reply(Protocol.CHAT, chat) == "你好"
+    messages = b'{"content":[{"type":"text","text":"pong"}]}'
+    assert probe.extract_reply(Protocol.MESSAGES, messages) == "pong"
+    gemini = b'{"candidates":[{"content":{"parts":[{"text":"a"},{"text":"b"}]}}]}'
+    assert probe.extract_reply(Protocol.GEMINI, gemini) == "ab"
+    responses = b'{"output":[{"type":"message","content":[{"type":"output_text","text":"ok"}]}]}'
+    assert probe.extract_reply(Protocol.RESPONSES, responses) == "ok"
+    assert probe.extract_reply(Protocol.CHAT, b"not json") == ""
+    assert probe.extract_reply(Protocol.CHAT, b"{}") == ""
+
+
+def test_probe_channel_returns_reply_on_success(monkeypatch: pytest.MonkeyPatch) -> None:
+    """2xx 探活把模型回复带回来；失败时 reply 为空。"""
+    seen: dict[str, Any] = {}
+
+    def fake_ok(method: str, url: str, headers: dict[str, str], payload: bytes | None, timeout: float) -> tuple[int, bytes]:
+        seen["body"] = payload
+        return 200, b'{"choices":[{"message":{"content":"reply text"}}]}'
+
+    monkeypatch.setattr(probe, "_http", fake_ok)
+    ok = probe.probe_channel("openai", "https://x.example/v1", "k", "m", [], prompt="说点什么")
+    assert ok.ok and ok.reply == "reply text"
+    import json as _json
+
+    assert _json.loads(seen["body"])["messages"][0]["content"] == "说点什么"
+
+    def fake_err(method: str, url: str, headers: dict[str, str], payload: bytes | None, timeout: float) -> tuple[int, bytes]:
+        return 401, b'{"error":"bad key"}'
+
+    monkeypatch.setattr(probe, "_http", fake_err)
+    failed = probe.probe_channel("openai", "https://x.example/v1", "k", "m", [])
+    assert not failed.ok and failed.reply == ""
 
 
 # ---- usage ----
@@ -233,16 +287,20 @@ def test_monitor_probe_uses_channel_config_and_records(db: Database, monkeypatch
     key = _channel(db, keys=["sk-1"], models=[{"alias": "pub", "upstream": "real"}], test_model="claude-real")
     captured: dict[str, Any] = {}
 
-    def fake_probe(channel_type, base_url, api_key, model, custom_headers, timeout=15.0):
-        captured.update(dict(channel_type=channel_type, base_url=base_url, api_key=api_key, model=model))
+    def fake_probe(channel_type, base_url, api_key, model, custom_headers, timeout=15.0, prompt=""):
+        captured.update(dict(channel_type=channel_type, base_url=base_url, api_key=api_key, model=model, prompt=prompt))
         return probe.ProbeResult(True, 200, 42, "", model)
 
     monkeypatch.setattr("g2_model.monitor_service.probe_channel", fake_probe)
     result = MonitorService(db).probe(key)
     assert result.ok and result.status == "ok" and result.latency_ms == 42
     assert captured["model"] == "claude-real" and captured["api_key"] == "sk-1"
+    assert captured["prompt"] == ""  # 未指定 prompt 时空串原样发出（无内置默认）
     history = MonitorService(db).history(key, 1, 30)
     assert history["total"] == 1 and history["items"][0]["status"] == "ok"
+
+    MonitorService(db).probe(key, None, "自定义测活 prompt")
+    assert captured["prompt"] == "自定义测活 prompt"
 
     with pytest.raises(MonitorError) as missing:
         MonitorService(db).probe("missing")
@@ -258,15 +316,15 @@ def test_monitor_probe_credentials_does_not_record(db: Database, monkeypatch: py
     """用表单当前值测活：不写渠道历史，缺 base_url/model 报 bad_request。"""
     captured: dict[str, Any] = {}
 
-    def fake_probe(channel_type, base_url, api_key, model, custom_headers, timeout=15.0):
-        captured.update(dict(channel_type=channel_type, base_url=base_url, api_key=api_key, model=model, headers=custom_headers))
+    def fake_probe(channel_type, base_url, api_key, model, custom_headers, timeout=15.0, prompt=""):
+        captured.update(dict(channel_type=channel_type, base_url=base_url, api_key=api_key, model=model, headers=custom_headers, prompt=prompt))
         return probe.ProbeResult(True, 200, 18, "", model)
 
     monkeypatch.setattr("g2_model.monitor_service.probe_channel", fake_probe)
-    result = MonitorService(db).probe_credentials("openai", "https://x.example", "sk", "m1", {"headers": {"X-A": "1"}})
+    result = MonitorService(db).probe_credentials("openai", "https://x.example", "sk", "m1", {"headers": {"X-A": "1"}}, "选我")
     assert result.ok and result.latency_ms == 18 and result.model == "m1"
     assert captured["base_url"] == "https://x.example" and captured["api_key"] == "sk"
-    assert captured["headers"] == [("X-A", "1")]
+    assert captured["headers"] == [("X-A", "1")] and captured["prompt"] == "选我"
     history_rows = db.query("SELECT COUNT(*) AS n FROM monitor_history")
     assert history_rows[0]["n"] == 0
 

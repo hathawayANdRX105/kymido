@@ -202,3 +202,18 @@ def test_now_ms_is_milliseconds() -> None:
     """now_ms 返回毫秒级时间戳（大于 1.7e12）。"""
     value = now_ms()
     assert value > 1_700_000_000_000
+
+
+def test_migration_split_ignores_semicolons_inside_quotes() -> None:
+    """迁移切分按分号断句，但字符串字面量里的分号不算（含 '' 转义）。"""
+    from g0_core.migration import _split_statements
+
+    sql = """
+-- 注释行
+INSERT INTO t (a) VALUES ('x; y');
+INSERT INTO t (a) VALUES ('it''s; fine');
+-- 尾注释
+"""
+    statements = _split_statements(sql)
+    assert len(statements) == 2
+    assert "x; y" in statements[0] and "it''s; fine" in statements[1]

@@ -6,15 +6,17 @@
 	import { FormPanel } from '$kit/form-panel/index.js'
 	import { CopyButton } from '$kit/action-icon/index.js'
 	import { IconButton } from '$kit/icon-button/index.js'
-	import { Icon } from '$ui/icon/index.js'
+	import { Icon, LlmIcon } from '$ui/icon/index.js'
 	import { Input } from '$kit/input/index.js'
 	import { Button } from '$kit/button/index.js'
 	import { Alert, AlertDescription } from '$kit/alert/index.js'
 	import { EditorField, MultiSelectEditor } from '$kit/form/index.js'
 	import { cn } from '$helper/utils.js'
+	import { splitKeys } from '$helper/key_list.js'
 	import { t } from '$i18n/index.svelte.js'
 	import { errorMessage, fetchChannelModels, type ModelAliasDto } from '$api'
 	import MotionSwap from '$shell/motion_swap.svelte'
+	import { Spinner } from '$ui/icon/animated/spinner/index.js'
 	import {
 		MODEL_CONTEXT_OPTIONS,
 		MODEL_EFFORT_LEVELS,
@@ -38,6 +40,19 @@
 		toggleFetchedModel as toggleFetchedSelection,
 		type ModelConfig,
 	} from './model_config.js'
+	import { matchLlmIcon } from './icon_rules.js'
+	import { iconRulesState } from './icon_rules_state.svelte.js'
+	import { onMount } from 'svelte'
+
+	// 图标匹配规则（预设积累）随面板挂载加载一次；SSR/测试环境跳过。
+	onMount(() => {
+		void iconRulesState.ensureLoaded()
+	})
+
+	/** 模型名 → LLM 图标（预设规则优先，内置默认兑底）。 */
+	function modelLlmIcon(modelId: string): ReturnType<typeof matchLlmIcon> {
+		return matchLlmIcon(null, modelId, iconRulesState.all)
+	}
 
 	let {
 		selectedModels = $bindable([]),
@@ -193,11 +208,6 @@
 		selectedModels = mergeFetchedModels(selectedModels, filteredFetchedModels)
 	}
 
-	// 密钥按行解析（与基本信息分区同一规则）。
-	function splitKeys(value: string): string[] {
-		return [...new Set(value.split('\n').map((entry) => entry.trim()).filter(Boolean))]
-	}
-
 	async function handleFetchModels(): Promise<void> {
 		if (fetchingModels) return
 		fetchError = null
@@ -240,7 +250,6 @@
 	title={t('relay.channels.form.models')}
 >
 	<div class="flex flex-wrap items-center gap-2">
-		<p class="text-muted-foreground text-xs">{t('relay.channels.form.models_route_note')}</p>
 		{#each routeAliases ?? [] as alias (alias.key)}
 			<Button href={`#aliases?edit=${encodeURIComponent(alias.key)}`} variant="outline" size="sm">
 				<Icon name="route" size={14} />
@@ -272,14 +281,20 @@
 						title={t('relay.channels.form.model_actions_toggle')}
 						onclick={() => toggleModel(modelId)}
 					>
-						<span class="truncate font-mono text-[0.7rem] font-medium">{modelId}</span>
-						<span class="w-full truncate text-[0.6rem] text-muted-foreground">{modelSummary(modelId)}</span>
+						<span class="flex min-w-0 items-center gap-1.5">
+							<LlmIcon name={modelLlmIcon(modelId)} size={14} />
+							<span class="truncate font-mono text-xs font-medium">{modelId}</span>
+						</span>
+						<span class="w-full truncate text-xs text-muted-foreground">{modelSummary(modelId)}</span>
 					</button>
 
 					{#if expanded}
 						<MotionSwap token={modelId} preset="rise" duration={220} distance={5} class="col-span-full grid gap-2 rounded-lg border border-border/60 bg-muted/20 p-2">
 							<div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+								<span class="flex min-w-0 items-center gap-1.5">
+								<LlmIcon name={modelLlmIcon(modelId)} size={14} />
 								<span class="truncate font-mono text-xs font-medium">{modelId}</span>
+							</span>
 								<span role="group" aria-label={t('relay.channels.form.model_actions')} class="grid grid-flow-col auto-cols-max items-center gap-1 justify-self-end">
 									<CopyButton
 										oncopy={() => navigator.clipboard.writeText(modelId)}
@@ -391,7 +406,11 @@
 				disabled={fetchingModels}
 				onclick={handleFetchModels}
 			>
-				<Icon name="refresh-cw" size={14} />
+				{#if fetchingModels}
+					<Spinner size={14} class="animate-spin" />
+				{:else}
+					<Icon name="refresh-cw" size={14} />
+				{/if}
 				{fetchingModels ? t('relay.channels.form.fetching_models') : t('relay.channels.form.fetch_models')}
 			</Button>
 			<Button
@@ -459,7 +478,10 @@
 							title={modelId}
 							onclick={() => toggleFetchedModel(modelId)}
 						>
-							<span class="truncate">{modelId}</span>
+							<span class="flex min-w-0 items-center gap-1">
+								<LlmIcon name={modelLlmIcon(modelId)} size={12} />
+								<span class="truncate">{modelId}</span>
+							</span>
 							{#if picked}<Icon name="check" size={12} class="shrink-0" />{/if}
 						</button>
 					{:else}

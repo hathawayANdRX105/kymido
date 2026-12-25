@@ -46,7 +46,9 @@
 	let railInset = $state(0)
 	let mapOpen = $state(false)
 	const mapBoundary = $derived(
-		viewport?.closest<HTMLElement>('[data-slot="sheet-content"], [data-slot="detail-pane"]') ?? null,
+		viewport?.closest<HTMLElement>(
+			'[data-slot="sheet-content"], [data-slot="detail-pane"], [data-slot="drawer-content"], [data-slot="dialog-content"]',
+		) ?? null,
 	)
 	const mapColumns = $derived(Math.ceil(Math.sqrt(targets.length)))
 

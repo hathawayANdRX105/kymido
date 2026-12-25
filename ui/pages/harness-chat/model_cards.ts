@@ -9,6 +9,8 @@ import {
 } from '$api'
 import { compactBaseUrl, truncateLabel } from './channel_url.js'
 import { modelConfigFields } from './view_model.js'
+import { matchLlmIcon, DEFAULT_ICON_RULES, type LlmIconRule } from '$ui/pages/relay-channels/icon_rules.js'
+import type { LlmIconName } from '$ui/icon/index.js'
 
 export interface ModelCard {
 	id: string
@@ -16,6 +18,8 @@ export interface ModelCard {
 	sourceId: string
 	name: string
 	subtitle: string
+	/** 按名称相似度匹配出的 LLM 图标（规则：去中文/分隔符、全小写）。 */
+	icon: LlmIconName
 	kind: 'combo' | 'channel'
 	/** combo 卡片保留来源分组与模型，用于选中逻辑；渠道内部模型暂为 null。 */
 	source: { key: string; model: HarnessModelView } | null
@@ -28,6 +32,7 @@ export function shortChannelId(key: string): string {
 export function buildModelCards(
 	groups: readonly HarnessChannelView[],
 	configuredChannels: readonly ChannelDto[],
+	rules: readonly LlmIconRule[] = DEFAULT_ICON_RULES,
 ): ModelCard[] {
 	const cards: ModelCard[] = []
 	for (const group of groups) {
@@ -41,6 +46,7 @@ export function buildModelCards(
 				subtitle: model.channel_name
 					? truncateLabel(model.channel_name)
 					: truncateLabel(compactBaseUrl(baseUrl)),
+				icon: matchLlmIcon(null, model.alias || model.model, rules),
 				kind: 'combo',
 				source: { key: group.key, model },
 			})
@@ -65,6 +71,7 @@ export function buildModelCards(
 				sourceId: channel.key,
 				name,
 				subtitle: truncateLabel(channel.name),
+				icon: matchLlmIcon(null, name, rules),
 				kind: 'channel',
 				source: { key: channel.key, model },
 			})
