@@ -20,6 +20,7 @@ from g0_core.harness_types.record import (
     ToolResultPart,
     TurnEnd,
 )
+from g0_core.harness_types.context_options import CHARS_PER_TOKEN
 from g1_state import current_turn_start as _state_current_turn_start
 from g1_state import last_summary as _state_last_summary
 from g1_state import visible_start as _state_visible_start
@@ -42,6 +43,7 @@ def _truncate_utf8(text: str, cap: int) -> str:
 
 
 def _append_entry(out: list[str], prefix: str, text: str, cap: int) -> None:
+    """向渲染结果追加「前缀 + 截断文本 + 空行」三行（S4 折叠复用）。"""
     out.append(prefix)
     out.append(_truncate_utf8(text, cap))
     out.append("\n")
@@ -66,6 +68,44 @@ def current_turn_start(history: Sequence[Record]) -> int:
     return _state_current_turn_start(history)
 
 
+def _record_tokens(record: Record) -> int:
+    """单条记录的大致 token 数（口径与 stage0_budget.estimate_visible_tokens 一致）。"""
+    part = record.part
+    match part:
+        case Input(text) | Assistant(text) | Final(text):
+            return len(text.encode("utf-8")) // CHARS_PER_TOKEN
+        case ToolCallPart(call):
+            return (len(call.name.encode("utf-8")) + len(call.arguments.encode("utf-8"))) // CHARS_PER_TOKEN
+        case ToolResultPart(result):
+            return len(result.output.encode("utf-8")) // CHARS_PER_TOKEN
+        case _:
+            return 0
+
+
+def cut_for_tokens(history: Sequence[Record], keep_tokens: int) -> int | None:
+    """turn 内压缩的切点：保留尾部约 keep_tokens 的可见记录，返回切点下标。
+
+    从可见末尾往回累加，直到再多一条就超过 keep_tokens；切点必须 > visible_start，
+    否则返回 None（没有可压缩的内容）。这个切点落在当前 turn 内部（不要求是 Input
+    边界），给单 turn 长循环（如终端任务）在中途留一个检查点。
+    """
+    if keep_tokens <= 0:
+        return None
+    from_index = visible_start(history)
+    total = len(history)
+    acc = 0
+    cut = total
+    while cut > from_index:
+        tokens = _record_tokens(history[cut - 1])
+        if acc + tokens > keep_tokens and cut < total:
+            break
+        acc += tokens
+        cut -= 1
+    if cut <= from_index or cut >= total:
+        return None
+    return cut
+
+
 def cut_for_turns(history: Sequence[Record], keep_turns: int) -> int | None:
     """保留最近 `keep_turns` 个 turn，返回这些 turn 的第一条 `Input` 下标。
 
@@ -86,28 +126,47 @@ def cut_for_turns(history: Sequence[Record], keep_turns: int) -> int | None:
     return None
 
 
-def _summary_line(part: object) -> str | None:
-    """把一条可见记录渲染成摘要提示词的一行；不参与摘要的记录返回 None。"""
+def _summary_line(part: object, seq: int | None = None) -> str | None:
+    """把一条可见记录渲染成摘要提示词的一行；不参与摘要的记录返回 None。
+
+    `seq` 非空时每行加 `[seq=N]` 前缀（压缩会话协议：LLM 只能引用真实存在的锚点，
+    配合工具层校验闭环）；None 表示旧格式，无前缀。
+    """
+    prefix = "" if seq is None else f"[seq={seq}] "
     match part:
         case Input(text):
-            return f"user: {_truncate_utf8(text, TEXT_MAX_CHARS)}\n"
+            return f"{prefix}user: {_truncate_utf8(text, TEXT_MAX_CHARS)}\n"
         case Assistant(text) | Final(text):
-            return f"assistant: {_truncate_utf8(text, TEXT_MAX_CHARS)}\n"
+            return f"{prefix}assistant: {_truncate_utf8(text, TEXT_MAX_CHARS)}\n"
         case ToolCallPart(call):
-            return f"tool_call {call.name}: {_truncate_utf8(call.arguments, ENTRY_MAX_CHARS)}\n"
+            return f"{prefix}tool_call {call.name}: {_truncate_utf8(call.arguments, ENTRY_MAX_CHARS)}\n"
         case ToolResultPart(result):
-            return f"tool_result: {_truncate_utf8(result.output, ENTRY_MAX_CHARS)}\n"
+            return f"{prefix}tool_result: {_truncate_utf8(result.output, ENTRY_MAX_CHARS)}\n"
         case Summary(text=text):
-            return f"summary: {_truncate_utf8(text, ENTRY_MAX_CHARS)}\n"
+            return f"{prefix}summary: {_truncate_utf8(text, ENTRY_MAX_CHARS)}\n"
         case Reasoning() | TurnEnd():
             return None
     return None
 
 
 def render_for_summary(history: Sequence[Record], from_index: int, to_index: int) -> str:
-    """把 [from, to) 的记录渲染成摘要提示词用的纯文本。"""
+    """把 [from, to) 的记录渲染成摘要提示词用的纯文本（无 seq 前缀，旧格式）。"""
     lines = (_summary_line(history[i].part) for i in range(from_index, min(to_index, len(history))))
     return "".join(line for line in lines if line is not None)
+
+
+def render_for_summary_anchored(history: Sequence[Record], from_index: int, to_index: int) -> str:
+    """同 render_for_summary，但每行带 `[seq=N]` 前缀（压缩会话用）。
+
+    `N` 是记录的真实 seq（history 里的 id），也是工具校验的唯一锚点。
+    """
+    out: list[str] = []
+    for index in range(from_index, min(to_index, len(history))):
+        record = history[index]
+        line = _summary_line(record.part, seq=record.id)
+        if line is not None:
+            out.append(line)
+    return "".join(out)
 
 
 def render_dialogue(history: Sequence[Record], from_index: int, to_index: int) -> str:

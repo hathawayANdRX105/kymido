@@ -6,16 +6,83 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
+from g0_core.harness_types.record import Record, ToolCallPart
 from g1_state import View
 
+# 本文件不 import g1_harness_tools（g1 层内互相不依赖）：goal 工具名用字面量。
+_GOAL_TOOL = "goal"
+
 DEFAULT_TEXT = (
-    "You are a helpful coding agent. The turn ends only when you call complete_task, exactly once. "
-    "Put the final report in the text of that same response and call no other tool there. "
-    "If you already wrote the final report in a previous message, call complete_task with no extra text."
+    "You are a helpful coding agent. "
+    "Track your work with the goal tool: call goal(action=\"set\", title=...) once for the session's target, "
+    "then goal(action=\"focus_next\", title=...) to move to each next sub-task. A focus has a budget of tool "
+    "calls (given in the note below); when it is used up, call focus_next for the next sub-task, or focus_extend "
+    "once. The turn ends only when you call the completion call (goal action=\"done\", or complete_task if the "
+    "goal tool is not available), exactly once. Put the final report in the text of that same response and "
+    "call no other tool there. If you already wrote the final report in a previous message, call the "
+    "completion call with no extra text."
 )
+
+# 最近一次压缩后追加的一行（一次性事实，不加 system prompt 分支）。
+HISTORY_COMPACTED_NOTE = (
+    "[note] Older history has been compacted; the full conversation stays in the session store. "
+    "Use the session_history tool to look entries up by seq when needed."
+)
+
+
+def goal_reminder(
+    records: Sequence[Record],
+    *,
+    budget_tools: int,
+    extend_tools: int,
+    interval: int = 12,
+    target_line: str = "",
+    recent_focuses: Sequence[str] = (),
+) -> str | None:
+    """goal/focus 条件提醒：还没调用过 goal、或距上次 goal 调用已过 interval 个工具调用时返回一段。
+
+    返回 None 表示不需要提醒（刚调过 goal）。提醒文本说明机制与数值（预算多少、能延多少）；
+    `target_line` 是主线目标一行，`recent_focuses` 是最近 20 个焦点的一行式文本（只有状态+标题，
+    不含工具调用与思考）。
+    """
+    goal_calls = 0
+    tool_calls_since = 0
+    for record in records:
+        part = record.part
+        if not isinstance(part, ToolCallPart):
+            continue
+        if part.call.name == _GOAL_TOOL:
+            goal_calls += 1
+            tool_calls_since = 0
+        else:
+            tool_calls_since += 1
+    if goal_calls > 0 and tool_calls_since < interval:
+        return None
+    text = (
+        "[note] Work tracking (goal tool): call goal(action=\"set\", title=...) for the main objective, "
+        "then goal(action=\"focus_next\", title=...) for the current sub-task. "
+        f"A focus has a budget of {budget_tools} tool calls; when it runs out, call focus_next for the next sub-task, or "
+        f"goal(action=\"focus_extend\", count=...) once for up to {extend_tools} more. "
+        "Call goal(action=\"done\") with the final report when the task is done."
+    )
+    if target_line:
+        text += f"\n{target_line}"
+    if recent_focuses:
+        text += "\nRecent focuses (newest last):\n" + "\n".join(f"- {line}" for line in recent_focuses)
+    return text
+
+
+def render_with_compaction_note(text: str, view: View) -> str:
+    """动态渲染的默认包装：仅在最近一次压缩后追加 HISTORY_COMPACTED_NOTE。
+
+    自带 render_fn 的调用方可以自己组合；这里给的是标准语义。
+    """
+    if view.last_summary() is None:
+        return text
+    return f"{text}\n\n{HISTORY_COMPACTED_NOTE}"
 
 
 class PromptRenderError(Exception):

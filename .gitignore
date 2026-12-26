@@ -24,3 +24,5 @@ media/
 # 实机验证截图与本地运行产物，不上库。
 shots/
 models.db
+# 本地评测报告（scripts/context_eval.py / context_review.py 的输出），不上库。
+evals/

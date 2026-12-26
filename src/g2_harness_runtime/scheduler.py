@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 import threading
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 
 from g0_core.harness_types.context_options import Options
@@ -29,13 +29,73 @@ from g1_harness_storage.checkpoint.types import (
     Entry as CheckpointEntry,
     Origin as CheckpointOrigin,
 )
+from g1_harness_tools.assembly.gating import FLAG_COMPACTED, ToolGate, ToolsetSpec
+from g1_harness_tools.goal_tool import GOAL_NAME, GoalTool, focus_budget_reason
+from g1_harness_tools.help_tool import HelpTool
+from g1_harness_tools.session_history import SESSION_HISTORY_NAME, SessionHistoryTool
 from g1_prompt import Prompt
 
 from . import checkpointing
 from .agent_loop import Agent, AgentError, Turn
 from .checkpointing import Frame as CheckpointFrame
+from .middleware.pipeline import default_stages
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def build_default_toolset_spec(
+    agent_id: int,
+    storage: Storage,
+    options: Options | None = None,
+    records: Callable[[], list[Record]] | None = None,
+) -> ToolsetSpec:
+    """默认工具集声明：goal 默认开（config 开关门控）；session_history 由压缩状态解锁。
+
+    静态工具由调用方在 run 时传入；spec 只带额外工具与门控规则。历史与分段
+    读取都走 Storage（延迟求值，工具被调用时才读库）。goal 是双层任务声明
+    （主线目标 + 任务焦点），requires 为空 + config_key 门控：默认开，配置可关。
+    阶段链在这里组装（g2 侧：拦截器与调度器同居一层，见 middleware/）：
+    主会话不带白名单（RiskGuard(None)）+ LoopGuard + FocusGuard（focus 预算检查：
+    读 segments 的 active focus 与 records 的工具调用数，options 提供预算/延长上限；
+    options 或 records 缺省时不做预算检查）。
+    """
+
+    def history_loader() -> list[Record]:
+        """当前活动路径的记录：优先 agent 的活 records（turn 进行中还没落盘）。"""
+        if records is not None:
+            return list(records())
+        return storage.load_history(agent_id)
+
+    budget = options.focus_budget_tools if options is not None else 30
+    extend_max = options.focus_extend_tools if options is not None else 20
+
+    def focus_status() -> str | None:
+        """active focus 超预算时的拒绝文本；没超/没 active focus 返回 None。"""
+        if options is None or records is None:
+            return None
+        return focus_budget_reason(storage, agent_id, records(), budget, extend_max)
+
+    def live_head() -> int:
+        """当前会话 head：agent.records 的最后一条（turn 进行中还没落盘）。"""
+        if records is None:
+            return storage.next_ids(agent_id).seq - 1
+        loaded = records()
+        return loaded[-1].id if loaded else 0
+
+    return ToolsetSpec(
+        tools=(),
+        extra_tools=(
+            GoalTool(storage, agent_id, extend_max=extend_max, head=live_head),
+            SessionHistoryTool(history_loader),
+            # help：常驻工具，不走门控（不受压缩状态影响）。
+            HelpTool(),
+        ),
+        gates=(
+            ToolGate(name=GOAL_NAME, requires=frozenset(), config_key="goal_tool"),
+            ToolGate(name=SESSION_HISTORY_NAME, requires=frozenset({FLAG_COMPACTED})),
+        ),
+        middlewares=default_stages(focus_status=focus_status),
+    )
 
 
 class SchedulerError(Exception):
@@ -200,6 +260,11 @@ class Scheduler:
         self._agents[agent.id] = agent
         # 系统提示由调度层统一注入：create/restore/register 三条路径一致。
         agent.prompt = self.prompt
+        # 条件解锁工具集：静态工具全量 + session_history 按压缩状态解锁；
+        # FocusGuard 的预算回调读该 agent 的 records 与调度层的 context_options。
+        agent.toolset_spec = build_default_toolset_spec(
+            agent.id, self.storage, options=self.context_options, records=lambda: agent.records,
+        )
 
     def _restore_locked(self, agent_id: int) -> None:
         if agent_id in self._agents:

@@ -14,8 +14,8 @@ from g0_core.harness_types.tool_contract import (
     Risk,
 )
 
-from ..paths import OutsideCwd, resolve_in_cwd
-from ..results import make_result
+from ..common.paths import OutsideCwd, resolve_in_cwd
+from ..common.results import make_result
 from . import file_version, line_range, stream
 from .file_version import FileError
 

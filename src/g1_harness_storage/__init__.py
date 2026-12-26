@@ -8,5 +8,5 @@ from .errors import (
     SessionNotArchived,
     StorageError,
 )
-from .storage import SessionFilter, SessionSummary, Storage, WorkspaceInfo
+from .storage import SegmentRow, SessionFilter, SessionSummary, Storage, WorkspaceInfo
 from .tree import Version

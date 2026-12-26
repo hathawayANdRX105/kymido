@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 
@@ -412,3 +413,30 @@ def test_workspaces_shared_by_same_directory(storage: Storage) -> None:
     # 已存在的路径不改写标题；新路径使用传入标题。
     assert storage.ensure_workspace("/tmp/proj", "Custom").title == "proj"
     assert storage.ensure_workspace("/tmp/other", "Custom").title == "Custom"
+
+
+# ---- internal_transcripts ----
+
+
+def test_internal_transcript_roundtrip_including_failed(storage: Storage) -> None:
+    """内部会话转录落库后按时间序读回；含失败结果的记录也能还原。
+
+    与 entries 同构：kind/payload/tool_call_id 三列 JSON，decode_part 可解。
+    """
+    records = [
+        rec(1, Assistant("thinking about the segment")),
+        rec(2, ToolCallPart(ToolCall("tc1", "context", '{"action": "add_segment"}'))),
+        rec(3, ToolResultPart(ToolResult("tc1", "context failed: seq 98 not in compactable range", True))),
+    ]
+    stamp = storage.add_internal_transcript(1, records)
+    stamp2 = storage.add_internal_transcript(1, [rec(1, Assistant("retry"))])
+    assert stamp2 > stamp  # transcript_id 自增，落库顺序即主键序
+
+    rows = storage.load_internal_transcripts(1)
+    assert len(rows) == 2 and rows[0].transcript_id < rows[1].transcript_id
+    decoded = [decode_part(item["kind"], item["payload"], item["tool_call_id"]) for item in json.loads(rows[0].records)]
+    assert isinstance(decoded[0], Assistant) and decoded[0].text == "thinking about the segment"
+    assert isinstance(decoded[2], ToolResultPart)
+    assert decoded[2].result.failed is True and "not in compactable range" in decoded[2].result.output
+    # 其他会话无转录。
+    assert storage.load_internal_transcripts(2) == []
