@@ -104,6 +104,8 @@ class GoalTool:
         self._agent_id = agent_id
         self._extend_max = extend_max
         self._head_fn = head
+        # 描述里的 extend 上限跟着配置走（Options.focus_extend_tools）。
+        self.description = GOAL_DESCRIPTION.replace("0..20", f"0..{extend_max}")
 
     # ---- 落库辅助 ----
     def _head(self) -> int:
