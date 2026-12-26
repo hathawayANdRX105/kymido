@@ -25,6 +25,8 @@ CONTEXT_DESCRIPTION = (
     "- section(section, text): write or rewrite one structural section; a\n"
     "  later call overwrites the whole section (last write wins).\n"
     "- drop(section): delete a written section (rewrite to modify).\n"
+    "- show(section?): view the composed content so far: with section returns that\n"
+    "  section's current text; without it lists every written section.\n"
     "- commit(): finalize; requires the objective section and a clean round.\n"
     "Text rules (the final context is PLAIN TEXT read by the next model):\n"
     "- one line per point, short and concrete; no prose paragraphs;\n"
@@ -48,7 +50,7 @@ CONTEXT_DESCRIPTION = (
     "Section enum: " + ", ".join(SECTIONS) + "."
 )
 
-ACTIONS = ("section", "drop", "commit")
+ACTIONS = ("section", "drop", "show", "commit")
 
 # 内部会话白名单：internal turn 的 sent_tools 只保留这些名字（一个权限面一个工具）。
 INNER_TOOL_NAMES = (CONTEXT_NAME,)
@@ -62,8 +64,8 @@ class CompactionTool:
     risk = Risk.WRITE
     parameters = Parameters(
         properties=(
-            Property("action", Kind.STRING, "section | drop | commit", enum_values=ACTIONS),
-            Property("section", Kind.STRING, "section name, for actions section / drop", enum_values=SECTIONS),
+            Property("action", Kind.STRING, "section | drop | show | commit", enum_values=ACTIONS),
+            Property("section", Kind.STRING, "section name, for actions section / drop / show (optional for show)", enum_values=SECTIONS),
             Property("text", Kind.STRING, "terse markdown bullets for that section, for action=section"),
         ),
         required=("action",),
@@ -89,12 +91,16 @@ class CompactionTool:
                     from .section import drop
 
                     return make_result(call, drop(self._session_tools, args))
+                case "show":
+                    from .section import show
+
+                    return make_result(call, show(self._session_tools, args))
                 case "commit":
                     from .commit import commit
 
                     return make_result(call, commit(self._session_tools))
                 case _:
-                    raise ToolError("action must be section | drop | commit")
+                    raise ToolError("action must be section | drop | show | commit")
         except (ToolError, ArgsError) as exc:
             return make_result(call, f"context failed: {exc}", failed=True)
 

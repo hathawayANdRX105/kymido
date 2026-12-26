@@ -49,19 +49,19 @@ def test_goal_lifecycle(storage: Storage) -> None:
     assert result.failed and "already active" in result.output
     rows = storage.load_segments(1)
     assert rows[0].item_type == "goal" and "active" in rows[0].text and "refactor parser" in rows[0].text
-    result = tool.invoke(_call("done"), env)
-    assert not result.failed
+    result = tool.invoke(_call("complete"), env)
+    assert not result.failed and "goal done" in result.output
     assert tool.invoke(_call("set", title="second goal"), env).failed is False
     rows = storage.load_segments(1)
     assert any(row.item_type == "goal" and "[done]" in row.text for row in rows)
 
 
-def test_goal_done_requires_active_goal(storage: Storage) -> None:
-    """没有 active 主目标时 goal_done 失败。"""
+def test_goal_complete_without_active_goal_is_allowed(storage: Storage) -> None:
+    """没有 active 主目标时 complete 仍然成功（只表示 turn 完成）。"""
     _seed_history(storage, 2, 2)
     tool = GoalTool(storage, 2)
-    result = tool.invoke(_call("done"), Env(cwd="."))
-    assert result.failed and "no active main goal" in result.output
+    result = tool.invoke(_call("complete"), Env(cwd="."))
+    assert not result.failed and "no active goal" in result.output
 
 
 def test_goal_focus_supersedes_and_writes_switch_note(storage: Storage) -> None:
@@ -81,24 +81,24 @@ def test_goal_focus_supersedes_and_writes_switch_note(storage: Storage) -> None:
     assert switch_rows[0][1] == 6  # until = 当前 head
 
 
-def test_goal_switch_resumes_focus_and_finish(storage: Storage) -> None:
-    """switch 切回未完成焦点并写带原因的切换记录；finish 完成焦点。"""
+def test_goal_focus_resumes_existing_and_finish(storage: Storage) -> None:
+    """focus(id, reason) 切回未完成焦点并写带原因的切换记录；finish(id) 完成焦点。"""
     _seed_history(storage, 4, 6)
     tool = GoalTool(storage, 4)
     env = Env(cwd=".")
     assert tool.invoke(_call("focus", title="alpha"), env).failed is False
     assert tool.invoke(_call("focus", title="beta"), env).failed is False
-    result = tool.invoke(_call("switch", focus_id=1, reason="blocked on beta"), env)
+    result = tool.invoke(_call("focus", id=1, reason="blocked on beta"), env)
     assert not result.failed, result.output
     rows = storage.load_segments(4)
     switches = [row.text for row in rows if row.item_type == "switch"]
     assert any("switch: beta -> alpha because blocked on beta" in text for text in switches)
-    # 已完成焦点不能再 switch / finish；不存在的 id 报错。
-    assert tool.invoke(_call("switch", focus_id=9, reason="x"), env).failed
-    result = tool.invoke(_call("finish", focus_id=2), env)
+    # 已完成焦点不能再切回 / finish；不存在的 id 报错。
+    assert tool.invoke(_call("focus", id=9, reason="x"), env).failed
+    result = tool.invoke(_call("finish", id=2), env)
     assert not result.failed
-    assert tool.invoke(_call("finish", focus_id=2), env).failed
-    assert tool.invoke(_call("switch", focus_id=2, reason="again"), env).failed
+    assert tool.invoke(_call("finish", id=2), env).failed
+    assert tool.invoke(_call("focus", id=2, reason="again"), env).failed
     rows = storage.load_segments(4)
     assert any(row.item_type == "focus" and "done" in row.text and "beta" in row.text for row in rows)
 
@@ -119,14 +119,14 @@ def test_goal_list_shows_goal_and_focus_stack(storage: Storage) -> None:
     assert "focus 1: [superseded] one" in result.output
 
 
-def test_goal_focus_requires_title_and_switch_requires_reason(storage: Storage) -> None:
-    """focus 缺 title、switch 缺 reason 或 focus_id 都失败。"""
+def test_goal_focus_requires_title_or_id_and_reason_for_resume(storage: Storage) -> None:
+    """focus 既没有 title 也没有 id 失败；用 id 切回时必须带 reason。"""
     _seed_history(storage, 6, 2)
     tool = GoalTool(storage, 6)
     env = Env(cwd=".")
     assert tool.invoke(_call("focus"), env).failed
-    assert tool.invoke(_call("switch"), env).failed
-    assert tool.invoke(_call("switch", focus_id=1), env).failed
+    assert tool.invoke(_call("focus", id=1), env).failed
+    assert "reason" in tool.invoke(_call("focus", id=1), env).output
 
 
 def test_goal_edit_updates_title_or_brief(storage: Storage) -> None:
@@ -170,7 +170,7 @@ def test_goal_cancel_soft_delete_and_projection(storage: Storage) -> None:
     assert tool.invoke(_call("cancel", id=1), env).failed and "requires reason" in tool.invoke(_call("cancel", id=1), env).output
     # 声明 focus third 再把 active 切到 good（mistake 保持 active），然后取消开错的 mistake。
     assert tool.invoke(_call("focus", title="third"), env).failed is False
-    assert tool.invoke(_call("switch", focus_id=1, reason="back to good"), env).failed is False
+    assert tool.invoke(_call("focus", id=1, reason="back to good"), env).failed is False
     rows = tool._focus_rows()
     mistake_id = next(fid for fid, status, title, _u in rows if title == "mistake")
     third_id = next(fid for fid, status, title, _u in rows if title == "third")
@@ -193,27 +193,12 @@ def test_goal_cancel_soft_delete_and_projection(storage: Storage) -> None:
     # done 保留：finish good 后不许取消。
     rows = tool._focus_rows()
     good_id = next(fid for fid, status, title, _u in rows if title == "good")
-    assert tool.invoke(_call("finish", focus_id=good_id), env).failed is False
+    assert tool.invoke(_call("finish", id=good_id), env).failed is False
     assert tool.invoke(_call("cancel", id=good_id, reason="x"), env).failed
     # 重复取消拒绝。
     assert tool.invoke(_call("cancel", id=mistake_id, reason="again"), env).failed
     # 不存在的 id 报错。
     assert tool.invoke(_call("cancel", id=99, reason="x"), env).failed
-
-
-def test_goal_delete_is_cancel_alias(storage: Storage) -> None:
-    """delete 是 cancel 的免 reason 别名：同样的软删行与取消记录。"""
-    _seed_history(storage, 9, 4)
-    tool = GoalTool(storage, 9)
-    env = Env(cwd=".")
-    assert tool.invoke(_call("focus", title="oops"), env).failed is False
-    result = tool.invoke(_call("delete", id=1), env)
-    assert not result.failed, result.output
-    stored = storage.load_segments(9)
-    assert any(row.item_type == "focus" and "[cancelled]" in row.text and "oops" in row.text for row in stored)
-    assert any("cancel: oops because (no reason given)" in row.text for row in stored)
-    listing = tool.invoke(_call("list"), env).output
-    assert "oops" not in listing
 
 
 def test_goal_extend_once_and_bounds(storage: Storage) -> None:

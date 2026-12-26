@@ -1,8 +1,11 @@
-"""`session_history` 工具：压缩后按 seq 查回历史的三级寻址查询。
+"""`session_history` 工具：压缩后按 seq 查回历史的只读查询。
 
-三个 action（光标分页）：
-- `overview`：最新检查点的结构化 section 摘要行（objective/requirements/...）；
-- `entries(segment_id, cursor?)`：一个分段内的条目，一行式渲染；
+四个 action（都基于当前活动路径的记录）：
+- `overview`：最新检查点（Summary 记录）的**原文**大纲——与模型看到的
+  `[context summary]` 完全同源：每条 section 一行（名字 + 首行 + 行数）；
+- `list(limit?, offset?)`：全部记录的一行式索引（按 seq 升序），分页，带总数；
+- `query(pattern, limit?, offset?)`：内容模糊匹配（不区分大小写子串，类 grep），
+  在输入/助手/思考/工具调用/工具结果/摘要的文本里找，返回命中 seq + 片段 + 总数；
 - `entry(seq)`：单条历史原文（含摘要条目展开）。
 
 渲染复用一行式格式 `[seq=N] tool read(path) ⇒ ok · 31 lines`，view 层可共用。
@@ -33,23 +36,41 @@ from g1_harness_tools.common.results import make_result
 SESSION_HISTORY_NAME = "session_history"
 
 SESSION_HISTORY_DESCRIPTION = (
-    "Look up compacted history. Three levels of addressing:\n"
-    "- overview: the latest checkpoint's structured context (the Objective,\n"
-    "  Requirements, ... sections that replaced the old history), paginated\n"
-    "  when long;\n"
-    "- entries(segment_id, cursor?): one-line entries of a declared goal/focus\n"
-    "  segment, paginated (segment ids from the goal/focus declarations);\n"
-    "- entry(seq): the full text of one history entry by its real seq.\n"
-    "Only available after a compaction; use overview first, then narrow down."
+    "Look up the session history by seq (available after a compaction; the live\n"
+    "context keeps only the summary plus recent turns). Actions:\n"
+    "- overview: the latest compaction summary as an outline - the same text the\n"
+    "  model saw as [context summary]: one line per section (name, first line,\n"
+    "  line count);\n"
+    "- list(limit?, offset?): one-line index of every record by seq, oldest first,\n"
+    "  paginated; the header states the total count;\n"
+    "- query(pattern, limit?, offset?): case-insensitive substring search over\n"
+    "  record contents (user/assistant/reasoning text, tool calls, tool results,\n"
+    "  summary), like grep; returns matching seqs with a snippet and total count;\n"
+    "- entry(seq): the full text of one record by its real seq.\n"
+    "Start with overview or query, then list/entry(seq) for the detail."
 )
 
 PAGE_SIZE = 20
 LINE_MAX_CHARS = 2000
 
 OVERVIEW = "overview"
-ENTRIES = "entries"
+LIST = "list"
+QUERY = "query"
 ENTRY = "entry"
-_ACTIONS = (OVERVIEW, ENTRIES, ENTRY)
+_ACTIONS = (OVERVIEW, LIST, QUERY, ENTRY)
+
+# 压缩定稿（Summary 记录原文）里的段名：整行等于其中之一即新段开头。
+SUMMARY_LABELS = (
+    "Objective",
+    "Requirements",
+    "Decisions",
+    "Completed",
+    "Active",
+    "Blocked",
+    "Next Move",
+    "Relevant Files",
+    "Important Context",
+)
 
 
 def entry_one_line(record: Record, kind_hint: str | None = None) -> str:
@@ -89,6 +110,91 @@ def _compact(text: str, limit: int = LINE_MAX_CHARS) -> str:
     return one_line[:limit] + " […truncated]"
 
 
+def _record_text(record: Record) -> str:
+    """一条记录可被 query 搜索的文本（空串表示不参与搜索）。"""
+    match record.part:
+        case Input(text) | Assistant(text) | Final(text) | Reasoning(text) | Summary(text=text):
+            return text
+        case ToolCallPart(call):
+            return f"{call.name} {call.arguments}"
+        case ToolResultPart(result):
+            return result.output
+        case TurnEnd():
+            return ""
+    return ""
+
+
+def _match_snippet(text: str, needle: str, width: int = 160) -> str:
+    """命中片段：包含 needle 的窗口，单行化并加省略号。"""
+    lowered = text.lower()
+    pos = lowered.find(needle.lower())
+    if pos < 0:
+        return ""
+    half = max(0, width // 2)
+    start = max(0, pos - half)
+    end = min(len(text), pos + len(needle) + half)
+    piece = " ".join(text[start:end].split())
+    prefix = "…" if start > 0 else ""
+    suffix = "…" if end < len(text) else ""
+    return f"{prefix}{piece}{suffix}"
+
+
+def _match_line(record: Record, snippet: str) -> str:
+    """query 命中行：`[seq=N] <类型>: <片段>`。"""
+    part = record.part
+    if isinstance(part, Input):
+        kind = "user"
+    elif isinstance(part, (Assistant, Final)):
+        kind = "assistant"
+    elif isinstance(part, Reasoning):
+        kind = "reasoning"
+    elif isinstance(part, ToolCallPart):
+        kind = f"tool {part.call.name}"
+    elif isinstance(part, ToolResultPart):
+        kind = "result"
+    elif isinstance(part, Summary):
+        kind = "summary"
+    else:
+        kind = "record"
+    return f"[seq={record.id}] {kind}: {snippet}"
+
+
+def _split_summary(text: str) -> list[tuple[str, list[str]]]:
+    """把定稿纯文本拆成 [(段名, 行列表)]：整行等于 9 段名之一（或 `## ` 前缀）开新段。"""
+    blocks: list[tuple[str, list[str]]] = []
+    name = "(intro)"
+    body: list[str] = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        label = line[3:].strip() if line.startswith("## ") else line
+        if label in SUMMARY_LABELS:
+            if body or blocks:
+                blocks.append((name, body))
+            name, body = label, []
+            continue
+        body.append(raw)
+    if body or not blocks:
+        blocks.append((name, body))
+    return blocks
+
+
+def _page_window(total: int, offset: int, limit: int | None, label: str, page_size: int = PAGE_SIZE) -> tuple[int, int, str]:
+    """分页窗口与表头：返回 (start, size, header)。limit=None 用默认页大小。"""
+    size = page_size if limit is None else limit
+    if size < 0:
+        raise ToolError(f"{label} limit must be >= 0")
+    if offset < 0:
+        raise ToolError(f"{label} offset must be >= 0")
+    end = offset + size
+    if total == 0:
+        header = f"{label}: 0 total"
+    elif offset >= total:
+        header = f"{label}: {total} total (offset {offset}, limit {size}; empty page)"
+    else:
+        header = f"{label}: {total} total (offset {offset}, limit {size}; showing {offset + 1}-{min(end, total)})"
+    return offset, size, header
+
+
 class SessionHistoryTool:
     """按 seq 查回历史的只读查询工具（ToolGate 条件解锁）。"""
 
@@ -97,81 +203,69 @@ class SessionHistoryTool:
     risk = Risk.READ
     parameters = Parameters(
         properties=(
-            Property("action", Kind.STRING, "overview | entries | entry", enum_values=(OVERVIEW, ENTRIES, ENTRY)),
-            Property("segment_id", Kind.INTEGER, "segment id from overview, for action=entries"),
-            Property("cursor", Kind.INTEGER, "row offset for pagination (entries only)"),
+            Property("action", Kind.STRING, "overview | list | query | entry", enum_values=_ACTIONS),
+            Property("limit", Kind.INTEGER, "page size, for actions list / query (default 20)"),
+            Property("offset", Kind.INTEGER, "row offset for pagination, 0-based, for actions list / query"),
+            Property("pattern", Kind.STRING, "case-insensitive substring to search for, for action=query"),
             Property("seq", Kind.INTEGER, "the real seq of one history entry, for action=entry"),
         ),
         required=("action",),
     )
 
-    def __init__(
-        self,
-        history: Callable[[], list[Record]],
-        segments_loader: Callable[[], list[tuple[int, int, str, str]]],
-        sections_loader: Callable[[], list[tuple[str, str]]] | None = None,
-    ) -> None:
-        """`history()` 返回当前活动路径记录；`segments_loader()` 返回
-        (segment_id, ordinal, item_type, text) 元组序列（按序）；
-        `sections_loader()` 返回最新检查点的 (section, text) 定稿（可缺省，
-        缺省时 overview 退回旧的分段视图）。"""
+    def __init__(self, history: Callable[[], list[Record]]) -> None:
+        """`history()` 返回当前活动路径的记录（含 Summary 检查点）。"""
         self._history = history
-        self._segments = segments_loader
-        self._sections = sections_loader
 
     # ---- action ----
     def _action_overview(self) -> str:
-        """最新检查点的结构化 context：各 section 摘要行。"""
-        if self._sections is not None:
-            sections = self._sections()
-            if sections:
-                return self._overview_structured(sections)
-        return self._overview_segments()
-
-    def _overview_structured(self, sections: list[tuple[str, str]]) -> str:
-        """结构化视图：每个 section 一行摘要（首行截断，带行数）。"""
-        lines: list[str] = []
-        for section, text in sections:
-            head = text.splitlines()[0] if text else ""
-            more = f" (+{len(text.splitlines()) - 1} lines)" if text.count("\n") else ""
-            lines.append(f"{section}: {_compact(head, 160)}{more}")
-        return "\n".join(lines) if lines else "no committed context sections"
-
-    def _overview_segments(self) -> str:
-        """声明分段视图（旧格式，sections 缺省时的兑底）。"""
-        rows = self._segments()
-        if not rows:
-            return "no committed segments"
-        segments: dict[int, list[tuple[int, str]]] = {}
-        for _segment_id, ordinal, item_type, text in rows:
-            segments.setdefault(_segment_id, []).append((ordinal, f"{item_type}: {text}"))
-        lines = []
-        for segment_id, items in sorted(segments.items()):
-            seqs = [int(text.split("seq=")[1].split()[0]) for _ordinal, text in items if "seq=" in text]
-            span = f"seq {min(seqs)}..{max(seqs)}" if seqs else "seq -"
-            lines.append(f"segment {segment_id}: {len(items)} items · {span}")
-            for _ordinal, text in items:
-                lines.append(f"  - {_compact(text, 200)}")
+        """最新检查点（Summary 记录）原文的大纲：段名 + 首行 + 行数（与模型看到的摘要同源）。"""
+        record = None
+        summary: Summary | None = None
+        for item in reversed(self._history()):
+            if isinstance(item.part, Summary):
+                record, summary = item, item.part
+                break
+        if record is None or summary is None:
+            return "no compacted summary in the active history"
+        text = summary.text
+        blocks = _split_summary(text)
+        lines = [
+            f"[seq={record.id}] summary until={summary.until} · {len(blocks)} sections · "
+            f"{len(text.splitlines())} lines · {len(text)} chars"
+        ]
+        for name, body in blocks:
+            non_empty = [line for line in body if line.strip()]
+            head = non_empty[0].strip() if non_empty else ""
+            more = f" (+{len(non_empty) - 1} lines)" if len(non_empty) > 1 else ""
+            lines.append(f"{name}: {_compact(head, 160)}{more}")
         return "\n".join(lines)
 
-    def _action_entries(self, args: dict[str, object]) -> str:
-        """一个分段内的条目（光标分页）。"""
-        segment_id = arg_integer(args, "segment_id")
-        if segment_id is None:
-            raise ToolError("entries requires segment_id (from overview)")
-        cursor = arg_integer(args, "cursor") or 0
-        rows = self._segments()
-        seqs = [int(text.split("seq=")[1].split()[0]) for sid, _ordinal, _item_type, text in rows if sid == segment_id and "seq=" in text]
-        if not seqs:
-            raise ToolError(f"segment {segment_id} does not exist or has no anchored items")
-        wanted = set(seqs)
-        matching = [record for record in self._history() if record.id in wanted]
-        window = matching[cursor:cursor + PAGE_SIZE]
-        lines = [entry_one_line(record) for record in window]
-        next_cursor = cursor + len(window)
-        if next_cursor < len(matching):
-            lines.append(f"(cursor={next_cursor}, {len(matching) - next_cursor} more)")
-        return "\n".join(lines) if lines else "(no entries)"
+    def _action_list(self, args: dict[str, object]) -> str:
+        """全部记录的一行式索引（按 seq 升序，分页，带总数）。"""
+        history = self._history()
+        offset = arg_integer(args, "offset") or 0
+        limit = arg_integer(args, "limit")
+        start, size, header = _page_window(len(history), offset, limit, "history")
+        window = history[start : start + size]
+        lines = [header] + [entry_one_line(record) for record in window]
+        return "\n".join(lines)
+
+    def _action_query(self, args: dict[str, object]) -> str:
+        """内容模糊匹配（不区分大小写子串）：命中 seq + 片段，带总数（分页）。"""
+        pattern = arg_string(args, "pattern")
+        if not pattern:
+            raise ToolError("query requires pattern")
+        matches: list[tuple[Record, str]] = []
+        for record in self._history():
+            text = _record_text(record)
+            if text and pattern.lower() in text.lower():
+                matches.append((record, _match_snippet(text, pattern)))
+        offset = arg_integer(args, "offset") or 0
+        limit = arg_integer(args, "limit")
+        start, size, header = _page_window(len(matches), offset, limit, f"query '{pattern}'")
+        window = matches[start : start + size]
+        lines = [header] + [_match_line(record, snippet) for record, snippet in window]
+        return "\n".join(lines)
 
     def _action_entry(self, args: dict[str, object]) -> str:
         """单条原文：seq 必须真实存在；假 seq 返回失败。"""
@@ -192,12 +286,14 @@ class SessionHistoryTool:
             match action:
                 case "overview":
                     return make_result(call, self._action_overview())
-                case "entries":
-                    return make_result(call, self._action_entries(args))
+                case "list":
+                    return make_result(call, self._action_list(args))
+                case "query":
+                    return make_result(call, self._action_query(args))
                 case "entry":
                     return make_result(call, self._action_entry(args))
                 case _:
-                    raise ToolError("action must be overview | entries | entry")
+                    raise ToolError("action must be overview | list | query | entry")
         except (ToolError, ArgsError) as exc:
             return make_result(call, f"session_history failed: {exc}", failed=True)
 

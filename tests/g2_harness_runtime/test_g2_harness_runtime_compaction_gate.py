@@ -2,7 +2,7 @@
 
 import pytest
 
-from g0_core.harness_types.record import Assistant, Completed, Control, Input, Record, TurnEnd
+from g0_core.harness_types.record import Assistant, Completed, Control, Input, Record, Summary, TurnEnd
 from g0_core.harness_types.tool_contract import Call
 from g1_harness_context import compact_if_needed, last_summary
 from g1_harness_storage import Storage
@@ -85,22 +85,29 @@ def test_compaction_session_artifacts_persist_and_query_back(tmp_path) -> None:
         assert compaction.invoke(Call(id="w", name="context", arguments='{"action": "section", "section": "objective", "text": "summarize"}'), None).failed is False  # type: ignore[arg-type]
         assert compaction.invoke(Call(id="a", name="context", arguments='{"action": "section", "section": "completed", "text": "- user asked [seq=2]"}'), None).failed is False  # type: ignore[arg-type]
         assert compaction.invoke(Call(id="c", name="context", arguments='{"action": "commit"}'), None).failed is False  # type: ignore[arg-type]
-        # 用 runner 的落库语义写 Storage：sections + 自动 Focus Index（与 Agent 的 runner 一致）。
+        # 用 runner 的落库语义写 Storage：sections 落 context_sections；定稿文本写成 Summary 记录。
         from g1_harness_tools.context.commit import compile_sections
 
         sections = [(name, draft.text, draft.refs) for name, draft in state.sections.items()]
         storage.add_context_sections(1, 6, sections)
+        summary_text = compile_sections(session_tools)
+        storage.append_turn(1, [Record(id=7, parent_id=6, turn_id=3, part=Summary(until=6, text=summary_text))])
         spec = build_default_toolset_spec(1, storage)
         # 压缩状态来自 Summary：这里直接置 flags 模拟压缩后。
         tools = spec.resolve({FLAG_COMPACTED: True})
         assert [tool.name for tool in tools] == ["goal", "session_history"]
         result = tools[1].invoke(Call(id="q", name="session_history", arguments='{"action": "overview"}'), None)  # type: ignore[arg-type]
         assert result.failed is False
-        # overview 是结构化视图：各 section 摘要行。
-        assert "objective:" in result.output and "completed:" in result.output
-        assert "objective: summarize" in result.output
+        # overview 是 Summary 原文（定稿）的大纲：段名 + 首行 —— 与模型看到的摘要对得上。
+        assert "summary until=6" in result.output
+        assert "Objective: summarize" in result.output
+        assert "Completed: - user asked" in result.output
         result = tools[1].invoke(Call(id="q2", name="session_history", arguments='{"action": "entry", "seq": 2}'), None)  # type: ignore[arg-type]
         assert result.failed is False
         assert result.output.startswith("[seq=2] assistant")
+        listed = tools[1].invoke(Call(id="q3", name="session_history", arguments='{"action": "list", "limit": 3}'), None)  # type: ignore[arg-type]
+        assert "history: 7 total" in listed.output and "[seq=1]" in listed.output
+        queried = tools[1].invoke(Call(id="q4", name="session_history", arguments='{"action": "query", "pattern": "summarize"}'), None)  # type: ignore[arg-type]
+        assert "[seq=7] summary:" in queried.output
     finally:
         storage.close()

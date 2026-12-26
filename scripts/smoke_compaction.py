@@ -297,15 +297,14 @@ def main() -> int:
         for d in declared:
             print(f"  focus#{d.focus_id} [{d.from_seq}, {d.to_seq}) {d.note[:70]}")
 
-        print("== session_history overview（结构化 context 视图）==")
-        rows = [(r.segment_id, r.ordinal, r.item_type, r.text) for r in storage.load_segments(1)]
-        history_tool = SessionHistoryTool(
-            lambda: list(agent.records), lambda: rows,
-            lambda: [(r.section, r.text) for r in storage.load_context_sections(1)],
-        )
+        print("== session_history overview（最新摘要原文的大纲）==")
+        history_tool = SessionHistoryTool(lambda: list(agent.records))
         overview = history_tool.invoke(Call(id="sh1", name="session_history", arguments='{"action": "overview"}'), env)
         print(overview.output)
         assert not overview.failed, "session_history overview 失败"
+        listed = history_tool.invoke(Call(id="sh2", name="session_history", arguments='{"action": "list", "limit": 5}'), env)
+        print("== session_history list（limit=5）==")
+        print(listed.output)
         assert any(d.focus_id is not None and "[cancelled]" in d.note for d in declared), "cancelled 段未进入声明投影"
         assert any(action in ("section", "drop", "commit") for action in calls_seen), "context 工具调用序列为空"
 

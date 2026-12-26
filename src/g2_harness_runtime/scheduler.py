@@ -60,17 +60,10 @@ def build_default_toolset_spec(
     """
 
     def history_loader() -> list[Record]:
+        """当前活动路径的记录：优先 agent 的活 records（turn 进行中还没落盘）。"""
+        if records is not None:
+            return list(records())
         return storage.load_history(agent_id)
-
-    def segments_loader() -> list[tuple[int, int, str, str]]:
-        return [(row.segment_id, row.ordinal, row.item_type, row.text) for row in storage.load_segments(agent_id)]
-
-    def sections_loader() -> list[tuple[str, str]]:
-        """最新检查点的结构化定稿：各 section 文本。"""
-        rows = storage.load_context_sections(agent_id)
-        if not rows:
-            return []
-        return [(row.section, row.text) for row in rows]
 
     budget = options.focus_budget_tools if options is not None else 30
     extend_max = options.focus_extend_tools if options is not None else 20
@@ -92,7 +85,7 @@ def build_default_toolset_spec(
         tools=(),
         extra_tools=(
             GoalTool(storage, agent_id, extend_max=extend_max, head=live_head),
-            SessionHistoryTool(history_loader, segments_loader, sections_loader),
+            SessionHistoryTool(history_loader),
         ),
         gates=(
             ToolGate(name=GOAL_NAME, requires=frozenset(), config_key="goal_tool"),

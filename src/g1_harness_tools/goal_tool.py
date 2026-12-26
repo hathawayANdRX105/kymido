@@ -1,18 +1,18 @@
 """`goal` 工具：双层任务声明 —— 主线目标（goal，同时一个 active）+ 任务焦点（focus）。
 
-模型用它声明「这个会话在做什么」与「当下正在做什么」：
-- `set(title, brief?)`：设主线目标；已有 active 主线时拒绝（先 done 收尾）；
-- `done()`：收尾主线目标（status=done）；
-- `focus(title, brief?)`：声明新焦点：旧 active 焦点自动封口
-  （status=superseded，to_seq 封到当前 head），并写一条切换记录；
-- `switch(focus_id, reason)`：切回某个未完成焦点：同样封口当前焦点并写
-  切换记录（从什么切到什么、为什么）；
+模型用它声明「这个会话在做什么」与「当下正在做什么」（8 个 action，无重复）：
+- `set(title, brief?)`：设主线目标；已有 active 主线时拒绝（先 complete 收尾）；
+- `focus(title, brief?)` / `focus(id, reason)`：聚焦 —— 给 title 开新焦点（旧
+  active 焦点自动 superseded 并写切换记录）；给 id 切回未完成焦点（必须带
+  reason，写切换记录）；
 - `finish(id)`：完成一个焦点（status=done）；
+- `cancel(id, reason)`：取消一个开错的焦点（软删：cancelled 行 + cancel 记录）；
 - `extend(count?)`：给当前 active 焦点一次性延长工具调用预算（每个焦点只能一次，
-  count 0..extend_max，落一条 item_type="extend" 的语言行）；
+  count 0..extend_max，落一条 item_type="extend" 的行）；
 - `complete`：终止 turn 并收尾主线目标（= 原来的 complete_task：最终报告放在
   同一响应正文；没有 active 目标时也允许，只表示 turn 完成）；
-- `list`：列主线目标与焦点栈。
+- `edit(id, title?, brief?)`：改主线（id=0）或焦点行的标题/简介；
+- `list(limit?, offset?)`：列主线目标与焦点栈（分页，带总数）。
 
 落库复用 segments 表：goal 行与 focus 行用 item_type 区分（goal 单行、focus
 多行），切换记录是 (item_type="switch", text="switch: <旧> -> <新> because
@@ -37,14 +37,13 @@ GOAL_NAME = "goal"
 
 GOAL_DESCRIPTION = (
     "Declare the two-layer task state of this conversation: the main goal and\n"
-    "the current focus. Actions:\n"
-    "- set(title, brief?): set the session's main goal; rejected when one is\n"
-    "  already active (call done first).\n"
-    "- done: close the main goal as done.\n"
-    "- focus(title, brief?): declare a new focus; the previous active focus is\n"
-    "  automatically superseded (pinned to the current head) with a switch note.\n"
-    "- switch(focus_id, reason): resume an unfinished focus; the current focus\n"
-    "  is superseded the same way, and a switch note is recorded.\n"
+    "the current focus. Actions (8):\n"
+    "- set(title, brief?): set the session's main goal; rejected while one is\n"
+    "  active (finish the turn with complete first).\n"
+    "- focus(title?, brief?, id?, reason?): make a focus active. With title:\n"
+    "  declare a new focus, superseding the current active one (switch note\n"
+    "  recorded). With id: resume that unfinished focus; reason is required\n"
+    "  and recorded.\n"
     "- finish(id): mark one focus done.\n"
     "- extend(count?): extend the budget of the current active focus once (0..20\n"
     "  more tool calls); a second extend on the same focus is refused.\n"
@@ -54,10 +53,8 @@ GOAL_DESCRIPTION = (
     "  focus; only the given fields change, the rest is kept.\n"
     "- cancel(id, reason): cancel a mistaken focus (soft delete): the row is\n"
     "  marked focus[cancelled] and a cancel note (switch form) is recorded; the\n"
-    "  seq range still reaches compaction as a closed, cancelled segment so the\n"
-    "  handoff sees the work was tried and dropped. The main goal cannot be\n"
-    "  cancelled (close it with done); done or superseded focuses are refused.\n"
-    "- delete(id): alias of cancel without a reason.\n"
+    "  seq range still reaches compaction as a closed, cancelled segment. The\n"
+    "  main goal cannot be cancelled; done or superseded focuses are refused.\n"
     "- list(limit?, offset?): show the main goal and the focus stack, paginated\n"
     "  (limit/offset over focuses, id ascending); the output states the total\n"
     "  count.\n"
@@ -89,12 +86,11 @@ class GoalTool:
     risk = Risk.WRITE
     parameters = Parameters(
         properties=(
-            Property("action", Kind.STRING, "set | done | focus | switch | finish | extend | complete | edit | cancel | delete | list", enum_values=("set", "done", "focus", "switch", "finish", "extend", "complete", "edit", "cancel", "delete", "list")),
-            Property("title", Kind.STRING, "goal or focus title, for actions set / focus / edit"),
-            Property("brief", Kind.STRING, "one-line brief, for actions set / focus / edit"),
-            Property("focus_id", Kind.INTEGER, "1-based id of an unfinished focus, for actions switch / finish"),
-            Property("id", Kind.INTEGER, "0 = main goal, 1.. = focus id, for actions edit / cancel / delete"),
-            Property("reason", Kind.STRING, "why the switch or the cancel happens, for actions switch / cancel"),
+            Property("action", Kind.STRING, "set | focus | finish | extend | complete | edit | cancel | list", enum_values=("set", "focus", "finish", "extend", "complete", "edit", "cancel", "list")),
+            Property("title", Kind.STRING, "goal or focus title, for actions set / focus (new) / edit"),
+            Property("brief", Kind.STRING, "one-line brief, for actions set / focus (new) / edit"),
+            Property("id", Kind.INTEGER, "focus id (1..) for actions focus (resume) / finish / cancel / edit; 0 = main goal for edit"),
+            Property("reason", Kind.STRING, "why the focus is resumed or cancelled, for actions focus (with id) / cancel"),
             Property("count", Kind.INTEGER, "extra tool calls to add to the current focus, for action extend (0..extend_max)"),
             Property("limit", Kind.INTEGER, "how many focuses to list, for action list (omit = all)"),
             Property("offset", Kind.INTEGER, "first focus index to list, 0-based, for action list"),
@@ -195,26 +191,15 @@ class GoalTool:
         return None
 
     def _action_set(self, args: dict[str, Any]) -> str:
-        """设主线目标：已有 active 主线时拒绝（先 done 收尾）。"""
+        """设主线目标：已有 active 主线时拒绝（先 complete 收尾）。"""
         if self._active_goal() is not None:
-            raise ToolError("a main goal is already active; call done first")
+            raise ToolError("a main goal is already active; finish the turn with complete first")
         title = arg_string(args, "title")
         if not title:
             raise ToolError("set requires title")
         row = _render_row(ITEM_GOAL, STATUS_ACTIVE, title, arg_string(args, "brief") or "")
         segment_id = self._append_rows([(ITEM_GOAL, row, None)])
         return f"goal set: {title} (segment {segment_id})"
-
-    def _action_done(self) -> str:
-        """收尾主目标：active goal 行的 text 标记为 done（重写一行）。"""
-        active = self._active_goal()
-        if active is None:
-            raise ToolError("no active main goal; call set first")
-        text, _until = active
-        done_row = text.replace(f"[{STATUS_ACTIVE}]", f"[{STATUS_DONE}]", 1)
-        self._append_rows([(ITEM_GOAL, done_row, self._head())])
-        title = self._parse_goal_title(text)
-        return f"goal done: {title}"
 
     def _parse_goal_title(self, text: str) -> str:
         """从 goal 行文本取标题（`goal[status] 标题 | 简介` 的标题段）。"""
@@ -234,10 +219,13 @@ class GoalTool:
         return None
 
     def _action_focus(self, args: dict[str, Any]) -> str:
-        """声明新焦点：旧 active 焦点自动封口并写切换记录。"""
+        """聚焦：title 开新焦点；id + reason 切回未完成焦点（都封口当前 active 并写切换记录）。"""
+        row_id = arg_integer(args, "id")
+        if row_id is not None:
+            return self._resume_focus(row_id, arg_string(args, "reason"))
         title = arg_string(args, "title")
         if not title:
-            raise ToolError("focus requires title")
+            raise ToolError("focus requires title (new focus) or id (resume a focus)")
         head = self._head()
         old = self._supersede_active_focus(head)
         row = _render_row(ITEM_FOCUS, STATUS_ACTIVE, title, arg_string(args, "brief") or "")
@@ -247,14 +235,10 @@ class GoalTool:
         segment_id = self._append_rows(batch)
         return f"focus set: {title}" + (f" (previous focus {old} superseded)" if old else "") + f" (segment {segment_id})"
 
-    def _action_switch(self, args: dict[str, Any]) -> str:
-        """切回一个未完成焦点：封口当前焦点并写切换记录（含原因）。"""
-        focus_id = arg_integer(args, "focus_id")
-        reason = arg_string(args, "reason")
-        if focus_id is None:
-            raise ToolError("switch requires integer focus_id")
+    def _resume_focus(self, focus_id: int, reason: str | None) -> str:
+        """切回一个未完成焦点：封口当前焦点并写切换记录（必须给原因）。"""
         if not reason:
-            raise ToolError("switch requires reason")
+            raise ToolError("resuming a focus requires reason")
         rows = self._focus_rows()
         target = self._focus_by_id(rows, focus_id)
         if target is None:
@@ -262,6 +246,8 @@ class GoalTool:
         _id, status, title, _until = target
         if status == STATUS_DONE:
             raise ToolError(f"focus {focus_id} ({title}) is already done")
+        if status == STATUS_CANCELLED:
+            raise ToolError(f"focus {focus_id} ({title}) is cancelled")
         head = self._head()
         old = self._supersede_active_focus(head)
         batch: list[tuple[str, str, int | None]] = [
@@ -276,9 +262,9 @@ class GoalTool:
 
     def _action_finish(self, args: dict[str, Any]) -> str:
         """完成一个焦点（status=done，封到当前 head）。"""
-        focus_id = arg_integer(args, "focus_id")
+        focus_id = arg_integer(args, "id")
         if focus_id is None:
-            raise ToolError("finish requires integer focus_id")
+            raise ToolError("finish requires integer id (1.. = focus)")
         rows = self._focus_rows()
         target = self._focus_by_id(rows, focus_id)
         if target is None:
@@ -333,7 +319,7 @@ class GoalTool:
                 return parsed[3]
         return ""
 
-    def _action_cancel(self, args: dict[str, Any], require_reason: bool) -> str:
+    def _action_cancel(self, args: dict[str, Any]) -> str:
         """取消一个开错的焦点（软删）：行标记 focus[cancelled]，行不物理删。
 
         落库是 append-only：取消 = 追加一行 cancelled 文本 + 一条 switch 形式的
@@ -346,8 +332,8 @@ class GoalTool:
         if row_id is None:
             raise ToolError("cancel requires integer id (1.. = focus)")
         if row_id == 0:
-            raise ToolError("the main goal cannot be cancelled; close it with done")
-        if require_reason and not reason:
+            raise ToolError("the main goal cannot be cancelled; close it with complete")
+        if not reason:
             raise ToolError("cancel requires reason")
         rows = self._focus_rows()
         target = self._focus_by_id(rows, row_id)
@@ -361,7 +347,7 @@ class GoalTool:
         if status == STATUS_CANCELLED:
             raise ToolError(f"focus {row_id} ({title}) is already cancelled")
         head = self._head()
-        why = reason or "(no reason given)"
+        why = reason
         self._append_rows([
             (ITEM_FOCUS, _render_row(ITEM_FOCUS, STATUS_CANCELLED, title, ""), head),
             (ITEM_SWITCH, f"cancel: {title} because {why}", head),
@@ -469,28 +455,22 @@ class GoalTool:
             match action:
                 case "set":
                     return make_result(call, self._action_set(args))
-                case "done":
-                    return make_result(call, self._action_done())
                 case "focus":
                     return make_result(call, self._action_focus(args))
-                case "switch":
-                    return make_result(call, self._action_switch(args))
                 case "finish":
                     return make_result(call, self._action_finish(args))
-                case "edit":
-                    return make_result(call, self._action_edit(args))
-                case "cancel":
-                    return make_result(call, self._action_cancel(args, require_reason=True))
-                case "delete":
-                    return make_result(call, self._action_cancel(args, require_reason=False))
                 case "extend":
                     return make_result(call, self._action_extend(args))
                 case "complete":
                     return make_result(call, self._action_complete())
+                case "edit":
+                    return make_result(call, self._action_edit(args))
+                case "cancel":
+                    return make_result(call, self._action_cancel(args))
                 case "list":
                     return make_result(call, self._action_list(args))
                 case _:
-                    raise ToolError("action must be set | done | focus | switch | finish | extend | complete | edit | cancel | delete | list")
+                    raise ToolError("action must be set | focus | finish | extend | complete | edit | cancel | list")
         except (ToolError, ArgsError) as exc:
             return make_result(call, f"goal failed: {exc}", failed=True)
 
@@ -563,7 +543,7 @@ def focus_budget_reason(
     warn = (
         f"focus budget exhausted: focus {fid} ({title}) has used {used} tool calls "
         f"(budget {total}). Split the work and move on: call goal(action=\"focus\", title=...) for the next "
-        "sub-task (call goal(action=\"finish\", focus_id=...) first if this focus is done)."
+        "sub-task (call goal(action=\"finish\", id=...) first if this focus is done)."
     )
     if extended:
         warn += " The one-time extend was already used: you MUST split the work into the next focus now."

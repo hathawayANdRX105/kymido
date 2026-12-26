@@ -54,3 +54,25 @@ def drop(session_tools: CompactionSessionTools, args: dict[str, object]) -> str:
         raise ToolError(f"section {name} is not written (nothing to drop)")
     del session_tools.state.sections[name]
     return f"{name} dropped"
+
+
+def show(session_tools: CompactionSessionTools, args: dict[str, object]) -> str:
+    """查看已经组成的上下文内容：给 section 返回该段全文；不给则列出全部已写段。"""
+    name = arg_string(args, "section")
+    drafts = session_tools.state.sections
+    if name is not None:
+        if name not in SECTIONS:
+            raise ToolError(f"section must be one of: {', '.join(SECTIONS)}")
+        draft = drafts.get(name)
+        if draft is None:
+            raise ToolError(f"section {name} is not written yet")
+        return draft.text
+    if not drafts:
+        return "(no sections written yet)"
+    blocks: list[str] = []
+    for section in SECTIONS:
+        draft = drafts.get(section)
+        if draft is None:
+            continue
+        blocks.append(f"[{section}] ({len(draft.text.splitlines())} lines)\n{draft.text}")
+    return "\n\n".join(blocks)

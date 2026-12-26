@@ -85,6 +85,23 @@ def test_section_write_rewrite_and_drop() -> None:
     assert result.failed and "non-empty" in result.output
 
 
+def test_show_lists_written_sections_and_one_section() -> None:
+    """show：查看已组成的上下文内容——不给 section 列全部已写段；给 section 返回该段全文。"""
+    tool = _tool()
+    env = None
+    assert "no sections written" in tool.invoke(_call("show"), env).output  # type: ignore[attr-defined]
+    assert tool.invoke(_call("section", section="objective", text="fix the bug"), env).failed is False  # type: ignore[attr-defined]
+    assert tool.invoke(_call("section", section="completed", text="- read a.py"), env).failed is False  # type: ignore[attr-defined]
+    everything = tool.invoke(_call("show"), env)  # type: ignore[attr-defined]
+    assert everything.failed is False
+    assert "[objective]" in everything.output and "fix the bug" in everything.output
+    assert "[completed]" in everything.output and "- read a.py" in everything.output
+    one = tool.invoke(_call("show", section="objective"), env)  # type: ignore[attr-defined]
+    assert one.failed is False and one.output == "fix the bug"
+    missing = tool.invoke(_call("show", section="decisions"), env)  # type: ignore[attr-defined]
+    assert missing.failed and "not written yet" in missing.output
+
+
 def test_section_seq_and_focus_ref_validation() -> None:
     """假 [seq=N] / [focus=K] 整段拒绝并指出具体哪个；修复后通过可 commit。"""
     tool = _tool(declared=(DeclaredSegment(from_seq=1, to_seq=3, note="refactor config", focus_id=1),))
