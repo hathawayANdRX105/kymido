@@ -24,6 +24,7 @@ class FocusGuard:
     """focus 预算阶段：`status()` 有返回（拒绝文本）时拦下非 goal 调用。"""
 
     def __init__(self, status: Callable[[], str | None] | None = None) -> None:
+        """status 是预算检查回调（返回拒绝文本或 None）；None 表示不做预算检查。"""
         self._status = status
 
     def run(self, call: Call, ctx: CallContext) -> Call | Rejected:

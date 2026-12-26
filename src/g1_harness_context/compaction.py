@@ -36,6 +36,7 @@ SessionRunner = Callable[..., "Summary | None"]
 
 
 def _ratio_with_incoming(history: Sequence[Record], incoming_tokens: int, options: Options) -> float:
+    """窗口占比：可见历史 + 待发送 input 的 token 估算 / 窗口大小；窗口为 0 时 0。"""
     if options.window_tokens == 0:
         return 0.0
     used = stage0_budget.estimate_visible_tokens(history) + incoming_tokens

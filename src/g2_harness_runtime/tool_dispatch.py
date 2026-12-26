@@ -15,8 +15,7 @@ from g0_core.harness_types.tool_contract import Call, Env, Kind, Result, Tool
 from g1_harness_tools.common.args import drop_omitted_optional
 from .middleware.contract import CallContext, Rejected, Stage
 from .middleware.loop_guard import LoopGuard
-from .middleware.pipeline import default_stages, run_pipeline
-from .middleware.risk_guard import RiskGuard
+from .middleware.pipeline import run_pipeline
 
 
 def _matches_kind(kind: Kind, items: Kind | None, enum_values: tuple[str, ...], value: object) -> bool:

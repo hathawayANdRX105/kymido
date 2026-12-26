@@ -28,29 +28,33 @@ class _StubTool:
         return Result(call.id, f"args={call.arguments}", failed=False)
 
 
-def _help(args: str = "{}") -> Result:
+def _help(args: str = '{"action":"list"}') -> Result:
     """调用 help（带两个工具绑上去）。"""
     tool = HelpTool()
     tool.bind((_StubTool("alpha", "First tool does alpha things. More detail here."), _StubTool("beta", "Beta is second.")))
     return tool.invoke(Call(id="h", name=HELP_NAME, arguments=args), Env("."))
 
 
-def test_help_lists_all_tools_and_describes_one() -> None:
-    """help() 列全部工具的一句话说明；help(tool=…) 给完整描述 + 参数表；未知工具报错。"""
+def test_help_list_and_query() -> None:
+    """action=list 列全部工具的一句话说明；action=query 给完整描述 + 参数表；未知工具报错。"""
     overview = _help()
     assert overview.failed is False
+    assert "tools (2):" in overview.output
     assert "- alpha: First tool does alpha things." in overview.output
     assert "- beta: Beta is second." in overview.output
-    full = _help('{"tool":"alpha"}')
+    full = _help('{"action":"query","tool":"alpha"}')
     assert full.failed is False
     assert "First tool does alpha things. More detail here." in full.output
     assert "limit (integer, optional)" in full.output
-    bad = _help('{"tool":"nope"}')
+    bad = _help('{"action":"query","tool":"nope"}')
     assert bad.failed and "unknown tool" in bad.output and "alpha, beta" in bad.output
+    # query 缺 tool、未知 action 都报错。
+    assert _help('{"action":"query"}').failed
+    assert _help('{"action":"nope"}').failed
 
 
 def test_help_accepts_blank_arguments_as_empty_object() -> None:
-    """无参调用 arguments 传空串 "" 也当 {}（空 = 没传，不是解析失败）。"""
+    """arguments 传空串 "" 也当 {}：action 缺省按 list 处理（空 = 没传，不是解析失败）。"""
     assert _help("").failed is False
     assert "alpha" in _help("").output
 

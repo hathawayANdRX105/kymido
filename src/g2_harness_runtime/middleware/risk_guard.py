@@ -16,6 +16,7 @@ class RiskGuard:
     """
 
     def __init__(self, internal_allowlist: tuple[str, ...] | None = None) -> None:
+        """internal_allowlist 是内部会话可用工具名；None 表示不做白名单校验。"""
         self._internal_allowlist = frozenset(internal_allowlist) if internal_allowlist is not None else None
 
     def run(self, call: Call, ctx: CallContext) -> Call | Rejected:

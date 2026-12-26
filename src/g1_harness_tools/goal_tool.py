@@ -40,7 +40,7 @@ GOAL_DESCRIPTION = (
     "no other tool there; it closes the target and the active focus. "
     "action=focus_next with title (and optional brief) moves to the next focus and supersedes the previous active one. "
     "Each focus has a budget of tool calls; when it runs out, move on with focus_next, or call action=focus_extend once "
-    "per focus (count 0..20 extra tool calls, omitted means the maximum). "
+    "per focus (count 0..__EXTEND_MAX__ extra tool calls, omitted means the maximum). "
     "action=show lists the target and the most recent focuses (limit defaults to 20, offset counts back from the "
     "newest; the output states the total). "
     "Example: {\"action\":\"set\",\"title\":\"fix the login timeout\"}, then "
@@ -104,8 +104,9 @@ class GoalTool:
         self._agent_id = agent_id
         self._extend_max = extend_max
         self._head_fn = head
-        # 描述里的 extend 上限跟着配置走（Options.focus_extend_tools）。
-        self.description = GOAL_DESCRIPTION.replace("0..20", f"0..{extend_max}")
+        # 描述里的 extend 上限跟着配置走（Options.focus_extend_tools）：
+        # 描述里有 JSON 花括号，不能用 str.format，用占位替换。
+        self.description = GOAL_DESCRIPTION.replace("__EXTEND_MAX__", str(extend_max))
 
     # ---- 落库辅助 ----
     def _head(self) -> int:

@@ -58,7 +58,6 @@ from . import checkpointing, compaction_session
 from .checkpointing import Frame as CheckpointFrame
 from .completion import (
     COMPLETE_ACCEPTED,
-    COMPLETE_TASK_NAME,
     MAX_PROTOCOL_CORRECTIONS,
     MAX_TRANSIENT_RETRIES,
     REMINDER_BATCH_REJECTED,
@@ -288,6 +287,7 @@ def _parse_focus_title(text: str) -> str | None:
 
 
 def _now_ms() -> int:
+    """当前毫秒时间戳（记录 created_at 用）。"""
     return int(time.time() * 1000)
 
 
@@ -300,6 +300,7 @@ def _model_failure_text(exc: ModelCallError) -> str:
 
 
 def _next_seq(current: int, seen: int) -> int:
+    """下一个可用序号：取 current 与 seen + 1 的较大者（恢复时推进 next_id）。"""
     return max(current, seen + 1)
 
 
@@ -320,6 +321,7 @@ class Agent:
     """会话记录历史 + 驱动它的状态机循环。"""
 
     def __init__(self, agent_id: int) -> None:
+        """构造一个空会话（IDLE、无记录）；storage 由调度层注入。"""
         self.id = agent_id
         self.records: list[Record] = []
         self.next_id = 1

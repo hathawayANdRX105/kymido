@@ -35,6 +35,7 @@ class LoopGuard:
     """
 
     def __init__(self, window: int = 8, max_repeats: int = 2, max_failure_retries: int = 2) -> None:
+        """window 是滑动窗口长度；max_repeats 是成功签名允许的重复次数；失败重试单独计。"""
         self._window = window
         self._max_repeats = max_repeats
         self._max_failure_retries = max_failure_retries

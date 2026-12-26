@@ -331,4 +331,5 @@ def _full_text(record: Record) -> str:
 
 
 def _dumps(value: object) -> str:
+    """紧凑 JSON 序列化（引用列表落库用）。"""
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))

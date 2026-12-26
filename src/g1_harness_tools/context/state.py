@@ -10,7 +10,7 @@ id——假引用在写入时就失败，模型可重试修。
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from g0_core.harness_types.record import Record
 from g0_core.harness_types.tool_contract import Result
@@ -87,6 +87,7 @@ class CompactionState:
     __slots__ = ("sections", "committed", "round_failures")
 
     def __init__(self) -> None:
+        """初始空草稿：没有 section、未 commit、无本轮失败。"""
         self.sections: dict[str, SectionDraft] = {}
         self.committed: bool = False
         # 本轮（自上次 begin_round 起）的动作失败结果；commit 握手按「最终轮无失败」放行。
@@ -123,6 +124,7 @@ class CompactionSessionTools:
         declared: tuple[DeclaredSegment, ...] = (),
         valid_focus_ids: tuple[int, ...] = (),
     ) -> None:
+        """state 是共享草稿；history/compactable_until 用于锚点校验，declared 是声明段。"""
         self.state = state
         self.history = history
         self.compactable_until = compactable_until

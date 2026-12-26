@@ -15,7 +15,7 @@ from g1_model_request.upstream import (
     append_auth_and_custom_headers,
     build_models_url,
     build_probe_url,
-    headers_from_settings,
+    headers_from_settings,  # noqa: F401 - 经本模块 re-export，monitor_service 从这里 import
 )
 
 DEFAULT_TIMEOUT_SECONDS = 15.0

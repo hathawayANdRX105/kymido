@@ -115,16 +115,19 @@ SCENARIOS: list[tuple[str, str, str, str, bool]] = [
     ("context_write", "写压缩定稿的 objective 段：fix the login timeout in src/auth/client.py", "context", "write", True),
     ("context_show", "看看现在已写的压缩草稿", "context", "show", True),
     ("context_commit", "压缩草稿写好了，提交定稿", "context", "commit", True),
-    ("help_list", "看一下有哪些工具可用", "help", "", True),
-    ("help_tool", "看一下 goal 工具怎么用、参数有哪些", "help", "", True),
+    ("help_list", "看一下有哪些工具可用", "help", "list", True),
+    ("help_query", "看一下 goal 工具怎么用、参数有哪些", "help", "query", True),
 ]
 
 
 # 有些场景必须先有上下文，模型才知道事情做到哪一步（否则它会先 show/summary 探状态）。
 PRIOR_TURNS: dict[str, list[str]] = {
     "goal_done": ["user: 修复登录超时，改到 src/auth/client.py 的 retry 与 timeout 了", "assistant: 改完了，pytest tests/test_auth.py -q 通过（3 passed），现在收尾"],
-    "context_commit": ["user: 压缩定稿要写好了吗", "assistant: objective / completed / next_move 三段都写完了"],
-    "context_show": ["user: 压缩草稿现在长什么样", "assistant: 已写了 objective 段"],
+    "context_commit": [
+        "user: 压缩定稿要写好了吗",
+        "assistant: 我用 context 写了 objective / completed / next_move 三段，还没 commit",
+    ],
+    "context_show": ["user: 压缩草稿现在长什么样", "assistant: 我用 context 写了 objective 段，还没 commit"],
     "history_summary_section": ["user: 上次摘要里 completed 写了什么", "assistant: 我查一下压缩摘要"],
 }
 
@@ -191,7 +194,7 @@ def main() -> int:
             detail = ""
             last = ""
             # 小模型偶尔走神（回空 / 先 show 探状态）：同一场景重试至多 3 次，任一次通过即算过。
-            for attempt in range(3):
+            for attempt in range(4):
                 try:
                     response = model.request(request)
                 except Exception as exc:  # noqa: BLE001

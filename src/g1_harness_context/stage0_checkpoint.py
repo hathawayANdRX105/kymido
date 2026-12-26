@@ -43,6 +43,7 @@ def _truncate_utf8(text: str, cap: int) -> str:
 
 
 def _append_entry(out: list[str], prefix: str, text: str, cap: int) -> None:
+    """向渲染结果追加「前缀 + 截断文本 + 空行」三行（S4 折叠复用）。"""
     out.append(prefix)
     out.append(_truncate_utf8(text, cap))
     out.append("\n")
