@@ -206,12 +206,6 @@ class GoalTool:
         rows = self._focus_rows()
         return (max(fid for fid, _s, _t, _u in rows) + 1) if rows else 1
 
-    def _focus_by_id(self, rows: list[tuple[int, str, str, int | None]], focus_id: int) -> tuple[int, str, str, int | None] | None:
-        """按 1 起 id 取 focus 行。"""
-        if focus_id < 1 or focus_id > len(rows):
-            return None
-        return rows[focus_id - 1]
-
     # ---- 动作 ----
     def _active_goal(self) -> tuple[str, int | None] | None:
         """最后一条 goal 行的状态：active 时返回 (文本, until)，否则 None。
