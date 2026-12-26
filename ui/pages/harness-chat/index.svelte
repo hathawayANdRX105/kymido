@@ -164,18 +164,11 @@
 			targetId = session.session_id
 			loadedSessionId = session.session_id
 			harnessSessionState.markRunning(session.session_id, true)
-			await chat.send(text, session.session_id, session.cwd, (stopReason) => {
-				if (stopReason === 'end_turn') {
-					harnessSessionState.markStopped(session.session_id, 'completed')
-				} else if (stopReason === 'failed' || stopReason === 'refusal') {
-					harnessSessionState.markStopped(session.session_id, 'failed')
-				} else if (stopReason === 'cancelled') {
-					harnessSessionState.markStopped(session.session_id, 'cancelled')
-				} else if (stopReason === 'max_turn_requests') {
-					harnessSessionState.markStopped(session.session_id, 'max_iters')
-				} else if (stopReason === 'final_missing') {
-					harnessSessionState.markStopped(session.session_id, 'final_missing')
-				}
+			await chat.send(text, session.session_id, session.cwd, () => {
+				// 终态以拉取的后端快照为准：这里只撤销乐观 running，
+				// 终态词（completed / failed / …）由 refresh 后的 lastStop 带回，
+				// 前端不再自己把 wire 词翻成 status 词（两套词表本来就不一致）。
+				harnessSessionState.markStopped(session.session_id)
 				if (harnessSessionState.selectedId === session.session_id && !harnessSessionState.creating) {
 					void harnessSessionState.acknowledge(session.session_id)
 					void chat.syncMetadata(session.session_id)

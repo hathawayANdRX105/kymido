@@ -6,7 +6,6 @@ import { channelModelConfig, type ChannelModel, type HarnessModelView } from '$a
 import type {
 	ChatStreamEvent,
 	HarnessHistoryMessage,
-	HarnessSessionStatus,
 	HarnessSessionSummary,
 	ThinkingLevel,
 } from '$api'
@@ -379,15 +378,9 @@ export function contextLabel(value: number): string {
 	return `${Number((value / 1000).toFixed(2))}k`
 }
 
-/** Archive membership overrides status; active rows display the backend lifecycle state unchanged. */
-export function sessionRowStatus(
-	status: HarnessSessionStatus,
-	archived: boolean,
-): HarnessSessionStatus {
-	return archived ? 'archived' : status
-}
+/** Archive membership overrides status: views.session_row 已优先返回 archived，
+ *  行状态一律直接采用后端快照，前端不再自行归一。 */
 
-/** 会话列表的经过时间：不足一天用 5m / 1h24m，超过一天只显示天数。 */
 /** 会话列表的经过时间：只显示最高单位的数值与单位（33m / 1h / 2d）。 */
 export function formatSessionAge(ms: number | null, now = Date.now()): string {
 	if (!ms) return ''

@@ -133,7 +133,7 @@
 	const effortLevels = $derived(effortsForModel(current?.model.efforts ?? []))
 	let effortPreview = $state<ThinkingLevel | null>(null)
 	const effortLevel = $derived(
-		effortPreview ?? effectiveThinking(current?.model.efforts ?? [], harnessModelState.selected.thinking),
+		effortPreview ?? effectiveThinking(current?.model.efforts ?? [], harnessModelState.active.thinking),
 	)
 
 	function commitEffort(level: ThinkingLevel): void {
@@ -168,7 +168,7 @@
 		const { key, model } = card.source
 		const efforts = effortsForModel(model.efforts)
 		const thinking = isSelected(card)
-			? effectiveThinking(model.efforts, harnessModelState.selected.thinking)
+			? effectiveThinking(model.efforts, harnessModelState.active.thinking)
 			: (efforts[efforts.length - 1] ?? DEFAULT_THINKING)
 		harnessModelState.select(key, model.model, thinking)
 		searching = false
@@ -621,7 +621,7 @@
 		<span
 			class="shrink-0 rounded-full border border-border/60 bg-muted/40 px-1.5 py-0.5 text-[0.58rem] leading-none tracking-wide text-muted-foreground"
 		>
-			{t(`harness.models.thinking_level.${harnessModelState.selected.thinking}`)}
+			{t(`harness.models.thinking_level.${harnessModelState.active.thinking}`)}
 		</span>
 	</Button>
 {/snippet}

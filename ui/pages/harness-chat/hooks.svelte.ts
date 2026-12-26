@@ -105,17 +105,21 @@ export class HarnessChatStore {
 		transport.setSession?.(sessionId, cwd)
 		// 选择随每次发送带上；设置面板可能刚改过，不能只在建连时取一次。
 		if (transport instanceof HarnessTransport) {
-			// 与 combo 展示一致：没有显式选择时使用 current 的回落模型。
+			// 每个会话用它自己的选择：首次发送时把当时的默认选择快照给它。
+			harnessModelState.bindSession(sessionId)
+			const active = harnessModelState.active
 			const current = harnessModelState.current
-			transport.selection = current
-				? {
-					model: current.model.model,
-					thinking: effectiveThinking(
-						sortEfforts(current.model.efforts),
-						harnessModelState.selected.thinking,
-					),
-					context_window: current.model.context_window,
+			transport.selection = active.model
+				? current && current.model.model === active.model
+					? {
+						model: current.model.model,
+						thinking: effectiveThinking(
+							sortEfforts(current.model.efforts),
+							active.thinking,
+						),
+						context_window: current.model.context_window,
 					}
+					: { model: active.model, thinking: active.thinking, context_window: 0 }
 				: null
 		}
 		return transport
@@ -150,11 +154,15 @@ export class HarnessChatStore {
 		this.running = false
 		this.error = null
 		this.loading = false
+		// 草稿态回到全局默认选择，不改写任何会话自己的那份。
+		harnessModelState.unbindSession()
 	}
 
 	/** 切换到目标会话。若该会话正在后台运行或已缓存，直接展示其状态；否则从后端加载历史。 */
 	async load(sessionId: string): Promise<void> {
 		this.activeSessionId = sessionId
+		// 菜单与发送跟随该会话自己的模型选择（首次进入时快照当时的默认选择）。
+		harnessModelState.bindSession(sessionId)
 		const state = this.getOrCreateState(sessionId)
 		this.syncVisible(sessionId)
 
@@ -400,6 +408,7 @@ export class HarnessChatStore {
 		this.running = false
 		this.loading = false
 		this.error = null
+		harnessModelState.unbindSession()
 	}
 	private apply(sessionId: string, id: string, event: ChatStreamEvent): void {
 		const state = this.sessions.get(sessionId)

@@ -14,7 +14,6 @@ import {
 	messagesFromHistory,
 	modelConfigFields,
 	selectableThinkingLevels,
-	sessionRowStatus,
 	sortEfforts,
 	splitSessionsByDirectory,
 } from './view_model.js'
@@ -370,15 +369,6 @@ describe('聊天流有序 parts', () => {
 		expect(missingFinal?.parts).toEqual([
 			{ id: expect.any(String), type: 'text', text: '准备中。', seq: 2 },
 		])
-	})
-})
-
-describe('会话行状态投影', () => {
-	it('运行时会话无论是否选中都显示绿色', () => {
-		expect(sessionRowStatus('running', false)).toBe('running')
-		expect(sessionRowStatus('completed', false)).toBe('completed')
-		expect(sessionRowStatus('failed', false)).toBe('failed')
-		expect(sessionRowStatus('running', true)).toBe('archived')
 	})
 })
 

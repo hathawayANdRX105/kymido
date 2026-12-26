@@ -15,10 +15,10 @@ import {
 	harnessUnarchiveSession,
 	harnessUnpinSession,
 	onSessionCleared,
-	type HarnessSessionStatus,
 	type HarnessSessionSummary,
 } from '$api'
 import { harnessChatStore } from './hooks.svelte.js'
+import { harnessModelState } from './model_state.svelte.js'
 import { transcriptTransition } from './transcript_transition.svelte.js'
 
 class HarnessSessionState {
@@ -113,7 +113,7 @@ class HarnessSessionState {
 		)
 	}
 
-	markStopped(sessionId: string, _status: HarnessSessionStatus): void {
+	markStopped(sessionId: string): void {
 		// 终态以后端快照为准；这里只撤销乐观 running，随后由 refresh 拉取真实状态。
 		this.pendingRunning.delete(sessionId)
 	}
@@ -150,6 +150,8 @@ class HarnessSessionState {
 		this.homePath = ''
 		this.error = null
 		this.pendingRunning.clear()
+		// 跨账号残留：草稿态选择一并回到全局默认。
+		harnessModelState.unbindSession()
 	}
 
 	/** 没有选中会话或处于新建草稿态时创建一个会话，并返回它。 */
@@ -212,6 +214,8 @@ class HarnessSessionState {
 			}
 			this.creating = false
 			this.selectedId = forked
+			// 新会话继承源会话自己的模型选择（必须在 load 快照默认选择之前写入）。
+			harnessModelState.forkSelection(sessionId, forked)
 			void this.refresh()
 			// 等淡出结束并加载完新会话历史后再淡入，重渲染全程不可见。
 			await fade
@@ -226,6 +230,8 @@ class HarnessSessionState {
 	async remove(sessionId: string): Promise<void> {
 		await this.run(async () => {
 			await harnessDeleteSession(sessionId)
+			// 会话没了，它自己那份选择也一并丢掉，避免下次同 id 命中残留。
+			harnessModelState.dropSelection(sessionId)
 			if (this.selectedId === sessionId) this.selectedId = null
 		})
 	}
