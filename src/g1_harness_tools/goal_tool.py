@@ -31,21 +31,20 @@ from g1_harness_tools.common.results import make_result
 GOAL_NAME = "goal"
 
 GOAL_DESCRIPTION = (
-    "Declare the task state of this conversation: the target (the one long-term\n"
-    "objective) and the focus (the current sub-task; just switch it as you go).\n"
-    "Actions:\n"
-    "- set(title, brief?): set the session's target; rejected while one is active\n"
-    "  (finish the turn with done, or cancel it first).\n"
-    "  update(title?, brief?): rename or re-brief the active target.\n"
-    "  cancel: give up the active target (soft: marks it cancelled).\n"
-    "  done: finish the turn now (same role as complete_task: put the final report\n"
-    "  in the same response's text); closes the target and the active focus.\n"
-    "  show(limit?, offset?): show the target and the most recent focuses (limit\n"
-    "  defaults to 10, offset counts back from the newest); states the total.\n"
-    "- focus_next(title, brief?): move to the next focus; the previous active\n"
-    "  focus is superseded and a switch note is recorded.\n"
-    "- focus_extend(count?): once-per-focus extend the current focus's tool-call\n"
-    "  budget (0..20 more calls; omit = max).\n"
+    "Track what this session is working on: one long-term target and the current sub-task focus. "
+    "Call it when the work starts and whenever the work moves to a different sub-task. "
+    "Use action=set with title (and optional brief) to set the target; it is rejected while a target is already active, "
+    "so finish the turn with action=done or give it up with action=cancel first. "
+    "action=update changes the target's title and/or brief, and action=cancel cancels the active target. "
+    "action=done finishes the turn now, like complete_task: put the final report in the same response's text and call "
+    "no other tool there; it closes the target and the active focus. "
+    "action=focus_next with title (and optional brief) moves to the next focus and supersedes the previous active one. "
+    "Each focus has a budget of tool calls; when it runs out, move on with focus_next, or call action=focus_extend once "
+    "per focus (count 0..20 extra tool calls, omitted means the maximum). "
+    "action=show lists the target and the most recent focuses (limit defaults to 20, offset counts back from the "
+    "newest; the output states the total). "
+    "Example: {\"action\":\"set\",\"title\":\"fix the login timeout\"}, then "
+    "{\"action\":\"focus_next\",\"title\":\"read the auth client\"}, and {\"action\":\"done\"} with the final report."
 )
 
 ITEM_GOAL = "goal"
@@ -322,16 +321,16 @@ class GoalTool:
         return [f"[{status}] {title}" for _fid, status, title in visible[-limit:]]
 
     def _action_show(self, args: dict[str, Any]) -> str:
-        """show：主线目标 + 最近 limit 条焦点（默认 10）；offset 从最新一条往回跳。"""
+        """show：主线目标 + 最近 limit 条焦点（默认 20）；offset 从最新一条往回跳。"""
         limit = arg_integer(args, "limit")
         offset = arg_integer(args, "offset") or 0
         if limit is not None and limit < 0:
             raise ToolError("show limit must be >= 0")
         if offset < 0:
             raise ToolError("show offset must be >= 0")
-        return self.list_text(limit=10 if limit is None else limit, offset=offset)
+        return self.list_text(limit=20 if limit is None else limit, offset=offset)
 
-    def list_text(self, limit: int | None = 10, offset: int = 0) -> str:
+    def list_text(self, limit: int | None = 20, offset: int = 0) -> str:
         """主线目标 + 最近 focus 窗口（id 升序展示；limit=None 全量；带总数）。
 
         `offset` 从最新一条往回跳：offset=0 是最近 limit 条；offset=10 是再往前 limit 条。

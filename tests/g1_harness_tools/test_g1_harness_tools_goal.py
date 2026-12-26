@@ -156,7 +156,7 @@ def test_done_closes_target_and_active_focus(storage: Storage) -> None:
 
 
 def test_show_lists_target_and_recent_focuses_with_total(storage: Storage) -> None:
-    """show：target 行 + 最近 limit 条 focus（默认 10）；offset 从最新往回跳；带总数；负数拒绝。"""
+    """show：target 行 + 最近 limit 条 focus（默认 20）；offset 从最新往回跳；带总数；负数拒绝。"""
     _seed_history(storage, 12, 4)
     tool = GoalTool(storage, 12)
     env = Env(cwd=".")
@@ -167,7 +167,7 @@ def test_show_lists_target_and_recent_focuses_with_total(storage: Storage) -> No
         assert tool.invoke(_call("focus_next", title=name), env).failed is False
     full = tool.invoke(_call("show"), env).output
     assert "target: target[active] main" in full
-    assert "focus: 4 total (showing 1-4 of 4; limit 10, offset 0)" in full
+    assert "focus: 4 total (showing 1-4 of 4; limit 20, offset 0)" in full
     assert "[superseded] a" in full and "* [active] d" in full
     recent1 = tool.invoke(_call("show", limit=1), env).output
     assert "focus: 4 total (showing 4-4 of 4; limit 1, offset 0)" in recent1

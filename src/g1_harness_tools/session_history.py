@@ -37,18 +37,19 @@ from g1_harness_tools.common.results import make_result
 SESSION_HISTORY_NAME = "session_history"
 
 SESSION_HISTORY_DESCRIPTION = (
-    "Look up the session history by seq (available after a compaction; the live\n"
-    "context keeps only the summary plus recent turns). Actions:\n"
-    "- summary(section?): the latest compaction summary as an outline - the same\n"
-    "  text the model saw as [context summary]: one line per section (name, first\n"
-    "  line, line count); pass section to read that section's full body;\n"
-    "- list(limit?, offset?): one-line index of every record by seq, oldest first,\n"
-    "  paginated; the header states the total count;\n"
-    "- query(pattern, limit?, offset?): case-insensitive substring search over\n"
-    "  record contents (user/assistant/reasoning text, tool calls, tool results,\n"
-    "  summary), like grep; returns matching seqs with a snippet and total count;\n"
-    "- read(seq): the full text of one record by its real seq.\n"
-    "Start with summary or query, then list/read(seq) for the detail."
+    "Look up the session history that compaction has replaced. Available only after a compaction: the live context "
+    "then keeps only the summary and recent turns. "
+    "action=summary returns the latest compaction summary (the same text shown as [context summary]) as an outline, "
+    "one line per section with its first line and line count; pass section to read that section's full body. "
+    "action=list returns a one-line index of every record by seq, oldest first, paginated with limit (default 20) and "
+    "offset; the header states the total count. "
+    "action=query searches record contents (user, assistant and reasoning text, tool calls, tool results, summary) for "
+    "a case-insensitive substring pattern, like grep; pass pattern and optional limit/offset; each match shows its seq "
+    "and a snippet. "
+    "action=read returns the full text of one record by its real seq. "
+    "Example: {\"action\":\"summary\"}, {\"action\":\"query\",\"pattern\":\"timeout\"}, then "
+    "{\"action\":\"read\",\"seq\":42}. "
+    "seq is the record id shown as [seq=N] in the compacted history; a seq that does not exist fails."
 )
 
 PAGE_SIZE = 20
