@@ -79,7 +79,7 @@ def _render_row(item_type: str, status: str, title: str, brief: str) -> str:
 
 
 class GoalTool:
-    """双层任务声明工具：set / done / focus / switch / finish / list。"""
+    """双层任务声明工具（8 动作）：set / focus / finish / extend / complete / edit / cancel / list。"""
 
     name = GOAL_NAME
     description = GOAL_DESCRIPTION
@@ -324,7 +324,7 @@ class GoalTool:
 
         落库是 append-only：取消 = 追加一行 cancelled 文本 + 一条 switch 形式的
         取消记录（'cancel: <标题> because <原因>'，封到当前 head）。主线不许
-        取消（用 done 收尾）；done/superseded 焦点拒绝（保留切换痕迹）。cancelled
+        取消（用 complete 收尾）；done/superseded 焦点拒绝（保留切换痕迹）。cancelled
         行 list 默认不展示，但压缩声明投影必须带上（压缩模型要看到这段工作被取消过）。
         """
         row_id = arg_integer(args, "id")
