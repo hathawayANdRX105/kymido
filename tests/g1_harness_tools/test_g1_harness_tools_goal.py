@@ -113,31 +113,31 @@ def test_focus_next_switches_and_writes_switch_note(storage: Storage) -> None:
     assert switch_rows[0].until_id == 6  # until = 当前 head
 
 
-def test_focus_next_requires_title_or_extend(storage: Storage) -> None:
-    """focus_next 既没有 title 也没有 extend：失败。"""
+def test_focus_next_requires_title(storage: Storage) -> None:
+    """focus_next 没有 title：失败（extend 是单独的 focus_extend 命令）。"""
     _seed_history(storage, 5, 2)
     tool = GoalTool(storage, 5)
     assert tool.invoke(_call("focus_next"), Env(cwd=".")).failed
 
 
 def test_focus_extend_once_and_bounds(storage: Storage) -> None:
-    """focus_next(extend=…)：一次性延长当前焦点预算（0..extend_max）；第二次拒；新焦点重置。"""
+    """focus_extend(count=…)：一次性延长当前焦点预算（0..extend_max）；第二次拒；新焦点重置。"""
     _seed_history(storage, 6, 4)
     tool = GoalTool(storage, 6, extend_max=5)
     env = Env(cwd=".")
-    assert tool.invoke(_call("focus_next", extend=2), env).failed  # 没有 active focus
+    assert tool.invoke(_call("focus_extend", count=2), env).failed  # 没有 active focus
     assert tool.invoke(_call("focus_next", title="alpha"), env).failed is False
-    assert tool.invoke(_call("focus_next", extend=6), env).failed
-    assert tool.invoke(_call("focus_next", extend=-1), env).failed
-    result = tool.invoke(_call("focus_next", extend=3), env)
+    assert tool.invoke(_call("focus_extend", count=6), env).failed
+    assert tool.invoke(_call("focus_extend", count=-1), env).failed
+    result = tool.invoke(_call("focus_extend", count=3), env)
     assert not result.failed and "alpha +3" in result.output
     rows = storage.load_segments(6)
     assert any(row.item_type == "extend" and "extend: alpha +3" in row.text for row in rows)
-    again = tool.invoke(_call("focus_next", extend=2), env)
+    again = tool.invoke(_call("focus_extend", count=2), env)
     assert again.failed and "already extended once" in again.output
     # 下一个焦点可以重新 extend。
     assert tool.invoke(_call("focus_next", title="beta"), env).failed is False
-    assert tool.invoke(_call("focus_next", extend=1), env).failed is False
+    assert tool.invoke(_call("focus_extend", count=1), env).failed is False
 
 
 def test_done_closes_target_and_active_focus(storage: Storage) -> None:

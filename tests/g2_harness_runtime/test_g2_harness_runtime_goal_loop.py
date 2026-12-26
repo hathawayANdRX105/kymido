@@ -130,9 +130,9 @@ def test_focus_budget_guard_blocks_then_extend_once_then_new_focus(tmp_path) -> 
             Response("", tool_calls=(_call("g2", action="focus_next", title="f1"),)),
             Response("", tool_calls=(_bash("b1"),)),  # used 1 <= 1：放行
             Response("", tool_calls=(_bash("b2"),)),  # used 2 > 1：拒绝
-            Response("", tool_calls=(_call("g3", action="focus_next", extend=5),)),  # 一次性延长
+            Response("", tool_calls=(_call("g3", action="focus_extend", count=5),)),  # 一次性延长
             Response("", tool_calls=(_bash("b3"),)),  # used 3 <= 6：放行
-            Response("", tool_calls=(_call("g4", action="focus_next", extend=1),)),  # 第二次 extend 拒绝
+            Response("", tool_calls=(_call("g4", action="focus_extend", count=1),)),  # 第二次 extend 拒绝
             Response("", tool_calls=(_call("g5", action="focus_next", title="f2"),)),  # 新 focus：重置
             Response("", tool_calls=(_bash("b4"),)),  # used 1 <= 1：放行
             Response("report", tool_calls=(_call("g6", action="done"),)),

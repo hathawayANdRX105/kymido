@@ -8,11 +8,11 @@ target 的 5 个命令：
 - `show(limit?, offset?)`：列 target + 最近 limit 条焦点（默认 10，offset 从最新往回跳，带总数）。
 
 focus 只有 1 个命令：
-- `focus_next(title?, brief?, extend?)`：切到下一个焦点（旧 active 自动 superseded，
-  写 switch 记录）；或给 extend（每焦点一次性、0..20）延长当前焦点预算。
+- `focus_next(title, brief?)`：切到下一个焦点（旧 active 自动 superseded，写 switch 记录）；
+- `focus_extend(count?)`：一次性延长当前焦点预算（每焦点一次，count 0..extend_max）。
 
-焦点是状态/记录的转移：create 之后只管切，没有删除/修改/完成命令；预算由
-FocusGuard 管（超预算拒绝非 goal 调用并提醒 focus_next 或 extend）。
+焦点是状态/记录的转移：只管切，没有删除/修改/完成命令；预算由 FocusGuard 管
+（超预算拒绝非 goal 调用并提醒 focus_next 或 focus_extend）。
 落库复用 segments 表：goal 行与 focus 行用 item_type 区分（goal 单行、focus
 多行；文本前缀 goal 显示为 target）；switch 记录是压缩段边界锚点。
 压缩衔接保持「声明优先」：goal/focus 行的 seq 区间直接成为 segments（见
@@ -42,10 +42,10 @@ GOAL_DESCRIPTION = (
     "  in the same response's text); closes the target and the active focus.\n"
     "  show(limit?, offset?): show the target and the most recent focuses (limit\n"
     "  defaults to 10, offset counts back from the newest); states the total.\n"
-    "- focus_next(title?, brief?, extend?): move to the next focus (title given:\n"
-    "  the previous active focus is superseded and a switch note is recorded), or\n"
-    "  once-per-focus extend the current focus's tool-call budget (extend=0..20,\n"
-    "  no title).\n"
+    "- focus_next(title, brief?): move to the next focus; the previous active\n"
+    "  focus is superseded and a switch note is recorded.\n"
+    "- focus_extend(count?): once-per-focus extend the current focus's tool-call\n"
+    "  budget (0..20 more calls; omit = max).\n"
 )
 
 ITEM_GOAL = "goal"
@@ -71,7 +71,7 @@ def _render_row(item_type: str, status: str, title: str, brief: str) -> str:
 
 
 class GoalTool:
-    """任务状态工具：target 的 set/update/cancel/done/show + focus 的 focus_next。"""
+    """任务状态工具：target 的 set/update/cancel/done/show + focus 的 focus_next / focus_extend。"""
 
     name = GOAL_NAME
     description = GOAL_DESCRIPTION
@@ -81,12 +81,12 @@ class GoalTool:
             Property(
                 "action",
                 Kind.STRING,
-                "set | update | cancel | done | show | focus_next",
-                enum_values=("set", "update", "cancel", "done", "show", "focus_next"),
+                "set | update | cancel | done | show | focus_next | focus_extend",
+                enum_values=("set", "update", "cancel", "done", "show", "focus_next", "focus_extend"),
             ),
             Property("title", Kind.STRING, "target title (set / update) or next focus title (focus_next)"),
             Property("brief", Kind.STRING, "one-line brief (set / update / focus_next)"),
-            Property("extend", Kind.INTEGER, "extra tool calls for the current focus, for action focus_next (0..20, one-time)"),
+            Property("count", Kind.INTEGER, "extra tool calls for the current focus, for action focus_extend (0..20, one-time)"),
             Property("limit", Kind.INTEGER, "how many recent focuses to show, for action show (default 10)"),
             Property("offset", Kind.INTEGER, "skip this many of the newest focuses, for action show"),
         ),
@@ -277,13 +277,10 @@ class GoalTool:
         return "done: " + "; ".join(parts)
 
     def _action_focus_next(self, args: dict[str, Any]) -> str:
-        """focus_next：切到下一个焦点（title）；或一次性延长当前焦点预算（extend）。"""
-        extend = arg_integer(args, "extend")
-        if extend is not None:
-            return self._extend_active_focus(extend)
+        """focus_next：切到下一个焦点（旧 active 自动 superseded，写 switch 记录）。"""
         title = arg_string(args, "title")
         if not title:
-            raise ToolError("focus_next requires title (next focus) or extend (more budget)")
+            raise ToolError("focus_next requires title")
         head = self._head()
         old = self._supersede_active_focus(head)
         row = _render_row(ITEM_FOCUS, STATUS_ACTIVE, title, arg_string(args, "brief") or "")
@@ -293,12 +290,13 @@ class GoalTool:
         segment_id = self._append_rows(batch)
         return f"focus set: {title}" + (f" (previous focus {old} superseded)" if old else "") + f" (segment {segment_id})"
 
-    def _extend_active_focus(self, count: int | None) -> str:
-        """一次性延长当前 active 焦点预算（每焦点仅一次）。"""
+    def _action_focus_extend(self, args: dict[str, Any]) -> str:
+        """focus_extend：一次性延长当前 active 焦点预算（每焦点仅一次，count 0..extend_max）。"""
+        count = arg_integer(args, "count")
         if count is None:
             count = self._extend_max
         if count < 0 or count > self._extend_max:
-            raise ToolError(f"focus_next extend must be between 0 and {self._extend_max}")
+            raise ToolError(f"focus_extend count must be between 0 and {self._extend_max}")
         active = self._active_focus()
         if active is None:
             raise ToolError("no active focus to extend")
@@ -307,7 +305,7 @@ class GoalTool:
             [(item_type, text, until) for _sid, _ord, item_type, text, until in self._load_rows()]
         )
         if used:
-            raise ToolError(f"focus {title} was already extended once; call focus_next with the next title")
+            raise ToolError(f"focus {title} was already extended once; call focus_next for the next focus")
         head = self._head()
         self._append_rows([(ITEM_EXTEND, f"extend: {title} +{count}", head)])
         return f"focus extended: {title} +{count} tool calls (one-time use)"
@@ -383,8 +381,10 @@ class GoalTool:
                     return make_result(call, self._action_show(args))
                 case "focus_next":
                     return make_result(call, self._action_focus_next(args))
+                case "focus_extend":
+                    return make_result(call, self._action_focus_extend(args))
                 case _:
-                    raise ToolError("action must be set | update | cancel | done | show | focus_next")
+                    raise ToolError("action must be set | update | cancel | done | show | focus_next | focus_extend")
         except (ToolError, ArgsError) as exc:
             return make_result(call, f"goal failed: {exc}", failed=True)
 
@@ -460,8 +460,8 @@ def focus_budget_reason(
         "for the next focus."
     )
     if extended:
-        warn += " The one-time extend was already used: you MUST move to the next focus now."
+        warn += " The one-time focus_extend was already used: you MUST move to the next focus now."
     else:
-        warn += f" Or call goal(action=\"focus_next\", extend=...) ONCE for up to {extend_max} more tool calls."
+        warn += f" Or call goal(action=\"focus_extend\", count=...) ONCE for up to {extend_max} more tool calls."
     return warn
 

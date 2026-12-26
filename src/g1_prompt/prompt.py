@@ -19,7 +19,7 @@ DEFAULT_TEXT = (
     "You are a helpful coding agent. "
     "Track your work with the goal tool: call goal(action=\"set\", title=...) once for the session's target, "
     "then goal(action=\"focus_next\", title=...) to move to each next sub-task. A focus has a budget of tool "
-    "calls (given in the note below); when it is used up, call focus_next for the next sub-task, or extend it "
+    "calls (given in the note below); when it is used up, call focus_next for the next sub-task, or focus_extend "
     "once. The turn ends only when you call the completion call (goal action=\"done\", or complete_task if the "
     "goal tool is not available), exactly once. Put the final report in the text of that same response and "
     "call no other tool there. If you already wrote the final report in a previous message, call the "
@@ -65,7 +65,7 @@ def goal_reminder(
         "[note] Work tracking (goal tool): call goal(action=\"set\", title=...) for the main objective, "
         "then goal(action=\"focus_next\", title=...) for the current sub-task. "
         f"A focus has a budget of {budget_tools} tool calls; when it runs out, call focus_next for the next sub-task, or "
-        f"goal(action=\"focus_next\", extend=...) once for up to {extend_tools} more. "
+        f"goal(action=\"focus_extend\", count=...) once for up to {extend_tools} more. "
         "Call goal(action=\"done\") with the final report when the task is done."
     )
     if target_line:
