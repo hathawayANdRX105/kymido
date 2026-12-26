@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -206,7 +207,8 @@ def _load_declared_segments(storage: Any, agent_id: int, from_seq: int, to_seq: 
     segments 行是 (item_type, text, until_id)：goal / focus 类型的行按标题最新
     状态各成一个声明段（同一标题的 active/superseded/cancelled 状态行都封到
     同一个 head，投影只保留每标题的最新一行，区间 [prev_until+1, latest.until]），
-    focus 行带焦点 id（1 起，goal 工具 _focus_rows 口径，模型用 [focus=K] 引用），
+    focus 行带**持久**焦点 id（行文本 `focus#N[…]` 里的 N，模型用 [focus=K] 引用；
+    旧行没有 #N 时按标题首现序补派生 id），
     goal 行不带。segment 类型的行（内部会话产物）按出现顺序重建区间。switch 行
     不占区间，只把下一段的起点推到它的 until（切换/取消记录是段边界锚点）。
     until 为 None 的行不携带区间，跳过。范围交集判定用半开区间相交。被取消的
@@ -232,9 +234,10 @@ def _load_declared_segments(storage: Any, agent_id: int, from_seq: int, to_seq: 
             title = _parse_focus_title(row.text)
             if title is None:
                 continue
-            if title not in latest_by_title:
-                title_order.append(title)
-            latest_by_title[title] = (row.until_id, row.text)
+            key = f"__focus__{_focus_id_of(row.text)}" if _focus_id_of(row.text) is not None else title
+            if key not in latest_by_title:
+                title_order.append(key)
+            latest_by_title[key] = (row.until_id, row.text)
             continue
         if row.item_type == "segment" and row.until_id is not None:
             segment_rows.append((row.until_id, row.text))
@@ -251,6 +254,7 @@ def _load_declared_segments(storage: Any, agent_id: int, from_seq: int, to_seq: 
     next_bound = next(bounds_iter, None)
     for title in title_order:
         end, text = latest_by_title[title]
+        persistent = _focus_id_of(text)
         # 当前 active 的焦点一直延伸到本次压缩范围末尾（它的最新一行只记到声明时的 head）。
         if "[active]" in text and end < to_seq:
             end = to_seq
@@ -264,9 +268,10 @@ def _load_declared_segments(storage: Any, agent_id: int, from_seq: int, to_seq: 
             if title.startswith("__goal__"):
                 declared.append(DeclaredSegment(from_seq=start, to_seq=end, note=text))
             else:
+                # focus：id 用行文本里的持久 id；旧行没有 id 时退回「标题首现序」派生的编号。
                 focus_number += 1
                 note = text if len(text) <= 200 else text[:200] + " […truncated]"
-                declared.append(DeclaredSegment(from_seq=start, to_seq=end, note=note, focus_id=focus_number))
+                declared.append(DeclaredSegment(from_seq=start, to_seq=end, note=note, focus_id=persistent if persistent is not None else focus_number))
     for end, text in segment_rows:
         if end <= prev_until:
             continue  # 迟到的低 until 段行（落后于 switch 边界）不重建坏区间。
@@ -278,12 +283,26 @@ def _load_declared_segments(storage: Any, agent_id: int, from_seq: int, to_seq: 
     return tuple(declared)
 
 
+# focus 行文本：`focus#3[active] 标题 | 简介`（持久 id 由 goal 工具写进文本）。
+_FOCUS_ROW = re.compile(r"^focus#(\d+)\[[a-z]+\] ?(.*)$")
+_FOCUS_TITLE = re.compile(r"^focus\[[a-z]+\] ?(.*)$")
+
+
 def _parse_focus_title(text: str) -> str | None:
-    """从 focus 行文本取标题（`focus[status] 标题 | 简介`）；非 focus 行返回 None。"""
-    if not text.startswith("focus["):
+    """从 focus 行文本取标题；非 focus 行返回 None（兼容无 id 的旧行）。"""
+    match = _FOCUS_ROW.match(text)
+    if match is not None:
+        return match.group(2).partition(" | ")[0]
+    legacy = _FOCUS_TITLE.match(text)
+    if legacy is None:
         return None
-    body = text.partition("] ")[2]
-    return body.partition(" | ")[0]
+    return legacy.group(1).partition(" | ")[0]
+
+
+def _focus_id_of(text: str) -> int | None:
+    """focus 行文本里的持久 id（`focus#3[…]`）；旧行没有 id 返回 None。"""
+    match = _FOCUS_ROW.match(text)
+    return int(match.group(1)) if match is not None else None
 
 
 def _now_ms() -> int:

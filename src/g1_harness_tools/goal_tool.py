@@ -17,8 +17,12 @@ entries 里是一条 tool_call/tool_result，focus 行的 until_id 是 record se
 - `focus_next(title, brief?)`：切到下一个焦点（旧 active 自动 superseded，写 switch 记录）；
 - `focus_extend(count?)`：一次性延长当前焦点预算（每焦点一次，count 0..extend_max）。
 
-focus 是线性的、没有 id：同时只有一个 active focus；只管切，没有删除/修改/完成
-命令（要改就切走）。早期做过 focus 栈 + id + switch/edit/cancel，命令数翻倍且互相
+focus 的切换是线性的（同时只有一个 active focus）——但**focus 本身有持久 id**：
+分配后写进 segments 行文本（`focus#3[active] 标题 | 简介`），active / superseded /
+done / cancelled 各行同 id、终生不变，已用过的 id 不重用。压缩投影与 `[focus=K]`
+引用都读这个 id；`show` / reminder 也带 `focus#N` 前缀。旧数据里没有 `#N` 的行按
+「标题首现序」补派生 id，保证历史会话可读。命令面只管切，没有删除/修改/完成命令
+（要改就切走）。早期做过 focus 栈 + id + switch/edit/cancel，命令数翻倍且互相
 重叠，删掉了。预算由 FocusGuard 管（超预算拒绝非 goal 调用并提醒 focus_next 或
 focus_extend；底层只是计数，不改变执行语义）。
 
@@ -30,6 +34,7 @@ focus_extend；底层只是计数，不改变执行语义）。
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from typing import Any
 
@@ -68,14 +73,25 @@ STATUS_SUPERSEDED = "superseded"
 STATUS_CANCELLED = "cancelled"
 
 
-def _render_row(item_type: str, status: str, title: str, brief: str) -> str:
-    """一行 segments 文本：`focus[active] 标题 | 简介`（简介可空）。
+# focus 行的持久 id 写在文本里：`focus#3[active] 标题 | 简介`。id 一旦分配终生
+# 不变（active / superseded / done / cancelled 各行同 id），压缩投影与 [focus=K]
+# 引用都读它。target 行没有 id。
+_FOCUS_ROW = re.compile(r"^focus#(\d+)\[([a-z]+)\] ?(.*)$")
+_FOCUS_ROW_LEGACY = re.compile(r"^focus\[([a-z]+)\] ?(.*)$")
 
-    item_type 是存储用的类型（goal / focus）；文本前缀把 goal 显示成 target。
+
+def _render_row(item_type: str, status: str, title: str, brief: str, focus_id: int | None = None) -> str:
+    """一行 segments 文本：`focus#3[active] 标题 | 简介` / `target[active] 标题 | 简介`。
+
+    focus 行带持久 id（focus_id）；target 行不带。item_type 是存储用的类型
+    （goal / focus），文本前缀把 goal 显示成 target。
     """
-    label = "target" if item_type == ITEM_GOAL else item_type
     body = f"{title} | {brief}".strip(" |")
-    return f"{label}[{status}] {body}"
+    if item_type == ITEM_GOAL:
+        return f"target[{status}] {body}"
+    if focus_id is None:
+        return f"focus[{status}] {body}"
+    return f"focus#{focus_id}[{status}] {body}"
 
 
 class GoalTool:
@@ -141,40 +157,54 @@ class GoalTool:
             for row in self._storage.load_segments(self._agent_id)
         ]
 
-    def _parse_focus(self, text: str) -> tuple[int, str, str, str] | None:
-        """解析 focus 行文本 → (id, status, title, brief)；非 focus 行返回 None。
+    def _parse_focus(self, text: str) -> tuple[int | None, str, str, str] | None:
+        """解析 focus 行文本 → (focus_id, status, title, brief)；非 focus 行返回 None。
 
-        id 是该批内 focus 行的 1 起序号（同一批内唯一，跨批递增由出现顺序保证：
-        切回时模型用 list 里看到的 id）。
+        focus_id 是写进文本的持久 id（`focus#3[active] …`）；旧行没有 id 时返回 None
+        （调用方按出现序补一个派生 id，保证旧数据可读）。
         """
-        if not text.startswith(f"{ITEM_FOCUS}["):
-            return None
-        head, _, tail = text.partition("] ")
-        status = head[len(f"{ITEM_FOCUS}["):]
-        body = tail
+        match = _FOCUS_ROW.match(text)
+        if match is not None:
+            focus_id = int(match.group(1))
+            status = match.group(2)
+            body = match.group(3)
+        else:
+            legacy = _FOCUS_ROW_LEGACY.match(text)
+            if legacy is None:
+                return None
+            focus_id = None
+            status = legacy.group(1)
+            body = legacy.group(2)
         title, _, brief = body.partition(" | ")
-        return (0, status, title, brief)
+        return (focus_id, status, title, brief)
 
     def _focus_rows(self) -> list[tuple[int, str, str, int | None]]:
-        """全部焦点：(id, status, title, until_id)，每个标题一个 id，状态取该标题最新一行。
+        """全部焦点：(focus_id, status, title, until_id)，按 focus_id 升序。
 
-        被取消的标题（status=cancelled）仍占 id，list 默认不展示，声明投影仍带区间。
+        一个焦点终生一个 id（active → superseded / done / cancelled 各行的 id 相同），
+        状态取该 id 的最后一行。旧数据里没有 `#N` 的行按「标题首现序」补派生 id，
+        保证历史会话仍可读。
         """
-        latest: dict[str, tuple[str, int | None]] = {}
-        order: list[str] = []
+        latest: dict[int, tuple[str, str, int | None]] = {}
+        derived: dict[str, int] = {}
+        next_derived = 1
         for _segment_id, _ordinal, item_type, text, until_id in self._load_rows():
             parsed = self._parse_focus(text)
             if parsed is None:
                 continue
-            _id, status, title, _brief = parsed
-            if title not in order:
-                order.append(title)
-            latest[title] = (status, until_id)
-        return [(index + 1, latest[title][0], title, latest[title][1]) for index, title in enumerate(order)]
+            parsed_id, status, title, _brief = parsed
+            if parsed_id is None:
+                if title not in derived:
+                    derived[title] = next_derived
+                    next_derived += 1
+                parsed_id = derived[title]
+            latest[parsed_id] = (status, title, until_id)
+        return [(fid, latest[fid][0], latest[fid][1], latest[fid][2]) for fid in sorted(latest)]
 
-    def _next_focus_id(self, rows: list[tuple[int, str, str, int | None]]) -> int:
-        """下一个焦点 id：现有不同标题数 + 1（1 起，跨批递增）。"""
-        return len(rows) + 1
+    def _next_focus_id(self) -> int:
+        """下一个焦点 id：现有最大 id + 1（从 1 起；已用过的 id 不重用）。"""
+        rows = self._focus_rows()
+        return (max(fid for fid, _s, _t, _u in rows) + 1) if rows else 1
 
     def _focus_by_id(self, rows: list[tuple[int, str, str, int | None]], focus_id: int) -> tuple[int, str, str, int | None] | None:
         """按 1 起 id 取 focus 行。"""
@@ -217,12 +247,15 @@ class GoalTool:
         return "target: (none)" if goal_line is None else f"target: {goal_line}"
 
     def _supersede_active_focus(self, head: int) -> str | None:
-        """把当前 active 焦点封口（superseded，封到 head），返回旧标题；没有返回 None。"""
+        """把当前 active 焦点封口（superseded，封到 head），返回旧标题；没有返回 None。
+
+        写的新行沿用该焦点的持久 id。
+        """
         active = self._active_focus()
         if active is None:
             return None
-        _fid, _status, title, _until = active
-        self._append_rows([(ITEM_FOCUS, _render_row(ITEM_FOCUS, STATUS_SUPERSEDED, title, ""), head)])
+        fid, _status, title, _until = active
+        self._append_rows([(ITEM_FOCUS, _render_row(ITEM_FOCUS, STATUS_SUPERSEDED, title, "", fid), head)])
         return title
 
     # ---- 动作：target 的 set / update / cancel / done / show；focus 只有 focus_next ----
@@ -280,21 +313,26 @@ class GoalTool:
             parts.append(f"target done: {self._parse_goal_title(text)}")
         active_focus = self._active_focus()
         if active_focus is not None:
-            _fid, _status, focus_title, _until = active_focus
-            self._append_rows([(ITEM_FOCUS, _render_row(ITEM_FOCUS, STATUS_DONE, focus_title, ""), head)])
+            fid, _status, focus_title, _until = active_focus
+            self._append_rows([(ITEM_FOCUS, _render_row(ITEM_FOCUS, STATUS_DONE, focus_title, "", fid), head)])
             parts.append(f"focus done: {focus_title}")
         if not parts:
             return "done: no active target or focus; turn complete"
         return "done: " + "; ".join(parts)
 
     def _action_focus_next(self, args: dict[str, Any]) -> str:
-        """focus_next：切到下一个焦点（旧 active 自动 superseded，写 switch 记录）。"""
+        """focus_next：切到下一个焦点（旧 active 自动 superseded，写 switch 记录）。
+
+        新焦点分配一个持久 id（现有最大 id + 1），写进行文本；之后它的
+        superseded / done / cancelled 行都用同一个 id，压缩投影按 id 引用。
+        """
         title = arg_string(args, "title")
         if not title:
             raise ToolError("focus_next requires title")
         head = self._head()
         old = self._supersede_active_focus(head)
-        row = _render_row(ITEM_FOCUS, STATUS_ACTIVE, title, arg_string(args, "brief") or "")
+        focus_id = self._next_focus_id()
+        row = _render_row(ITEM_FOCUS, STATUS_ACTIVE, title, arg_string(args, "brief") or "", focus_id)
         batch: list[tuple[str, str, int | None]] = [(ITEM_FOCUS, row, head)]
         if old is not None:
             batch.append((ITEM_SWITCH, f"switch: {old} -> {title} because focus next", head))
@@ -326,11 +364,11 @@ class GoalTool:
         return [(fid, status, title) for fid, status, title, _until in self._focus_rows() if status != STATUS_CANCELLED]
 
     def recent_focus_lines(self, limit: int = 10) -> list[str]:
-        """最近 limit 个焦点（id 升序尾部）的一行式文本：`[status] title`。"""
+        """最近 limit 个焦点（id 升序尾部）的一行式文本：`focus#3 [active] title`。"""
         visible = self._visible_focus_rows()
         if limit <= 0:
             return []
-        return [f"[{status}] {title}" for _fid, status, title in visible[-limit:]]
+        return [f"focus#{fid} [{status}] {title}" for fid, status, title in visible[-limit:]]
 
     def _action_show(self, args: dict[str, Any]) -> str:
         """show：主线目标 + 最近 limit 条焦点（默认 20）；offset 从最新一条往回跳。"""
@@ -367,9 +405,9 @@ class GoalTool:
                 )
             else:
                 lines.append(f"focus: {total} total (limit {limit}, offset {offset}; empty)")
-        for _fid, status, title in window:
+        for fid, status, title in window:
             marker = "*" if status == STATUS_ACTIVE else " "
-            lines.append(f"{marker} [{status}] {title}")
+            lines.append(f"{marker} focus#{fid} [{status}] {title}")
         return "\n".join(lines)
 
     # ---- Tool 契约 ----

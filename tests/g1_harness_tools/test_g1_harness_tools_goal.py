@@ -168,18 +168,18 @@ def test_show_lists_target_and_recent_focuses_with_total(storage: Storage) -> No
     full = tool.invoke(_call("show"), env).output
     assert "target: target[active] main" in full
     assert "focus: 4 total (showing 1-4 of 4; limit 20, offset 0)" in full
-    assert "[superseded] a" in full and "* [active] d" in full
+    assert "focus#1 [superseded] a" in full and "* focus#4 [active] d" in full
     recent1 = tool.invoke(_call("show", limit=1), env).output
     assert "focus: 4 total (showing 4-4 of 4; limit 1, offset 0)" in recent1
-    assert "* [active] d" in recent1 and "[superseded] a" not in recent1
+    assert "* focus#4 [active] d" in recent1 and "focus#1" not in recent1
     older = tool.invoke(_call("show", limit=1, offset=1), env).output
     assert "focus: 4 total (showing 3-3 of 4; limit 1, offset 1)" in older
-    assert "[superseded] c" in older
+    assert "focus#3 [superseded] c" in older
     empty = tool.invoke(_call("show", limit=5, offset=5), env).output
     assert "focus: 4 total" in empty and "empty" in empty
     assert tool.invoke(_call("show", limit=-1), env).failed
     assert tool.invoke(_call("show", offset=-1), env).failed
-    assert tool.recent_focus_lines(2) == ["[superseded] c", "[active] d"]
+    assert tool.recent_focus_lines(2) == ["focus#3 [superseded] c", "focus#4 [active] d"]
 
 
 def test_declared_projection_covers_focus_segments(storage: Storage) -> None:
@@ -202,3 +202,40 @@ def test_declared_projection_covers_focus_segments(storage: Storage) -> None:
     beta = next(d for d in declared if "beta" in d.note)
     alpha = next(d for d in declared if "alpha" in d.note)
     assert alpha.to_seq == 8 and beta.from_seq == 9 and beta.to_seq == 10
+
+
+def test_focus_ids_are_persistent_and_never_reused(storage: Storage) -> None:
+    """focus id 写进行文本、终生不变：superseded/done 行沿用同一 id；不同焦点递增不重用。"""
+    from g0_core.harness_types.record import Assistant as _A
+    from g0_core.harness_types.record import Input as _I
+
+    _seed_history(storage, 16, 4)
+    tool = GoalTool(storage, 16)
+    env = Env(cwd=".")
+    assert tool.invoke(_call("focus_next", title="alpha"), env).failed is False
+    # 推进 head，让每个焦点拿到不同区间（否则同一 head 上的切换会塌成一段）。
+    storage.append_turn(16, [Record(id=5, parent_id=4, turn_id=3, part=_I("more")), Record(id=6, parent_id=5, turn_id=3, part=_A("out"))])
+    assert tool.invoke(_call("focus_next", title="beta"), env).failed is False
+    storage.append_turn(16, [Record(id=7, parent_id=6, turn_id=4, part=_I("more")), Record(id=8, parent_id=7, turn_id=4, part=_A("out"))])
+    rows = storage.load_segments(16)
+    texts = [row.text for row in rows if row.item_type == "focus"]
+    # alpha: active#1 → superseded#1；beta: active#2。
+    assert "focus#1[active] alpha" in texts
+    assert "focus#1[superseded] alpha" in texts
+    assert "focus#2[active] beta" in texts
+    assert tool.invoke(_call("done"), env).failed is False
+    texts = [row.text for row in storage.load_segments(16) if row.item_type == "focus"]
+    assert "focus#2[done] beta" in texts
+    # 新焦点拿 #3，不重用 #1/#2。
+    assert tool.invoke(_call("focus_next", title="gamma"), env).failed is False
+    texts = [row.text for row in storage.load_segments(16) if row.item_type == "focus"]
+    assert "focus#3[active] gamma" in texts
+    # 声明投影带持久 id。
+    from g2_harness_runtime.agent_loop import _load_declared_segments
+
+    # 声明投影里的 id 就是行文本里的持久 id（focus#1 / focus#2 在旧区间里）。
+    declared = _load_declared_segments(storage, 16, 1, 8)
+    ids = {d.focus_id for d in declared if d.focus_id is not None}
+    assert ids == {1, 2}
+    notes = " ".join(d.note for d in declared)
+    assert "focus#1[superseded] alpha" in notes and "focus#2[done] beta" in notes
