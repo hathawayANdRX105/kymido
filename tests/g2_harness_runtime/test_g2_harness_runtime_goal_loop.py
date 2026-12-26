@@ -234,3 +234,21 @@ def test_session_history_unlocked_after_compaction_is_dispatched(tmp_path) -> No
         assert any("no committed" in output or "objective" in output.lower() for output in outputs)
     finally:
         storage.close()
+
+
+def test_goal_reminder_lists_recent_focuses_from_storage(tmp_path) -> None:
+    """reminder 从 storage 的 segments 取最近 focus 行并列出（含 id/状态/标题）。"""
+    from g1_harness_tools.goal_tool import GoalTool
+
+    storage = Storage.open(str(tmp_path / "sessions.db"))
+    try:
+        env = Env(".")
+        assert GoalTool(storage, 1).invoke(_call("f0", action="focus", title="earlier work"), env).failed is False
+        agent = _agent(storage)
+        model = _ScriptModel([Response("report", tool_calls=(_call("g1", action="complete"),))])
+        reason = agent.run(model, [_EchoTool()], "hi", Observer(), Control(), env)
+        assert isinstance(reason, Completed)
+        system = model.requests[0].system
+        assert "Recent focuses" in system and "focus 1: [active] earlier work" in system
+    finally:
+        storage.close()

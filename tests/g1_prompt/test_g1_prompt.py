@@ -68,3 +68,18 @@ def test_goal_reminder_only_when_goal_not_recently_used() -> None:
     for i in range(12):
         many.append(Record(3 + i, 2 + i, 1, call(f"b{i}", "bash")))
     assert goal_reminder(many, budget_tools=30, extend_tools=20, interval=12) is not None
+
+
+def test_goal_reminder_lists_recent_focuses() -> None:
+    """reminder 带最近 focus 行（id/状态/标题），供 switch/finish 选 id。"""
+    from g1_prompt import goal_reminder
+
+    note = goal_reminder(
+        [], budget_tools=30, extend_tools=20,
+        recent_focuses=["focus 1: [done] old", "focus 2: [active] now"],
+    )
+    assert note is not None
+    assert "Recent focuses" in note and "- focus 2: [active] now" in note and "- focus 1: [done] old" in note
+    # 没有 recent_focuses：不带该块。
+    plain = goal_reminder([], budget_tools=30, extend_tools=20)
+    assert plain is not None and "Recent focuses" not in plain

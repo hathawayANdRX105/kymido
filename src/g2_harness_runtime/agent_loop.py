@@ -670,11 +670,18 @@ class Agent:
             # goal/focus 条件提醒（每 turn 现拼，不写 records）：有 goal 工具、且还没声明过
             # goal 或距上次 goal 调用已过 interval 个工具调用时补一行。
             if any(tool.name == GOAL_NAME for tool in ctx.sent_tools):
+                recent: list[str] = []
+                if self.storage is not None:
+                    try:
+                        recent = GoalTool(self.storage, self.id).recent_focus_lines(10)
+                    except Exception:  # noqa: BLE001 - 提醒读不到 focus 列表不影响请求
+                        recent = []
                 note = goal_reminder(
                     self.records,
                     budget_tools=self.context_options.focus_budget_tools,
                     extend_tools=self.context_options.focus_extend_tools,
                     interval=self.context_options.goal_reminder_interval,
+                    recent_focuses=recent,
                 )
                 if note is not None and note not in system_prompt:
                     system_prompt = f"{system_prompt}\n\n{note}"

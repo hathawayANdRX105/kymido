@@ -253,3 +253,24 @@ def test_goal_complete_closes_goal_and_active_focus(storage: Storage) -> None:
     rows = storage.load_segments(11)
     assert any(row.item_type == "goal" and "[done]" in row.text for row in rows)
     assert any(row.item_type == "focus" and "[done]" in row.text and "sub" in row.text for row in rows)
+
+
+def test_goal_list_paginates_with_total_count(storage: Storage) -> None:
+    """list(limit, offset)：焦点按 id 升序分页，输出总数；负数拒绝；limit=0 空页也带总数。"""
+    _seed_history(storage, 12, 4)
+    tool = GoalTool(storage, 12)
+    env = Env(cwd=".")
+    for name in ("a", "b", "c"):
+        assert tool.invoke(_call("focus", title=name), env).failed is False
+    full = tool.invoke(_call("list"), env).output
+    assert "focus: 3 total" in full and "focus 1: [superseded] a" in full and "focus 3: [active] c" in full
+    page = tool.invoke(_call("list", limit=1, offset=1), env).output
+    assert "focus: 3 total (offset 1, limit 1; showing 2-2)" in page
+    assert "focus 2: [superseded] b" in page and "focus 1:" not in page and "focus 3:" not in page
+    empty = tool.invoke(_call("list", limit=5, offset=5), env).output
+    assert "focus: 3 total" in empty and "empty page" in empty
+    assert tool.invoke(_call("list", limit=-1), env).failed
+    assert tool.invoke(_call("list", offset=-1), env).failed
+    # recent_focus_lines：最近 10 个（id 升序尾部），不含 cancelled。
+    recent = tool.recent_focus_lines(2)
+    assert recent == ["focus 2: [superseded] b", "focus 3: [active] c"]

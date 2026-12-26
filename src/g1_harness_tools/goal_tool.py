@@ -58,7 +58,9 @@ GOAL_DESCRIPTION = (
     "  handoff sees the work was tried and dropped. The main goal cannot be\n"
     "  cancelled (close it with done); done or superseded focuses are refused.\n"
     "- delete(id): alias of cancel without a reason.\n"
-    "- list: show the main goal and the focus stack.\n"
+    "- list(limit?, offset?): show the main goal and the focus stack, paginated\n"
+    "  (limit/offset over focuses, id ascending); the output states the total\n"
+    "  count.\n"
 )
 
 ITEM_GOAL = "goal"
@@ -94,6 +96,8 @@ class GoalTool:
             Property("id", Kind.INTEGER, "0 = main goal, 1.. = focus id, for actions edit / cancel / delete"),
             Property("reason", Kind.STRING, "why the switch or the cancel happens, for actions switch / cancel"),
             Property("count", Kind.INTEGER, "extra tool calls to add to the current focus, for action extend (0..extend_max)"),
+            Property("limit", Kind.INTEGER, "how many focuses to list, for action list (omit = all)"),
+            Property("offset", Kind.INTEGER, "first focus index to list, 0-based, for action list"),
         ),
         required=("action",),
     )
@@ -404,26 +408,55 @@ class GoalTool:
             return "complete: no active goal or focus; turn complete"
         return "complete: " + "; ".join(parts)
 
-    def list_text(self) -> str:
-        """主目标 + 焦点栈概览文本（list 动作与压缩状态块共用）。"""
+    def _visible_focus_rows(self) -> list[tuple[int, str, str]]:
+        """可展示的焦点（id 升序）：cancelled 默认不展示（噪音），区间仍进压缩投影。"""
+        return [(fid, status, title) for fid, status, title, _until in self._focus_rows() if status != STATUS_CANCELLED]
+
+    def recent_focus_lines(self, limit: int = 10) -> list[str]:
+        """最近 limit 个焦点（id 升序尾部）的一行式文本：`focus <id>: [status] title`。"""
+        visible = self._visible_focus_rows()
+        if limit <= 0:
+            return []
+        return [f"focus {fid}: [{status}] {title}" for fid, status, title in visible[-limit:]]
+
+    def _action_list(self, args: dict[str, Any]) -> str:
+        """list：主目标 + 焦点栈，limit/offset 分页（输出带总数）。"""
+        limit = arg_integer(args, "limit")
+        offset = arg_integer(args, "offset") or 0
+        if limit is not None and limit < 0:
+            raise ToolError("list limit must be >= 0")
+        if offset < 0:
+            raise ToolError("list offset must be >= 0")
+        return self.list_text(limit=limit, offset=offset)
+
+    def list_text(self, limit: int | None = None, offset: int = 0) -> str:
+        """主目标 + 焦点栈概览文本（list 动作与压缩状态块共用）。
+
+        focus 行按 id 升序；limit/offset 分页（limit=None 全量），输出带总数量。
+        """
         lines: list[str] = []
         goal_line: str | None = None
         for _segment_id, _ordinal, item_type, text, _until in self._load_rows():
             if item_type == ITEM_GOAL:
                 goal_line = text
-        if goal_line is None:
-            lines.append("goal: (none)")
-        else:
-            lines.append(f"goal: {goal_line}")
-        focus_rows = self._focus_rows()
-        if not focus_rows:
+        lines.append("goal: (none)" if goal_line is None else f"goal: {goal_line}")
+        visible = self._visible_focus_rows()
+        if not visible:
             lines.append("focus: (none)")
+            return "\n".join(lines)
+        total = len(visible)
+        start = max(0, offset)
+        window = visible[start:] if limit is None else visible[start : start + max(0, limit)]
+        if limit is None:
+            head = f"focus: {total} total"
+        elif window:
+            head = f"focus: {total} total (offset {start}, limit {limit}; showing {start + 1}-{start + len(window)})"
         else:
-            for fid, status, title, _until in focus_rows:
-                if status == STATUS_CANCELLED:
-                    continue  # cancelled 默认不展示（噪音），区间仍进压缩投影。
-                marker = "*" if status == STATUS_ACTIVE else " "
-                lines.append(f"{marker} focus {fid}: [{status}] {title}")
+            head = f"focus: {total} total (offset {start}, limit {limit}; empty page)"
+        lines.append(head)
+        for fid, status, title in window:
+            marker = "*" if status == STATUS_ACTIVE else " "
+            lines.append(f"{marker} focus {fid}: [{status}] {title}")
         return "\n".join(lines)
 
     # ---- Tool 契约 ----
@@ -455,7 +488,7 @@ class GoalTool:
                 case "complete":
                     return make_result(call, self._action_complete())
                 case "list":
-                    return make_result(call, self.list_text())
+                    return make_result(call, self._action_list(args))
                 case _:
                     raise ToolError("action must be set | done | focus | switch | finish | extend | complete | edit | cancel | delete | list")
         except (ToolError, ArgsError) as exc:

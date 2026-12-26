@@ -40,10 +40,12 @@ def goal_reminder(
     budget_tools: int,
     extend_tools: int,
     interval: int = 12,
+    recent_focuses: Sequence[str] = (),
 ) -> str | None:
     """goal/focus 条件提醒：还没调用过 goal、或距上次 goal 调用已过 interval 个工具调用时返回一行。
 
-    返回 None 表示不需要提醒（刚调过 goal）。提醒文本说明机制与数值（预算多少、能延多少）。
+    返回 None 表示不需要提醒（刚调过 goal）。提醒文本说明机制与数值（预算多少、能延多少）；
+    `recent_focuses` 是最近 10 个焦点的行（来自 goal 列表），列出来供 switch/finish 选 id。
     """
     goal_calls = 0
     tool_calls_since = 0
@@ -58,13 +60,18 @@ def goal_reminder(
             tool_calls_since += 1
     if goal_calls > 0 and tool_calls_since < interval:
         return None
-    return (
+    text = (
         "[note] Work tracking (goal tool): call goal(action=\"set\", title=...) for the main objective, "
         "then goal(action=\"focus\", title=...) for the current sub-task. "
         f"A focus has a budget of {budget_tools} tool calls; when it runs out, open the next focus, or "
         f"goal(action=\"extend\", count=...) once for up to {extend_tools} more. "
         "Call goal(action=\"complete\") with the final report when the task is done."
     )
+    if recent_focuses:
+        text += "\nRecent focuses (use their ids with goal switch/finish/edit):\n" + "\n".join(
+            f"- {line}" for line in recent_focuses
+        )
+    return text
 
 
 def render_with_compaction_note(text: str, view: View) -> str:
