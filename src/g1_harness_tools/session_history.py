@@ -209,7 +209,7 @@ class SessionHistoryTool:
             Property("limit", Kind.INTEGER, "page size, for actions list / query (default 20)"),
             Property("offset", Kind.INTEGER, "row offset for pagination, 0-based, for actions list / query"),
             Property("pattern", Kind.STRING, "case-insensitive substring to search for, for action=query"),
-            Property("seq", Kind.INTEGER, "the real seq of one history entry, for action=entry"),
+            Property("seq", Kind.INTEGER, "the real seq of one history record, for action=read"),
         ),
         required=("action",),
     )
@@ -309,7 +309,7 @@ class SessionHistoryTool:
 
 
 def _full_text(record: Record) -> str:
-    """单条记录的全文渲染（entry 动作）。"""
+    """单条记录的全文渲染（read 动作）。"""
     match record.part:
         case ToolCallPart(call):
             return f"[seq={record.id}] tool {call.name}\narguments: {call.arguments}"
