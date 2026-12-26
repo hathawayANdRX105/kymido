@@ -7,7 +7,7 @@ section 是九枚举之一（SECTIONS）；写 = 新建或整段覆盖（后写�
 from __future__ import annotations
 
 from g0_core.harness_types.tool_contract import ToolError
-from g1_harness_tools.common.args import arg_string
+from g1_harness_tools.common.args import arg_boolean, arg_string
 
 from .state import SECTIONS, SectionDraft, CompactionSessionTools
 
@@ -57,7 +57,12 @@ def drop(session_tools: CompactionSessionTools, args: dict[str, object]) -> str:
 
 
 def show(session_tools: CompactionSessionTools, args: dict[str, object]) -> str:
-    """查看已经组成的上下文内容：给 section 返回该段全文；不给则列出全部已写段。"""
+    """查看已经组成的上下文内容：compiled 看编译后的定稿；给 section 看该段全文；否则列出全部已写段。"""
+    if arg_boolean(args, "compiled"):
+        from .commit import compile_sections
+
+        text = compile_sections(session_tools)
+        return text if text else "(no sections written yet)"
     name = arg_string(args, "section")
     drafts = session_tools.state.sections
     if name is not None:

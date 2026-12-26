@@ -17,11 +17,11 @@ _GOAL_TOOL = "goal"
 
 DEFAULT_TEXT = (
     "You are a helpful coding agent. "
-    "Track your work with the goal tool: call goal(action=\"set\", title=...) once for the session's main "
-    "objective, then goal(action=\"focus\", title=...) for each sub-task you are on; when a sub-task is done "
-    "call goal(action=\"finish\", focus_id=...). A focus has a budget of tool calls (given in the note below); "
+    "Track your work with the goal tool: call goal(action=\"target\", title=...) once for the session's target, "
+    "then goal(action=\"focus_next\", title=...) for each sub-task you are on; when a sub-task is done "
+    "call goal(action=\"focus_complete\", id=...). A focus has a budget of tool calls (given in the note below); "
     "when it is used up, split the work and open the next focus, or extend it once. "
-    "The turn ends only when you call the completion call (goal action=\"complete\", or complete_task if the "
+    "The turn ends only when you call the completion call (goal action=\"target_complete\", or complete_task if the "
     "goal tool is not available), exactly once. Put the final report in the text of that same response and "
     "call no other tool there. If you already wrote the final report in a previous message, call the "
     "completion call with no extra text."
@@ -61,11 +61,11 @@ def goal_reminder(
     if goal_calls > 0 and tool_calls_since < interval:
         return None
     text = (
-        "[note] Work tracking (goal tool): call goal(action=\"set\", title=...) for the main objective, "
-        "then goal(action=\"focus\", title=...) for the current sub-task. "
+        "[note] Work tracking (goal tool): call goal(action=\"target\", title=...) for the main objective, "
+        "then goal(action=\"focus_next\", title=...) for the current sub-task. "
         f"A focus has a budget of {budget_tools} tool calls; when it runs out, open the next focus, or "
-        f"goal(action=\"extend\", count=...) once for up to {extend_tools} more. "
-        "Call goal(action=\"complete\") with the final report when the task is done."
+        f"goal(action=\"focus_extend\", count=...) once for up to {extend_tools} more. "
+        "Call goal(action=\"target_complete\") with the final report when the task is done."
     )
     if recent_focuses:
         text += "\nRecent focuses (use their ids with goal switch/finish/edit):\n" + "\n".join(

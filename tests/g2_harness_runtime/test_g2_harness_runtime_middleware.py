@@ -195,12 +195,12 @@ def test_loop_guard_and_context_edit_actions_interact() -> None:
         return dispatch(call(**args), (tool,), ctx, env, stages)
 
     # 同一 section 同一文本连写三次：第三次被拦（签名相同）。
-    assert run(action="section", section="objective", text="v1").failed is False
-    assert run(action="section", section="objective", text="v1").failed is False
-    third = run(action="section", section="objective", text="v1")
+    assert run(action="write", section="objective", text="v1").failed is False
+    assert run(action="write", section="objective", text="v1").failed is False
+    third = run(action="write", section="objective", text="v1")
     assert third.failed and "loop detected" in third.output
     # 换文本（重写）签名不同：放行，不算循环。
-    rewrite = run(action="section", section="objective", text="v2")
+    rewrite = run(action="write", section="objective", text="v2")
     assert rewrite.failed is False, rewrite.output
     state = tool._session_tools.state
     assert state.sections["objective"].text == "v2"

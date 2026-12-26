@@ -82,8 +82,8 @@ def test_compaction_session_artifacts_persist_and_query_back(tmp_path) -> None:
         state = CompactionState()
         session_tools = CompactionSessionTools(state, history, 6)
         (compaction,) = build_inner_tools(session_tools)
-        assert compaction.invoke(Call(id="w", name="context", arguments='{"action": "section", "section": "objective", "text": "summarize"}'), None).failed is False  # type: ignore[arg-type]
-        assert compaction.invoke(Call(id="a", name="context", arguments='{"action": "section", "section": "completed", "text": "- user asked [seq=2]"}'), None).failed is False  # type: ignore[arg-type]
+        assert compaction.invoke(Call(id="w", name="context", arguments='{"action": "write", "section": "objective", "text": "summarize"}'), None).failed is False  # type: ignore[arg-type]
+        assert compaction.invoke(Call(id="a", name="context", arguments='{"action": "write", "section": "completed", "text": "- user asked [seq=2]"}'), None).failed is False  # type: ignore[arg-type]
         assert compaction.invoke(Call(id="c", name="context", arguments='{"action": "commit"}'), None).failed is False  # type: ignore[arg-type]
         # 用 runner 的落库语义写 Storage：sections 落 context_sections；定稿文本写成 Summary 记录。
         from g1_harness_tools.context.commit import compile_sections
@@ -96,13 +96,13 @@ def test_compaction_session_artifacts_persist_and_query_back(tmp_path) -> None:
         # 压缩状态来自 Summary：这里直接置 flags 模拟压缩后。
         tools = spec.resolve({FLAG_COMPACTED: True})
         assert [tool.name for tool in tools] == ["goal", "session_history"]
-        result = tools[1].invoke(Call(id="q", name="session_history", arguments='{"action": "overview"}'), None)  # type: ignore[arg-type]
+        result = tools[1].invoke(Call(id="q", name="session_history", arguments='{"action": "summary"}'), None)  # type: ignore[arg-type]
         assert result.failed is False
         # overview 是 Summary 原文（定稿）的大纲：段名 + 首行 —— 与模型看到的摘要对得上。
         assert "summary until=6" in result.output
         assert "Objective: summarize" in result.output
         assert "Completed: - user asked" in result.output
-        result = tools[1].invoke(Call(id="q2", name="session_history", arguments='{"action": "entry", "seq": 2}'), None)  # type: ignore[arg-type]
+        result = tools[1].invoke(Call(id="q2", name="session_history", arguments='{"action": "read", "seq": 2}'), None)  # type: ignore[arg-type]
         assert result.failed is False
         assert result.output.startswith("[seq=2] assistant")
         listed = tools[1].invoke(Call(id="q3", name="session_history", arguments='{"action": "list", "limit": 3}'), None)  # type: ignore[arg-type]

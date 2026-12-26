@@ -76,8 +76,8 @@ def test_goal_committed_segments_flow_into_compaction(tmp_path) -> None:
         # work 声明主目标 + 焦点（焦点行 until 封到 head）。
         goal_tool = GoalTool(storage, 1)
         env = Env(cwd=".")
-        assert goal_tool.invoke(Call(id="w1", name="goal", arguments='{"action": "set", "title": "main goal"}'), env).failed is False
-        assert goal_tool.invoke(Call(id="w2", name="goal", arguments='{"action": "focus", "title": "declared early work"}'), env).failed is False
+        assert goal_tool.invoke(Call(id="w1", name="goal", arguments='{"action": "target", "title": "main goal"}'), env).failed is False
+        assert goal_tool.invoke(Call(id="w2", name="goal", arguments='{"action": "focus_next", "title": "declared early work"}'), env).failed is False
         rows = storage.load_segments(1)
         assert any(row.item_type == "focus" and "declared early work" in row.text for row in rows)
         # runner 的 declared 读取应重建区间（focus 行 until 封到当前 head=9）。
@@ -103,7 +103,7 @@ def test_goal_committed_segments_flow_into_compaction(tmp_path) -> None:
         prompt = captured["prompt"]
         assert "already declared" in prompt and "declared early work" in prompt
         # cancel 后的声明投影：cancelled 行作为封闭段出现在 prompt 的 already-declared 说明里。
-        assert goal_tool.invoke(Call(id="w3", name="goal", arguments='{"action": "cancel", "id": 1, "reason": "wrong direction"}'), env).failed is False
+        assert goal_tool.invoke(Call(id="w3", name="goal", arguments='{"action": "focus_cancel", "id": 1, "reason": "wrong direction"}'), env).failed is False
         cancelled_declared = _load_declared_segments(storage, 1, 1, 9)
         assert any("[cancelled]" in d.note for d in cancelled_declared)
         # 未压缩时 session_history 不解锁，work 始终可见。
@@ -151,8 +151,8 @@ def test_compact_if_needed_sums_work_rows_into_runner(tmp_path) -> None:
         storage.append_turn(1, list(agent.records))
         goal_tool = GoalTool(storage, 1)
         env = Env(cwd=".")
-        assert goal_tool.invoke(Call(id="w1", name="goal", arguments='{"action": "set", "title": "main"}'), env).failed is False
-        assert goal_tool.invoke(Call(id="w2", name="goal", arguments='{"action": "focus", "title": "declared"}'), env).failed is False
+        assert goal_tool.invoke(Call(id="w1", name="goal", arguments='{"action": "target", "title": "main"}'), env).failed is False
+        assert goal_tool.invoke(Call(id="w2", name="goal", arguments='{"action": "focus_next", "title": "declared"}'), env).failed is False
         # 压缩用单发路径（session_runner=None）只追加检查点，不重复写声明段。
         compact_if_needed(
             _OneShotSummaryModel("compacted"),

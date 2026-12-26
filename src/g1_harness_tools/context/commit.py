@@ -44,7 +44,7 @@ _LABELS = {
 }
 
 # 正文里要去掉的引用标记（[seq=N] / [focus=K] / 合并形式 [seq=35,36]，含周围空白）。
-_REF_MARK_RE = re.compile(r"\s*\[(?:seq|focus)=\d+(?:\s*[,，、]\s*\d+)*\]")
+_REF_MARK_RE = re.compile(r"\s*\[(?:seq|focus)=\d+(?:\s*(?:[,，、]|\.\.|-)\s*\d+)*\]")
 # 行首 markdown 标题标记（模型有时会把标题写进 text）。
 _HEADING_MARK_RE = re.compile(r"^\s{0,3}#{1,6}\s+")
 

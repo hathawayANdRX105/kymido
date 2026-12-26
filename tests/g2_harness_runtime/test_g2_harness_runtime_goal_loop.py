@@ -76,13 +76,13 @@ def test_gate_unlocked_goal_tool_is_dispatched(tmp_path) -> None:
     try:
         agent = _agent(storage)
         model = _ScriptModel([
-            Response("", tool_calls=(_call("g1", action="set", title="main goal"),)),
-            Response("report", tool_calls=(_call("g2", action="complete"),)),
+            Response("", tool_calls=(_call("g1", action="target", title="main goal"),)),
+            Response("report", tool_calls=(_call("g2", action="target_complete"),)),
         ])
         reason = agent.run(model, [_EchoTool()], "hi", Observer(), Control(), Env("."))
         assert isinstance(reason, Completed)
         outputs = [result.output for result in _results(agent)]
-        assert any("goal set" in output for output in outputs)
+        assert any("target set" in output for output in outputs)
         assert not any("tool not found" in output for output in outputs)
         # 第一请求的工具表：有 goal、没有 complete_task（完成走 goal action=complete）。
         names = [tool.name for tool in model.requests[0].tools]
@@ -97,9 +97,9 @@ def test_goal_complete_terminates_turn_and_closes_goal_and_focus(tmp_path) -> No
     try:
         agent = _agent(storage)
         model = _ScriptModel([
-            Response("", tool_calls=(_call("g1", action="set", title="main goal"),)),
-            Response("", tool_calls=(_call("g2", action="focus", title="sub task"),)),
-            Response("final report", tool_calls=(_call("g3", action="complete"),)),
+            Response("", tool_calls=(_call("g1", action="target", title="main goal"),)),
+            Response("", tool_calls=(_call("g2", action="focus_next", title="sub task"),)),
+            Response("final report", tool_calls=(_call("g3", action="target_complete"),)),
         ])
         reason = agent.run(model, [_EchoTool()], "hi", Observer(), Control(), Env("."))
         assert isinstance(reason, Completed)
@@ -109,7 +109,7 @@ def test_goal_complete_terminates_turn_and_closes_goal_and_focus(tmp_path) -> No
         # 空参数的 goal(complete) 同样合法（上面已经用了）；带多余字段的 complete 被拒。
         model2 = _ScriptModel([
             Response("", tool_calls=(Call(id="g4", name="goal", arguments='{"action":"complete","x":1}'),)),
-            Response("ok", tool_calls=(_call("g5", action="complete"),)),
+            Response("ok", tool_calls=(_call("g5", action="target_complete"),)),
         ])
         agent2 = _agent(storage)
         agent2.id = 2
@@ -126,16 +126,16 @@ def test_focus_budget_guard_blocks_then_extend_once_then_new_focus(tmp_path) -> 
     try:
         agent = _agent(storage, options)
         model = _ScriptModel([
-            Response("", tool_calls=(_call("g1", action="set", title="main goal"),)),
-            Response("", tool_calls=(_call("g2", action="focus", title="f1"),)),
+            Response("", tool_calls=(_call("g1", action="target", title="main goal"),)),
+            Response("", tool_calls=(_call("g2", action="focus_next", title="f1"),)),
             Response("", tool_calls=(_bash("b1"),)),  # used 1 <= 1：放行
             Response("", tool_calls=(_bash("b2"),)),  # used 2 > 1：拒绝
-            Response("", tool_calls=(_call("g3", action="extend", count=5),)),  # 一次性延长
+            Response("", tool_calls=(_call("g3", action="focus_extend", count=5),)),  # 一次性延长
             Response("", tool_calls=(_bash("b3"),)),  # used 3 <= 6：放行
-            Response("", tool_calls=(_call("g4", action="extend", count=1),)),  # 第二次 extend 拒绝
-            Response("", tool_calls=(_call("g5", action="focus", title="f2"),)),  # 新 focus：重置
+            Response("", tool_calls=(_call("g4", action="focus_extend", count=1),)),  # 第二次 extend 拒绝
+            Response("", tool_calls=(_call("g5", action="focus_next", title="f2"),)),  # 新 focus：重置
             Response("", tool_calls=(_bash("b4"),)),  # used 1 <= 1：放行
-            Response("report", tool_calls=(_call("g6", action="complete"),)),
+            Response("report", tool_calls=(_call("g6", action="target_complete"),)),
         ])
         reason = agent.run(model, [_EchoTool()], "hi", Observer(), Control(), Env("."))
         assert isinstance(reason, Completed)
@@ -156,8 +156,8 @@ def test_goal_reminder_only_when_goal_not_recently_used(tmp_path) -> None:
     try:
         agent = _agent(storage)
         model = _ScriptModel([
-            Response("", tool_calls=(_call("g1", action="set", title="main goal"),)),
-            Response("report", tool_calls=(_call("g2", action="complete"),)),
+            Response("", tool_calls=(_call("g1", action="target", title="main goal"),)),
+            Response("report", tool_calls=(_call("g2", action="target_complete"),)),
         ])
         reason = agent.run(model, [_EchoTool()], "hi", Observer(), Control(), Env("."))
         assert isinstance(reason, Completed)
@@ -183,8 +183,8 @@ def test_focus_budget_reason_ignores_goal_calls_and_no_active_focus(tmp_path) ->
             records.append(Record(id=seq, parent_id=seq - 1 if seq > 1 else None, turn_id=1, part=ToolCallPart(call)))
             seq += 1
 
-        record(_call("g1", action="set", title="main goal"))
-        record(_call("g2", action="focus", title="f1"))  # start = 它的 seq（2）
+        record(_call("g1", action="target", title="main goal"))
+        record(_call("g2", action="focus_next", title="f1"))  # start = 它的 seq（2）
         tool.invoke(records[-2].part.call, Env("."))
         tool.invoke(records[-1].part.call, Env("."))
         assert focus_budget_reason(storage, 1, records, 1, 5) is None  # used 0
@@ -203,7 +203,7 @@ def test_inner_prompt_carries_goal_focus_state_block() -> None:
     """压缩 prompt 的 goal/focus 状态块：有 goal_state 时加入并提醒未完成工作要带进交接。"""
     from g2_harness_runtime.compaction_session import _inner_prompt
 
-    state = "goal: goal[active] main | brief\n* focus 1: [active] sub"
+    state = "target: target[active] main | brief\n* focus 1: [active] sub"
     prompt = _inner_prompt("rendered", "instr", (), "", state)
     assert "CURRENT GOAL/FOCUS STATE" in prompt and "focus 1: [active] sub" in prompt
     assert "do not drop it" in prompt
@@ -222,8 +222,8 @@ def test_session_history_unlocked_after_compaction_is_dispatched(tmp_path) -> No
         agent.append(1, Assistant("did something"))
         agent.append(1, Summary(until=2, text="Objective\ndo the task"))
         model = _ScriptModel([
-            Response("", tool_calls=(Call(id="s1", name="session_history", arguments='{"action": "overview"}'),)),
-            Response("report", tool_calls=(_call("g1", action="complete"),)),
+            Response("", tool_calls=(Call(id="s1", name="session_history", arguments='{"action": "summary"}'),)),
+            Response("report", tool_calls=(_call("g1", action="target_complete"),)),
         ])
         reason = agent.run(model, [_EchoTool()], "hi", Observer(), Control(), Env("."))
         assert isinstance(reason, Completed)
@@ -243,9 +243,9 @@ def test_goal_reminder_lists_recent_focuses_from_storage(tmp_path) -> None:
     storage = Storage.open(str(tmp_path / "sessions.db"))
     try:
         env = Env(".")
-        assert GoalTool(storage, 1).invoke(_call("f0", action="focus", title="earlier work"), env).failed is False
+        assert GoalTool(storage, 1).invoke(_call("f0", action="focus_next", title="earlier work"), env).failed is False
         agent = _agent(storage)
-        model = _ScriptModel([Response("report", tool_calls=(_call("g1", action="complete"),))])
+        model = _ScriptModel([Response("report", tool_calls=(_call("g1", action="target_complete"),))])
         reason = agent.run(model, [_EchoTool()], "hi", Observer(), Control(), env)
         assert isinstance(reason, Completed)
         system = model.requests[0].system

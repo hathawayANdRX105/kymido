@@ -32,10 +32,32 @@ SECTIONS = (
 REQUIRED_SECTIONS = ("objective",)
 
 # [seq=N] / [focus=K] 引用标记：section 文本里的可查索引。
-# 允许模型写合并形式（[seq=35,36]），每个数字都单独校验。
-_SEQ_REF = re.compile(r"\[seq=(\d+(?:\s*[,，、]\s*\d+)*)\]")
-_FOCUS_REF = re.compile(r"\[focus=(\d+(?:\s*[,，、]\s*\d+)*)\]")
-_NUM_SPLIT = re.compile(r"\s*[,，、]\s*")
+# 支持合并与区间写法：`[seq=35,36]`、`[seq=10-15]`（数学区间）、`[seq=10..15]`；
+# 展开后每个数字都单独校验。seq 就是记录的 id（历史里唯一、稳定的锚点）。
+_REF_BODY = r"\d+(?:\s*(?:\.\.|-)\s*\d+)?(?:\s*[,，、]\s*\d+(?:\s*(?:\.\.|-)\s*\d+)?)*"
+_SEQ_REF = re.compile(r"\[seq=(" + _REF_BODY + r")\]")
+_FOCUS_REF = re.compile(r"\[focus=(" + _REF_BODY + r")\]")
+_TOKEN_SPLIT = re.compile(r"\s*[,，、]\s*")
+_RANGE_SPLIT = re.compile(r"\s*(?:\.\.|-)\s*")
+# 一个区间引用最多展开多少个号（防 [seq=1-999999] 撑爆校验）。
+_MAX_RANGE_SPAN = 1000
+
+
+def expand_ref_numbers(body: str) -> list[int] | None:
+    """把引用体 `1,2` / `3-5` / `3..5` 展开成数字列表；非法（倒序/过大）返回 None。"""
+    values: list[int] = []
+    for token in _TOKEN_SPLIT.split(body):
+        bounds = _RANGE_SPLIT.split(token)
+        if len(bounds) == 1:
+            values.append(int(bounds[0]))
+        elif len(bounds) == 2:
+            low, high = int(bounds[0]), int(bounds[1])
+            if high < low or high - low > _MAX_RANGE_SPAN:
+                return None
+            values.extend(range(low, high + 1))
+        else:
+            return None
+    return values
 
 
 @dataclass(slots=True)
@@ -134,15 +156,19 @@ class CompactionSessionTools:
         """
         refs: list[tuple[str, int]] = []
         for match in _SEQ_REF.finditer(text):
-            for piece in _NUM_SPLIT.split(match.group(1)):
-                seq = int(piece)
+            numbers = expand_ref_numbers(match.group(1))
+            if numbers is None:
+                return (), f"invalid seq reference [{match.group(0)}]"
+            for seq in numbers:
                 problem = self.seq_problem(seq)
                 if problem is not None:
                     return (), problem
                 refs.append(("seq", seq))
         for match in _FOCUS_REF.finditer(text):
-            for piece in _NUM_SPLIT.split(match.group(1)):
-                focus_id = int(piece)
+            numbers = expand_ref_numbers(match.group(1))
+            if numbers is None:
+                return (), f"invalid focus reference [{match.group(0)}]"
+            for focus_id in numbers:
                 problem = self.focus_problem(focus_id)
                 if problem is not None:
                     return (), problem

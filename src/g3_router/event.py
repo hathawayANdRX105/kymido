@@ -44,18 +44,18 @@ def encode_event(value: dict[str, Any]) -> bytes:
 
 
 def _is_goal_complete(arguments: str | None) -> bool:
-    """goal 调用是否是 complete 动作（goal(action="complete") 也算 completion 类）。"""
+    """goal 调用是否是 complete 动作（goal(action="target_complete") 也算 completion 类）。"""
     if not arguments:
         return False
     try:
         parsed = json.loads(arguments)
     except (ValueError, TypeError):
         return False
-    return isinstance(parsed, dict) and parsed.get("action") == "complete"
+    return isinstance(parsed, dict) and parsed.get("action") == "target_complete"
 
 
 def tool_kind(name: str, arguments: str | None = None) -> str:
-    """工具名 → 展示类别（未知工具归为 other；goal(action="complete") 归 completion）。"""
+    """工具名 → 展示类别（未知工具归为 other；goal(action="target_complete") 归 completion）。"""
     if name == "goal" and _is_goal_complete(arguments):
         return "completion"
     return TOOL_KINDS.get(name, "other")

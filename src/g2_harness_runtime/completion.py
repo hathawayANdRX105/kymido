@@ -1,7 +1,7 @@
 """完成协议：完成调用（goal action=complete，或 complete_task 回落）、提示文本与纯规则函数。
 
 完成语义：
-- 有 goal 工具时，完成调用 = `goal(action="complete")`（`complete_task` 不再注入）：
+- 有 goal 工具时，完成调用 = `goal(action="target_complete")`（`complete_task` 不再注入）：
   同一语义 —— 最终报告放在同响应正文，或写在更早的纯文本响应里由完成调用定稿；
   turn 收尾为 completed。goal 工具被关掉时回落注入 `complete_task`。
 - 连续协议纠正上限 3 次：漏调完成、混批、参数非法、纯文本未走终止协议、
@@ -52,7 +52,7 @@ REMINDER_EMPTY_ARGUMENTS = (
 COMPLETE_ACCEPTED = "complete_task accepted: the final report was received and the turn is complete."
 
 # goal 工具的完成动作名（action 参数的值）。
-GOAL_COMPLETE_ACTION = "complete"
+GOAL_COMPLETE_ACTION = "target_complete"
 
 
 class ResponseVerdict(Enum):
@@ -75,7 +75,7 @@ def has_visible_text(text: str) -> bool:
 def prepare_tools(tools: Sequence[Tool], inject_complete_task: bool = True) -> tuple[Tool, ...]:
     """应用工具保持原序；同名项由固定控制定义取代，恰好注入一次。
 
-    inject_complete_task=False 时（有 goal 工具，完成走 goal(action="complete")）
+    inject_complete_task=False 时（有 goal 工具，完成走 goal(action="target_complete")）
     不注入 complete_task，只过滤同名项。
     """
 
@@ -107,7 +107,7 @@ def _goal_action(arguments: str) -> str | None:
 
 
 def is_completion_call(call: Call) -> bool:
-    """一次调用是否是完成调用：complete_task，或 goal(action="complete")。"""
+    """一次调用是否是完成调用：complete_task，或 goal(action="target_complete")。"""
     if call.name == COMPLETE_TASK_NAME:
         return True
     return call.name == "goal" and _goal_action(call.arguments) == GOAL_COMPLETE_ACTION

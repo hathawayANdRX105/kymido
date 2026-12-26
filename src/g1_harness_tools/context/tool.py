@@ -22,11 +22,13 @@ CONTEXT_DESCRIPTION = (
     "Context-compaction orchestration tool: compose the structured handoff\n"
     "context section by section (the only writable tool of the internal\n"
     "compaction session). Actions:\n"
-    "- section(section, text): write or rewrite one structural section; a\n"
+    "- write(section, text): write or rewrite one structural section; a\n"
     "  later call overwrites the whole section (last write wins).\n"
     "- drop(section): delete a written section (rewrite to modify).\n"
-    "- show(section?): view the composed content so far: with section returns that\n"
-    "  section's current text; without it lists every written section.\n"
+    "- show(section?, compiled?): view the composed content so far: with section\n"
+    "  returns that section's current text; compiled=true returns the final\n"
+    "  compiled text (what the next model will see); without both lists every\n"
+    "  written section.\n"
     "- commit(): finalize; requires the objective section and a clean round.\n"
     "Text rules (the final context is PLAIN TEXT read by the next model):\n"
     "- one line per point, short and concrete; no prose paragraphs;\n"
@@ -50,7 +52,7 @@ CONTEXT_DESCRIPTION = (
     "Section enum: " + ", ".join(SECTIONS) + "."
 )
 
-ACTIONS = ("section", "drop", "show", "commit")
+ACTIONS = ("write", "drop", "show", "commit")
 
 # 内部会话白名单：internal turn 的 sent_tools 只保留这些名字（一个权限面一个工具）。
 INNER_TOOL_NAMES = (CONTEXT_NAME,)
@@ -64,9 +66,10 @@ class CompactionTool:
     risk = Risk.WRITE
     parameters = Parameters(
         properties=(
-            Property("action", Kind.STRING, "section | drop | show | commit", enum_values=ACTIONS),
+            Property("action", Kind.STRING, "write | drop | show | commit", enum_values=ACTIONS),
             Property("section", Kind.STRING, "section name, for actions section / drop / show (optional for show)", enum_values=SECTIONS),
-            Property("text", Kind.STRING, "terse markdown bullets for that section, for action=section"),
+            Property("text", Kind.STRING, "terse markdown bullets for that section, for action=write"),
+            Property("compiled", Kind.BOOLEAN, "true = show the compiled final text, for action=show"),
         ),
         required=("action",),
     )
@@ -83,7 +86,7 @@ class CompactionTool:
             args = parse_args(call)
             action = arg_string(args, "action")
             match action:
-                case "section":
+                case "write":
                     from .section import section
 
                     return make_result(call, section(self._session_tools, args))
@@ -100,7 +103,7 @@ class CompactionTool:
 
                     return make_result(call, commit(self._session_tools))
                 case _:
-                    raise ToolError("action must be section | drop | show | commit")
+                    raise ToolError("action must be write | drop | show | commit")
         except (ToolError, ArgsError) as exc:
             return make_result(call, f"context failed: {exc}", failed=True)
 

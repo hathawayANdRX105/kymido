@@ -1,12 +1,13 @@
 """`session_history` 工具：压缩后按 seq 查回历史的只读查询。
 
 四个 action（都基于当前活动路径的记录）：
-- `overview`：最新检查点（Summary 记录）的**原文**大纲——与模型看到的
+- `summary(section?)`：最新检查点（Summary 记录）的**原文**大纲——与模型看到的
   `[context summary]` 完全同源：每条 section 一行（名字 + 首行 + 行数）；
+  给 section 返回该段全文；
 - `list(limit?, offset?)`：全部记录的一行式索引（按 seq 升序），分页，带总数；
 - `query(pattern, limit?, offset?)`：内容模糊匹配（不区分大小写子串，类 grep），
   在输入/助手/思考/工具调用/工具结果/摘要的文本里找，返回命中 seq + 片段 + 总数；
-- `entry(seq)`：单条历史原文（含摘要条目展开）。
+- `read(seq)`：单条历史原文（含摘要条目展开）。
 
 渲染复用一行式格式 `[seq=N] tool read(path) ⇒ ok · 31 lines`，view 层可共用。
 解锁：只在 `last_summary(history) is not None` 时由 ToolGate 放行——压缩发生
@@ -38,26 +39,26 @@ SESSION_HISTORY_NAME = "session_history"
 SESSION_HISTORY_DESCRIPTION = (
     "Look up the session history by seq (available after a compaction; the live\n"
     "context keeps only the summary plus recent turns). Actions:\n"
-    "- overview: the latest compaction summary as an outline - the same text the\n"
-    "  model saw as [context summary]: one line per section (name, first line,\n"
-    "  line count);\n"
+    "- summary(section?): the latest compaction summary as an outline - the same\n"
+    "  text the model saw as [context summary]: one line per section (name, first\n"
+    "  line, line count); pass section to read that section's full body;\n"
     "- list(limit?, offset?): one-line index of every record by seq, oldest first,\n"
     "  paginated; the header states the total count;\n"
     "- query(pattern, limit?, offset?): case-insensitive substring search over\n"
     "  record contents (user/assistant/reasoning text, tool calls, tool results,\n"
     "  summary), like grep; returns matching seqs with a snippet and total count;\n"
-    "- entry(seq): the full text of one record by its real seq.\n"
-    "Start with overview or query, then list/entry(seq) for the detail."
+    "- read(seq): the full text of one record by its real seq.\n"
+    "Start with summary or query, then list/read(seq) for the detail."
 )
 
 PAGE_SIZE = 20
 LINE_MAX_CHARS = 2000
 
-OVERVIEW = "overview"
+SUMMARY = "summary"
 LIST = "list"
 QUERY = "query"
-ENTRY = "entry"
-_ACTIONS = (OVERVIEW, LIST, QUERY, ENTRY)
+READ = "read"
+_ACTIONS = (SUMMARY, LIST, QUERY, READ)
 
 # 压缩定稿（Summary 记录原文）里的段名：整行等于其中之一即新段开头。
 SUMMARY_LABELS = (
@@ -203,7 +204,8 @@ class SessionHistoryTool:
     risk = Risk.READ
     parameters = Parameters(
         properties=(
-            Property("action", Kind.STRING, "overview | list | query | entry", enum_values=_ACTIONS),
+            Property("action", Kind.STRING, "summary | list | query | read", enum_values=_ACTIONS),
+            Property("section", Kind.STRING, "summary section name (e.g. completed), for action=summary (omit = outline)"),
             Property("limit", Kind.INTEGER, "page size, for actions list / query (default 20)"),
             Property("offset", Kind.INTEGER, "row offset for pagination, 0-based, for actions list / query"),
             Property("pattern", Kind.STRING, "case-insensitive substring to search for, for action=query"),
@@ -217,8 +219,8 @@ class SessionHistoryTool:
         self._history = history
 
     # ---- action ----
-    def _action_overview(self) -> str:
-        """最新检查点（Summary 记录）原文的大纲：段名 + 首行 + 行数（与模型看到的摘要同源）。"""
+    def _action_summary(self, args: dict[str, object]) -> str:
+        """最新检查点（Summary 记录）原文：不给 section 是大纲；给 section 是该段全文。"""
         record = None
         summary: Summary | None = None
         for item in reversed(self._history()):
@@ -229,6 +231,14 @@ class SessionHistoryTool:
             return "no compacted summary in the active history"
         text = summary.text
         blocks = _split_summary(text)
+        section = arg_string(args, "section")
+        if section is not None:
+            wanted = section.strip().lower()
+            for name, body in blocks:
+                if name.lower() == wanted:
+                    content = "\n".join(line for line in body if line.strip())
+                    return f"[seq={record.id}] {name}\n{content}"
+            raise ToolError(f"summary has no section {section!r} (sections: {', '.join(n for n, _b in blocks)})")
         lines = [
             f"[seq={record.id}] summary until={summary.until} · {len(blocks)} sections · "
             f"{len(text.splitlines())} lines · {len(text)} chars"
@@ -267,11 +277,11 @@ class SessionHistoryTool:
         lines = [header] + [_match_line(record, snippet) for record, snippet in window]
         return "\n".join(lines)
 
-    def _action_entry(self, args: dict[str, object]) -> str:
+    def _action_read(self, args: dict[str, object]) -> str:
         """单条原文：seq 必须真实存在；假 seq 返回失败。"""
         seq = arg_integer(args, "seq")
         if seq is None:
-            raise ToolError("entry requires integer seq")
+            raise ToolError("read requires integer seq")
         for record in self._history():
             if record.id == seq:
                 return _full_text(record)
@@ -284,16 +294,16 @@ class SessionHistoryTool:
             args = parse_args(call)
             action = arg_string(args, "action")
             match action:
-                case "overview":
-                    return make_result(call, self._action_overview())
+                case "summary":
+                    return make_result(call, self._action_summary(args))
                 case "list":
                     return make_result(call, self._action_list(args))
                 case "query":
                     return make_result(call, self._action_query(args))
-                case "entry":
-                    return make_result(call, self._action_entry(args))
+                case "read":
+                    return make_result(call, self._action_read(args))
                 case _:
-                    raise ToolError("action must be overview | list | query | entry")
+                    raise ToolError("action must be summary | list | query | read")
         except (ToolError, ArgsError) as exc:
             return make_result(call, f"session_history failed: {exc}", failed=True)
 

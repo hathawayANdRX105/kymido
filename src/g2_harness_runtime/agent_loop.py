@@ -545,7 +545,7 @@ class Agent:
         if self.toolset_spec is not None:
             flags = {FLAG_COMPACTED: last_summary(self.records) is not None}
             tools = resolve_turn_tools(self.toolset_spec, tools, flags)
-        # 完成调用：有 goal 工具时走 goal(action="complete")，不再注入 complete_task
+        # 完成调用：有 goal 工具时走 goal(action="target_complete")，不再注入 complete_task
         # （回落：goal 被关掉时注入 complete_task）。
         has_goal = any(tool.name == GOAL_NAME for tool in tools)
         ctx.sent_tools = prepare_tools(tools, inject_complete_task=not has_goal)
@@ -900,7 +900,7 @@ class Agent:
                         message = COMPLETE_ACCEPTED
                         failed = False
                         if call.name == GOAL_NAME:
-                            # goal(action="complete")：执行 goal 工具把 active goal/focus 标 done。
+                            # goal(action="target_complete")：执行 goal 工具把 active goal/focus 标 done。
                             tool = next((item for item in ctx.sent_tools if item.name == GOAL_NAME), None)
                             if tool is not None:
                                 res = tool.invoke(call, Env("."))

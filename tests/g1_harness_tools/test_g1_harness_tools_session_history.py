@@ -41,7 +41,7 @@ def _tool(history: list[Record] | None = None) -> SessionHistoryTool:
 
 def test_overview_outlines_the_latest_summary_text() -> None:
     """overview 来自最新 Summary 记录的原文（与模型看到的摘要同源）：段名 + 首行 + 行数。"""
-    result = _tool().invoke(_call("overview"), None)  # type: ignore[arg-type]
+    result = _tool().invoke(_call("summary"), None)  # type: ignore[arg-type]
     assert result.failed is False
     assert "[seq=5] summary until=4" in result.output
     assert "Objective: fix the login bug" in result.output
@@ -53,8 +53,19 @@ def test_overview_outlines_the_latest_summary_text() -> None:
 def test_overview_without_summary_says_so() -> None:
     """没有 Summary 记录：overview 说没有压缩摘要（不编造）。"""
     plain = [record for record in _history() if not isinstance(record.part, Summary)]
-    result = _tool(plain).invoke(_call("overview"), None)  # type: ignore[arg-type]
+    result = _tool(plain).invoke(_call("summary"), None)  # type: ignore[arg-type]
     assert result.failed is False and "no compacted summary" in result.output
+
+
+def test_summary_section_returns_that_sections_full_body() -> None:
+    """summary(section=...)：返回该段全文（大小写不敏感）；没有该段报错。"""
+    tool = _tool()
+    got = tool.invoke(_call("summary", section="completed"), None)  # type: ignore[arg-type]
+    assert got.failed is False
+    assert "Completed" in got.output and "- read notes.md" in got.output and "- ran the test" in got.output
+    assert "Objective" not in got.output
+    missing = tool.invoke(_call("summary", section="decisions"), None)  # type: ignore[arg-type]
+    assert missing.failed and "no section" in missing.output
 
 
 def test_list_paginates_with_total_count() -> None:
@@ -105,10 +116,10 @@ def test_query_paginates_with_total() -> None:
 def test_session_history_entry_returns_full_text_and_rejects_fake_seq() -> None:
     """entry 返回单条全文；假 seq 返回失败。"""
     tool = _tool()
-    result = tool.invoke(_call("entry", seq=1), None)  # type: ignore[arg-type]
+    result = tool.invoke(_call("read", seq=1), None)  # type: ignore[arg-type]
     assert result.failed is False
     assert "[seq=1] user" in result.output and "hello" in result.output
-    result = tool.invoke(_call("entry", seq=999), None)  # type: ignore[arg-type]
+    result = tool.invoke(_call("read", seq=999), None)  # type: ignore[arg-type]
     assert result.failed and "does not exist" in result.output
 
 
@@ -147,10 +158,10 @@ def test_session_history_against_real_storage(tmp_path) -> None:
         ]
         storage.append_turn(7, records)
         tool = SessionHistoryTool(lambda: storage.load_history(7))
-        result = tool.invoke(_call("entry", seq=2), None)  # type: ignore[arg-type]
+        result = tool.invoke(_call("read", seq=2), None)  # type: ignore[arg-type]
         assert result.failed is False
         assert "[seq=2] assistant" in result.output
-        result = tool.invoke(_call("entry", seq=3), None)  # type: ignore[arg-type]
+        result = tool.invoke(_call("read", seq=3), None)  # type: ignore[arg-type]
         assert result.failed is False
         listed = tool.invoke(_call("list"), None)  # type: ignore[arg-type]
         assert "history: 3 total" in listed.output

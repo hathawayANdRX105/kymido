@@ -180,9 +180,9 @@ def main() -> int:
             print(f"  [{result.output.splitlines()[0][:60]}] failed={result.failed}")
             return result
 
-        goal_dispatch("g1", '{"action": "set", "title": "修复 parser 模块"}')
-        goal_dispatch("g2", '{"action": "focus", "title": "重构配置读取"}')
-        goal_dispatch("g3", '{"action": "cancel", "id": 1, "reason": "方向不对，先修 bug"}')
+        goal_dispatch("g1", '{"action": "target", "title": "修复 parser 模块"}')
+        goal_dispatch("g2", '{"action": "focus_next", "title": "重构配置读取"}')
+        goal_dispatch("g3", '{"action": "focus_cancel", "id": 1, "reason": "方向不对，先修 bug"}')
         # goal 调用的 ToolCall/Result 记录落库（entries 表可查）。
         storage.append_turn(1, list(agent.records)[persisted:])
         persisted = len(agent.records)
@@ -299,7 +299,7 @@ def main() -> int:
 
         print("== session_history overview（最新摘要原文的大纲）==")
         history_tool = SessionHistoryTool(lambda: list(agent.records))
-        overview = history_tool.invoke(Call(id="sh1", name="session_history", arguments='{"action": "overview"}'), env)
+        overview = history_tool.invoke(Call(id="sh1", name="session_history", arguments='{"action": "summary"}'), env)
         print(overview.output)
         assert not overview.failed, "session_history overview 失败"
         listed = history_tool.invoke(Call(id="sh2", name="session_history", arguments='{"action": "list", "limit": 5}'), env)
