@@ -271,3 +271,44 @@ def test_same_head_focus_switches_keep_all_notes_in_projection(storage: Storage)
     declared = _load_declared_segments(storage, 18, 1, 10)
     notes = " ".join(d.note for d in declared)
     assert "focus#1" in notes and "focus#2" in notes and "focus#3" in notes
+
+
+def test_focus_budget_counts_from_focus_switch_call(storage: Storage) -> None:
+    """预算从「最近一次换焦点的 goal 调用」算起：同一 turn 内切焦点后计数重置，新焦点不立刻超预算。"""
+    from g0_core.harness_types.record import Input as _I
+    from g0_core.harness_types.record import ToolCallPart as _C
+    from g0_core.harness_types.tool_contract import Call as _Call
+    from g1_harness_tools.goal_tool import focus_budget_reason, focus_progress
+
+    _seed_history(storage, 19, 2)
+    tool = GoalTool(storage, 19, extend_max=5)
+    env = Env(cwd=".")
+    records: list[Record] = [Record(id=1, parent_id=None, turn_id=1, part=_I("task"))]
+    seq = 2
+
+    def add(part: object) -> None:
+        nonlocal seq
+        records.append(Record(id=seq, parent_id=seq - 1, turn_id=1, part=part))  # type: ignore[arg-type]
+        seq += 1
+
+    def goal_call(call_id: str, action: str, **extra: object) -> None:
+        add(_C(_Call(call_id, "goal", json.dumps({"action": action, **extra}))))
+        tool.invoke(_Call(call_id, "goal", json.dumps({"action": action, **extra})), env)
+
+    goal_call("g1", "set", title="T")
+    goal_call("g2", "focus_next", title="A")
+    # 焦点 A 用掉 2 次工具调用。
+    add(_C(_Call("c1", "bash", "{}")))
+    add(_C(_Call("c2", "bash", "{}")))
+    assert focus_progress(records, 5)[0] == 2
+    assert focus_budget_reason(storage, 19, records, 2, 5) is None  # 2 <= 2
+    # 切到焦点 B（新一轮 reset）：计数清零，budget=2 不超。
+    goal_call("g3", "focus_next", title="B")
+    assert focus_progress(records, 5)[0] == 0
+    assert focus_budget_reason(storage, 19, records, 2, 5) is None
+    # B 用掉 3 次 → 超 2。
+    for i in range(3):
+        add(_C(_Call(f"b{i}", "bash", "{}")))
+    assert focus_progress(records, 5)[0] == 3
+    reason = focus_budget_reason(storage, 19, records, 2, 5)
+    assert reason is not None and "focus budget exhausted" in reason

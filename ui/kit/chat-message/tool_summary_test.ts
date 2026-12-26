@@ -23,7 +23,7 @@ describe('工具摘要', () => {
 	it('摘要内容优先关键参数，空对象参数不展示', () => {
 		expect(toolContent(makeTool({ input: '{"command":"ls -la"}' }))).toBe('ls -la')
 		expect(toolDetail(makeTool({ input: '{"path":" src/a.ts "}' }))).toBe('src/a.ts')
-		expect(toolContent(makeTool({ name: 'complete_task', kind: 'completion', title: 'complete_task {}' }))).toBe('')
+		expect(toolContent(makeTool({ name: 'goal', kind: 'completion', title: 'goal {"action":"done"}' }))).toBe('')
 	})
 })
 
@@ -49,7 +49,7 @@ describe('展开区输入文本', () => {
 		expect(toolInputText(makeTool({ input: '{"command":"ls","case_insensitive":true}' }))).toBe(
 			'command: ls\ncase_insensitive: true',
 		)
-		expect(toolInputText(makeTool({ name: 'complete_task', kind: 'completion', input: '{}' }))).toBeNull()
+		expect(toolInputText(makeTool({ name: 'goal', kind: 'completion', input: '{"action":"done"}' }))).toBeNull()
 		expect(toolInputText(makeTool({ input: 'raw not json' }))).toBe('raw not json')
 		expect(toolInputText(makeTool({ input: undefined }))).toBeNull()
 	})

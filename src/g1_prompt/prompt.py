@@ -20,8 +20,8 @@ DEFAULT_TEXT = (
     "Track your work with the goal tool: call goal(action=\"set\", title=...) once for the session's target, "
     "then goal(action=\"focus_next\", title=...) to move to each next sub-task. A focus has a budget of tool "
     "calls (given in the note below); when it is used up, call focus_next for the next sub-task, or focus_extend "
-    "once. The turn ends only when you call the completion call (goal action=\"done\", or complete_task if the "
-    "goal tool is not available), exactly once. Put the final report in the text of that same response and "
+    "once. The turn ends only when you call goal(action=\"done\"), exactly once. "
+    "Put the final report in the text of that same response and "
     "call no other tool there. If you already wrote the final report in a previous message, call the "
     "completion call with no extra text."
 )

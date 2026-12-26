@@ -3,7 +3,6 @@
 from . import agent_loop, completion, runtime, scheduler, tool_dispatch, workspace
 from .agent_loop import Agent, AgentError, Turn
 from .completion import (
-    COMPLETE_TASK_NAME,
     MAX_PROTOCOL_CORRECTIONS,
     MAX_TRANSIENT_RETRIES,
     REMINDER_BATCH_REJECTED,
@@ -13,7 +12,6 @@ from .completion import (
     completion_arguments_ok,
     first_completion_call,
     has_visible_text,
-    is_complete_arguments,
     is_completion_call,
     prepare_tools,
 )

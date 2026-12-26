@@ -607,10 +607,8 @@ class Agent:
         if self.toolset_spec is not None:
             flags = {FLAG_COMPACTED: last_summary(self.records) is not None}
             tools = resolve_turn_tools(self.toolset_spec, tools, flags)
-        # 完成调用：有 goal 工具时走 goal(action="done")，不再注入 complete_task
-        # （回落：goal 被关掉时注入 complete_task）。
-        has_goal = any(tool.name == GOAL_NAME for tool in tools)
-        ctx.sent_tools = prepare_tools(tools, inject_complete_task=not has_goal)
+        # 完成调用就是 goal(action="done")：goal 是常驻工具，没有额外的控制工具要注入。
+        ctx.sent_tools = prepare_tools(tools)
         # 常驻工具（help）要看本 turn 真正可用的工具表：把 sent_tools 绑给它。
         for item in ctx.sent_tools:
             bind = getattr(item, "bind", None)
@@ -800,7 +798,7 @@ class Agent:
             case ResponseVerdict.REJECTED:
                 self._emit_reset(observer, ctx.attempt)
             case ResponseVerdict.HELD:
-                pass  # 正文被扣住，等 complete_task 定稿
+                pass  # 正文被扣住，等完成调用（goal done）定稿
             case ResponseVerdict.ACCEPTED if ctx.terminal is not None:
                 proxy.flush_final(response)  # 终止响应只交付最终报告
             case ResponseVerdict.ACCEPTED:

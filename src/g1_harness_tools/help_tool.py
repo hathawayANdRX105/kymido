@@ -7,7 +7,7 @@
 
 数据来源：agent loop 在 `_preparing` 组好本 turn 的 `ctx.sent_tools` 后调用
 `HelpTool.bind(sent_tools)`，所以 help 看到的就是模型这一轮**真正能调**的工具
-（含 gate 解锁的 session_history、注入的 complete_task 等），不会列出一个调了
+（含 gate 解锁的 session_history 等），不会列出一个调了
 会 tool not found 的名字。
 
 为什么常驻：小模型经常在参数报错后反复瞎调。help 让它在失败时能自己查到

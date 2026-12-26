@@ -10,8 +10,8 @@ entries 里是一条 tool_call/tool_result，focus 行的 until_id 是 record se
 - `set(title, brief?)`：设主线目标（已有 active 拒绝）；
 - `update(title?, brief?)`：改标题/简介；
 - `cancel`：放弃主线目标（写一行 target[cancelled]，之后可 set 新目标；不结束 turn）；
-- `done`：完成协议——结束 turn 并收尾目标与 active 焦点（= 原来的 complete_task；
-  有 goal 工具时它是唯一的完成调用，complete_task 只在 goal 被配置关掉时回落注入）；
+- `done`：完成协议——结束 turn 并收尾目标与 active 焦点。它是唯一的完成调用：
+  `complete_task` 已并入 goal、不再是独立工具；
 - `show(limit?, offset?)`：列 target + 最近 limit 条焦点（默认 20，offset 从最新
   往回跳，带总数）；
 - `focus_next(title, brief?)`：切到下一个焦点（旧 active 自动 superseded，写 switch 记录）；
@@ -34,6 +34,7 @@ focus_extend；底层只是计数，不改变执行语义）。
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Sequence
 from typing import Any
@@ -50,7 +51,7 @@ GOAL_DESCRIPTION = (
     "Use action=set with title (and optional brief) to set the target; it is rejected while a target is already active, "
     "so finish the turn with action=done or give it up with action=cancel first. "
     "action=update changes the target's title and/or brief, and action=cancel cancels the active target. "
-    "action=done finishes the turn now, like complete_task: put the final report in the same response's text and call "
+    "action=done finishes the turn now; it is the only completion call: put the final report in the same response's text and call "
     "no other tool there; it closes the target and the active focus. "
     "action=focus_next with title (and optional brief) moves to the next focus and supersedes the previous active one. "
     "Each focus has a budget of tool calls; when it runs out, move on with focus_next, or call action=focus_extend once "
@@ -313,7 +314,7 @@ class GoalTool:
         return "; ".join(parts)
 
     def _action_done(self) -> str:
-        """done：结束 turn（与 complete_task 同语义）并收尾主线目标与当前 active 焦点。"""
+        """done：完成协议——结束 turn 并收尾主线目标与当前 active 焦点（唯一完成调用）。"""
         parts: list[str] = []
         head = self._head()
         active_goal = self._active_goal()
@@ -361,14 +362,33 @@ class GoalTool:
         if active is None:
             raise ToolError("no active focus to extend")
         _fid, _status, title, _until = active
-        _start, _total, used = _scan_focus_meta(
-            [(item_type, text, until) for _sid, _ord, item_type, text, until in self._load_rows()]
-        )
+        # 「同一焦点只能 extend 一次」按 extend 行判断（append-only 日志里最近一次换焦点之后
+        # 是否已有 extend）；预算计数在 focus_progress 里按 goal 调用 seq 算。
+        _start, _total, used = self._extend_used()
         if used:
             raise ToolError(f"focus {title} was already extended once; call focus_next for the next focus")
         head = self._head()
         self._append_rows([(ITEM_EXTEND, f"extend: {title} +{count}", head)])
         return f"focus extended: {title} +{count} tool calls (one-time use)"
+
+    def _extend_used(self) -> tuple[int, int, bool]:
+        """当前焦点是否已 extend：(起点 head, 已加额度, 是否用过)。
+
+        看 segments 行：最近一次 focus/switch 行之后是否有 extend 行。只要本焦点内
+        出现过 extend 就算用过（focus_extend 每焦点仅一次）。
+        """
+        total = 0
+        used = False
+        start: int | None = None
+        for _segment_id, _ordinal, item_type, text, until in self._load_rows():
+            if item_type in (ITEM_FOCUS, ITEM_SWITCH) and until is not None:
+                start = until
+                total = 0
+                used = False
+            elif item_type == ITEM_EXTEND and start is not None:
+                total += _extend_amount(text)
+                used = True
+        return (start or 0), total, used
 
     def _visible_focus_rows(self) -> list[tuple[int, str, str]]:
         """可展示的焦点（id 升序）：cancelled 默认不展示（噪音），区间仍进压缩投影。"""
@@ -460,24 +480,80 @@ def _extend_amount(text: str) -> int:
         return 0
 
 
-def _scan_focus_meta(rows: list[tuple[str, str, int | None]]) -> tuple[int | None, int, bool]:
-    """扫描 (item_type, text, until_id) 行：返回 (当前 focus 声明 head, 已 extend 总量, 是否 extend 过)。
+# 会重置预算计数的 goal 动作：换目标 / 换焦点 / 放弃 / 收尾。
+_BUDGET_RESET_ACTIONS = ("set", "focus_next", "cancel", "done")
+# 会追加预算的 goal 动作（一次性延长）。
+_BUDGET_EXTEND_ACTION = "focus_extend"
 
-    focus / switch 行（until 非空）是一次焦点声明的开始（until = 声明时的 head seq），
-    extend 行是同一焦点内的一次性延长（until >= start 才算）。
+
+def _goal_call_action(record: Any) -> str | None:
+    """记录若是一次 goal 工具调用，返回它的 action；否则 None。"""
+    from g0_core.harness_types.record import ToolCallPart
+
+    part = record.part
+    if not isinstance(part, ToolCallPart) or part.call.name != GOAL_NAME:
+        return None
+    try:
+        parsed = json.loads(part.call.arguments or "{}")
+    except ValueError:
+        return None
+    action = parsed.get("action") if isinstance(parsed, dict) else None
+    return action if isinstance(action, str) else None
+
+
+def focus_progress(
+    records: Sequence[Any],
+    extend_max: int,
+) -> tuple[int, int, bool]:
+    """当前焦点的预算进度：(已用工具调用数, 已 extend 的额度, 是否 extend 过)。
+
+    起点用**最近一次换焦点的 goal 调用自己的 record seq**，不用 focus 行的 until_id
+    （until 是声明时的会话 head；turn 进行中 head 不变，同一 turn 内切多个焦点时
+    计数不会重置，新焦点会立刻被判超预算）。
+
+    口径：起点之后、非 goal 的工具调用计入；`focus_extend` 把额度加上去并标记 used。
+    没有换焦点的 goal 调用时起点为 0（本会话尚未声明焦点，计数从会话开头算）。
     """
-    start: int | None = None
-    total = 0
-    used = False
-    for item_type, text, until in rows:
-        if item_type in (ITEM_FOCUS, ITEM_SWITCH) and until is not None:
-            start = until
-            total = 0
-            used = False
-        elif item_type == ITEM_EXTEND and until is not None and start is not None and until >= start:
-            total += _extend_amount(text)
-            used = True
-    return start, total, used
+    from g0_core.harness_types.record import ToolCallPart
+
+    start = 0
+    extend_total = 0
+    extended = False
+    for record in records:
+        action = _goal_call_action(record)
+        if action is not None:
+            if action in _BUDGET_RESET_ACTIONS:
+                start = record.id
+                extend_total = 0
+                extended = False
+            elif action == _BUDGET_EXTEND_ACTION:
+                parsed = _goal_extend_amount(record)
+                extend_total += min(parsed, extend_max)
+                extended = True
+            continue
+        if record.id <= start:
+            continue
+    used = sum(
+        1
+        for record in records
+        if record.id > start and isinstance(record.part, ToolCallPart) and record.part.call.name != GOAL_NAME
+    )
+    return used, extend_total, extended
+
+
+def _goal_extend_amount(record: Any) -> int:
+    """一次 focus_extend 调用要加的额度（缺省 = extend_max）。"""
+    from g0_core.harness_types.record import ToolCallPart
+
+    part = record.part
+    if not isinstance(part, ToolCallPart):
+        return 0
+    try:
+        parsed = json.loads(part.call.arguments or "{}")
+    except ValueError:
+        return 0
+    count = parsed.get("count") if isinstance(parsed, dict) else None
+    return count if isinstance(count, int) and not isinstance(count, bool) else 0
 
 
 def focus_budget_reason(
@@ -489,28 +565,15 @@ def focus_budget_reason(
 ) -> str | None:
     """active focus 的工具调用预算检查：超预算返回拒绝文本，否则 None。
 
-    计数口径：当前 active focus 声明（focus / switch 行的 until = 声明时 head）之后的
-    工作型工具调用（`goal` 自己不算）。一次 extend 把预算加上去（count 由模型给）。
-    没有 active focus 时不限（模型还没声明焦点，由提醒引导）。
+    计数用 `focus_progress`（起点是最近一次换焦点的 goal 调用，turn 内切换也会重置）；
+    `focus_extend` 把额度加上去并只能一次。没有 active focus 时不限（由提醒引导）。
     """
-    from g0_core.harness_types.record import ToolCallPart
-
-    rows = [(row.item_type, row.text, row.until_id) for row in storage.load_segments(agent_id)]
-    start, extend_total, extended = _scan_focus_meta(rows)
-    if start is None:
-        return None
     tool = GoalTool(storage, agent_id)
     active = [(fid, title) for fid, status, title, _until in tool._focus_rows() if status == STATUS_ACTIVE]
     if not active:
         return None
-    fid, title = active[-1]
-    used = sum(
-        1
-        for record in records
-        if record.id > start
-        and isinstance(record.part, ToolCallPart)
-        and record.part.call.name != GOAL_NAME
-    )
+    _fid, title = active[-1]
+    used, extend_total, extended = focus_progress(records, extend_max)
     total = budget + extend_total
     if used <= total:
         return None
@@ -524,4 +587,3 @@ def focus_budget_reason(
     else:
         warn += f" Or call goal(action=\"focus_extend\", count=...) ONCE for up to {extend_max} more tool calls."
     return warn
-
