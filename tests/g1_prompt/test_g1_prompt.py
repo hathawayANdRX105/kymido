@@ -53,7 +53,7 @@ def test_goal_reminder_only_when_goal_not_recently_used() -> None:
     # 空历史：提醒存在，且带预算/延长数值。
     note = goal_reminder([], budget_tools=30, extend_tools=20, interval=12)
     assert note is not None and "budget of 30" in note and "up to 20 more" in note
-    assert "goal(action=\"target_complete\")" in note
+    assert "goal(action=\"finish\", type=\"target\")" in note
 
     # 刚调用过 goal：不提醒。
     records = [

@@ -180,9 +180,9 @@ def main() -> int:
             print(f"  [{result.output.splitlines()[0][:60]}] failed={result.failed}")
             return result
 
-        goal_dispatch("g1", '{"action": "target", "title": "修复 parser 模块"}')
-        goal_dispatch("g2", '{"action": "focus_next", "title": "重构配置读取"}')
-        goal_dispatch("g3", '{"action": "focus_cancel", "id": 1, "reason": "方向不对，先修 bug"}')
+        goal_dispatch("g1", '{"action": "create", "type": "target", "title": "修复 parser 模块"}')
+        goal_dispatch("g2", '{"action": "create", "type": "focus", "title": "重构配置读取"}')
+        goal_dispatch("g3", '{"action": "finish", "type": "focus", "status": "cancelled", "reason": "方向不对，先修 bug"}')
         # goal 调用的 ToolCall/Result 记录落库（entries 表可查）。
         storage.append_turn(1, list(agent.records)[persisted:])
         persisted = len(agent.records)
