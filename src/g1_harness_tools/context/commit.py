@@ -103,7 +103,7 @@ def commit(session_tools: CompactionSessionTools) -> str:
     """提交握手：objective 已写且本轮无失败；通过则封存草稿。"""
     state = session_tools.state
     if not state.section_written("objective"):
-        raise ToolError("commit requires the objective section first (action=section, section=objective)")
+        raise ToolError('commit requires the objective section first (action=write, section=objective)')
     if not state.round_clean:
         reasons = "；".join(f"{result.output}" for result in state.round_failures if result.failed)
         raise ToolError(f"this round has failed actions, fix them first: {reasons}")

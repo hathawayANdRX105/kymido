@@ -31,7 +31,8 @@ COMPLETE_TASK_DESCRIPTION = (
     "Terminate the turn. Call this exactly once, when the task is\n"
     "finished. Write the final report in the same response's text, or\n"
     "call it with no extra text when the report was already written.\n"
-    "No further model request follows this call."
+    "No further model request follows this call. Only available when the\n"
+    "goal tool is disabled; otherwise call goal action=done."
 )
 _COMPLETE_TASK_PARAMETERS = Parameters()
 
@@ -39,15 +40,17 @@ MAX_PROTOCOL_CORRECTIONS = 3
 MAX_TRANSIENT_RETRIES = 3
 
 REMINDER_FINAL_MISSING = (
-    "[system] The final report is missing. Write the report and call complete_task in the same response, "
-    "or call complete_task now if you already wrote it."
+    "[system] The final report is missing. Write the report and call the completion call in the same response "
+    "(goal action=done, or complete_task when the goal tool is unavailable), or call it now if you already wrote "
+    "the report."
 )
 REMINDER_BATCH_REJECTED = (
-    "[system] complete_task must be the only tool call in its response. "
-    "The mixed batch was rejected with no side effects. Call complete_task alone when the task is fully done."
+    "[system] The completion call (goal action=done, or complete_task) must be the only tool call in its response. "
+    "The mixed batch was rejected with no side effects. Call it alone when the task is fully done."
 )
 REMINDER_EMPTY_ARGUMENTS = (
-    "complete_task arguments must be an empty JSON object or omitted. Call complete_task alone with no parameters."
+    "The completion call takes no extra arguments: goal action=done is {\"action\":\"done\"} with nothing else, "
+    "complete_task is {} or omitted. Call it alone."
 )
 COMPLETE_ACCEPTED = "complete_task accepted: the final report was received and the turn is complete."
 

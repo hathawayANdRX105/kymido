@@ -27,7 +27,7 @@ HELP_NAME = "help"
 
 HELP_DESCRIPTION = (
     "Look up this session's tools. Call it when a tool call failed or when you are unsure which tool, "
-    "action or argument to use. "
+    "action or argument to use. Omitting action does the same as action=list. "
     "action=list names every tool available right now with a one-line summary. "
     "action=query takes tool (a tool name from list) and returns that tool's full description, examples and "
     "parameter table: each parameter's name, type, whether it is required or optional, allowed values and "
@@ -58,10 +58,11 @@ class HelpTool:
     risk = Risk.READ
     parameters = Parameters(
         properties=(
-            Property("action", Kind.STRING, "list | query", enum_values=_ACTIONS),
+            Property("action", Kind.STRING, "list | query (omit = list)", enum_values=_ACTIONS),
             Property("tool", Kind.STRING, "tool name from action=list, for action=query"),
         ),
-        required=("action",),
+        # action 可省：省略按 list 处理（与 invoke 一致；可省就忽略，别报 missing）。
+        required=(),
     )
 
     def __init__(self) -> None:

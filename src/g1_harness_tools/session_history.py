@@ -212,7 +212,7 @@ class SessionHistoryTool:
             Property("action", Kind.STRING, "summary | list | query | read", enum_values=_ACTIONS),
             Property("section", Kind.STRING, "summary section name (e.g. completed), for action=summary (omit = outline)"),
             Property("limit", Kind.INTEGER, "page size, for actions list / query (default 20)"),
-            Property("offset", Kind.INTEGER, "row offset for pagination, 0-based, for actions list / query"),
+            Property("offset", Kind.INTEGER, "rows to skip from the START (oldest first), 0-based, for actions list / query"),
             Property("pattern", Kind.STRING, "case-insensitive substring to search for, for action=query"),
             Property("seq", Kind.INTEGER, "the real seq of one history record, for action=read"),
         ),

@@ -81,8 +81,8 @@ _LOGGER = logging.getLogger(__name__)
 MAX_CONSECUTIVE_TOOL_FAILURES = 3
 REMINDER_TOOL_FAILURES = (
     "[system] The last 3 tool calls failed in a row. Do not repeat the same call: re-read the tool's "
-    "description (help(tool=...) returns a tool's full description and parameters), check which arguments "
-    "are required, and omit optional arguments instead of passing empty strings."
+    "description with help(action=\"query\", tool=\"<name>\") (full description, examples and parameter "
+    "table), check which arguments are required, and omit optional arguments instead of passing empty strings."
 )
 
 
@@ -215,7 +215,9 @@ def _load_declared_segments(storage: Any, agent_id: int, from_seq: int, to_seq: 
     焦点（status=cancelled）是封闭的历史片段：不占「已声明待保留」，但作为一段
     note 带 [cancelled] 标记的声明段交给内部会话（压缩模型要看到这段工作被取消过）。
     """
-    latest_by_title: dict[str, tuple[int, str]] = {}  # title -> (until, text)
+    # title -> (until, text)；同一 until（同一 head 上、同一 turn 内连续切换的多个焦点）会
+    # 归到同一段：投影时把它们的 note 合并，避免前面的焦点被后面的覆盖而丢失。
+    latest_by_title: dict[str, tuple[int, str]] = {}
     title_order: list[str] = []
     segment_rows: list[tuple[int, str]] = []  # (until, text)
     for row in storage.load_segments(agent_id):
@@ -252,8 +254,12 @@ def _load_declared_segments(storage: Any, agent_id: int, from_seq: int, to_seq: 
     ]
     bounds_iter = iter(switch_bounds)
     next_bound = next(bounds_iter, None)
+    pending_notes: list[str] = []
     for title in title_order:
         end, text = latest_by_title[title]
+        if pending_notes:
+            text = " ; ".join([*pending_notes, text])[:400]
+            pending_notes = []
         persistent = _focus_id_of(text)
         # 当前 active 的焦点一直延伸到本次压缩范围末尾（它的最新一行只记到声明时的 head）。
         if "[active]" in text and end < to_seq:
@@ -264,6 +270,17 @@ def _load_declared_segments(storage: Any, agent_id: int, from_seq: int, to_seq: 
             next_bound = next(bounds_iter, None)
         start = prev_until + 1
         prev_until = max(prev_until, end)
+        if start > end:
+            # 空区间：同一 head 上连续切换的焦点没有 record 区间。note 挂到上一段
+            # （没有上一段就挂到下一段），不能因为区间为空就丢掉这个焦点。
+            if declared:
+                prev = declared[-1]
+                declared[-1] = DeclaredSegment(
+                    from_seq=prev.from_seq, to_seq=prev.to_seq, note=f"{prev.note} ; {text}"[:400], focus_id=prev.focus_id,
+                )
+            else:
+                pending_notes.append(text)
+            continue
         if start <= to_seq and from_seq <= end:
             if title.startswith("__goal__"):
                 declared.append(DeclaredSegment(from_seq=start, to_seq=end, note=text))
@@ -277,6 +294,17 @@ def _load_declared_segments(storage: Any, agent_id: int, from_seq: int, to_seq: 
             continue  # 迟到的低 until 段行（落后于 switch 边界）不重建坏区间。
         start = prev_until + 1
         prev_until = max(prev_until, end)
+        if start > end:
+            # 空区间：同一 head 上连续切换的焦点没有 record 区间。note 挂到上一段
+            # （没有上一段就挂到下一段），不能因为区间为空就丢掉这个焦点。
+            if declared:
+                prev = declared[-1]
+                declared[-1] = DeclaredSegment(
+                    from_seq=prev.from_seq, to_seq=prev.to_seq, note=f"{prev.note} ; {text}"[:400], focus_id=prev.focus_id,
+                )
+            else:
+                pending_notes.append(text)
+            continue
         if start <= to_seq and from_seq <= end:
             note = text if len(text) <= 200 else text[:200] + " […truncated]"
             declared.append(DeclaredSegment(from_seq=start, to_seq=end, note=note))

@@ -110,9 +110,9 @@ class GoalTool:
             ),
             Property("title", Kind.STRING, "target title (set / update) or next focus title (focus_next)"),
             Property("brief", Kind.STRING, "one-line brief (set / update / focus_next)"),
-            Property("count", Kind.INTEGER, "extra tool calls for the current focus, for action focus_extend (0..20, one-time)"),
-            Property("limit", Kind.INTEGER, "how many recent focuses to show, for action show (default 10)"),
-            Property("offset", Kind.INTEGER, "skip this many of the newest focuses, for action show"),
+            Property("count", Kind.INTEGER, "extra tool calls for the current focus, for action focus_extend (0..__EXTEND_MAX__, one-time)"),
+            Property("limit", Kind.INTEGER, "how many recent focuses to show, for action show (default 20)"),
+            Property("offset", Kind.INTEGER, "how many of the NEWEST focuses to skip (counts back from the newest), for action show"),
         ),
         required=("action",),
     )
@@ -129,9 +129,16 @@ class GoalTool:
         self._agent_id = agent_id
         self._extend_max = extend_max
         self._head_fn = head
-        # 描述里的 extend 上限跟着配置走（Options.focus_extend_tools）：
-        # 描述里有 JSON 花括号，不能用 str.format，用占位替换。
+        # 描述与参数说明里的 extend 上限跟着配置走（Options.focus_extend_tools）：
+        # 文本里有 JSON 花括号，不能用 str.format，用占位替换。
         self.description = GOAL_DESCRIPTION.replace("__EXTEND_MAX__", str(extend_max))
+        self.parameters = Parameters(
+            properties=tuple(
+                Property(prop.name, prop.kind, prop.description.replace("__EXTEND_MAX__", str(extend_max)), prop.items, prop.enum_values)
+                for prop in self.parameters.properties
+            ),
+            required=self.parameters.required,
+        )
 
     # ---- 落库辅助 ----
     def _head(self) -> int:
@@ -283,7 +290,7 @@ class GoalTool:
         return f"target updated: {new_title}"
 
     def _action_cancel(self, args: dict[str, Any]) -> str:
-        """cancel：放弃主线目标（写一行 target[cancelled]；之后可以 set 新目标）。"""
+        """cancel：放弃主线目标，并一并取消当前 active 焦点（focus 不能挂在已取消的目标下）。"""
         del args  # 无参数
         active = self._active_goal()
         if active is None:
@@ -292,8 +299,18 @@ class GoalTool:
         title = self._parse_goal_title(text)
         brief = text.partition(" | ")[2]
         head = self._head()
-        self._append_rows([(ITEM_GOAL, _render_row(ITEM_GOAL, STATUS_CANCELLED, title, brief), head)])
-        return f"target cancelled: {title}"
+        batch: list[tuple[str, str, int | None]] = [
+            (ITEM_GOAL, _render_row(ITEM_GOAL, STATUS_CANCELLED, title, brief), head)
+        ]
+        parts = [f"target cancelled: {title}"]
+        active_focus = self._active_focus()
+        if active_focus is not None:
+            fid, _status, focus_title, _until = active_focus
+            batch.append((ITEM_FOCUS, _render_row(ITEM_FOCUS, STATUS_CANCELLED, focus_title, "", fid), head))
+            batch.append((ITEM_SWITCH, f"cancel: {focus_title} because target cancelled", head))
+            parts.append(f"focus cancelled: {focus_title}")
+        self._append_rows(batch)
+        return "; ".join(parts)
 
     def _action_done(self) -> str:
         """done：结束 turn（与 complete_task 同语义）并收尾主线目标与当前 active 焦点。"""

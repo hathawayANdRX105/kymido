@@ -340,3 +340,14 @@ def test_inner_prompt_lists_declared_focus_ids() -> None:
     assert "- focus #1 focus[active] 重构配置读取 | intro — seq [1,3)" in prompt
     assert "- focus #2 focus[cancelled] old path — seq [4,5)" in prompt
     assert "- main goal — seq [1,2)" in prompt
+
+
+def test_commit_error_names_write_action_and_show_is_exclusive() -> None:
+    """commit 报错文本写 action=write（不是旧的 section）；show 同时给 section 与 compiled 报错。"""
+    tool = _tool()
+    env = None
+    result = tool.invoke(_call("commit"), env)  # type: ignore[attr-defined]
+    assert result.failed and "action=write" in result.output and "action=section" not in result.output
+    assert tool.invoke(_call("write", section="objective", text="x"), env).failed is False  # type: ignore[attr-defined]
+    both = tool.invoke(_call("show", section="objective", compiled=True), env)  # type: ignore[attr-defined]
+    assert both.failed and "not both" in both.output

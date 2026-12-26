@@ -57,7 +57,12 @@ def drop(session_tools: CompactionSessionTools, args: dict[str, object]) -> str:
 
 
 def show(session_tools: CompactionSessionTools, args: dict[str, object]) -> str:
-    """查看已经组成的上下文内容：compiled 看编译后的定稿；给 section 看该段全文；否则列出全部已写段。"""
+    """查看已经组成的上下文内容：compiled 看编译后的定稿；给 section 看该段全文；否则列出全部已写段。
+
+    section 与 compiled 互斥：同时给会报错，避免「以为在看那一段、其实看的是定稿」。
+    """
+    if arg_boolean(args, "compiled") and arg_string(args, "section") is not None:
+        raise ToolError("show takes section or compiled, not both")
     if arg_boolean(args, "compiled"):
         from .commit import compile_sections
 

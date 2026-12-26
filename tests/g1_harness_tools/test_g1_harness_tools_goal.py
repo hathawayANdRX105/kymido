@@ -239,3 +239,35 @@ def test_focus_ids_are_persistent_and_never_reused(storage: Storage) -> None:
     assert ids == {1, 2}
     notes = " ".join(d.note for d in declared)
     assert "focus#1[superseded] alpha" in notes and "focus#2[done] beta" in notes
+
+
+def test_cancel_target_also_closes_active_focus(storage: Storage) -> None:
+    """cancel 放弃 target 时一并取消 active 焦点：focus 不能挂在已取消的目标下。"""
+    _seed_history(storage, 17, 4)
+    tool = GoalTool(storage, 17)
+    env = Env(cwd=".")
+    assert tool.invoke(_call("set", title="main"), env).failed is False
+    assert tool.invoke(_call("focus_next", title="f1"), env).failed is False
+    result = tool.invoke(_call("cancel"), env)
+    assert not result.failed
+    assert "target cancelled" in result.output and "focus cancelled" in result.output
+    stored = storage.load_segments(17)
+    assert any(row.item_type == "goal" and "[cancelled]" in row.text for row in stored)
+    assert any(row.item_type == "focus" and "[cancelled]" in row.text and "f1" in row.text for row in stored)
+    assert any(row.item_type == "switch" and "cancel: f1 because target cancelled" in row.text for row in stored)
+    # 取消后没有 active 焦点，可直接开新的。
+    assert tool.invoke(_call("focus_next", title="f2"), env).failed is False
+
+
+def test_same_head_focus_switches_keep_all_notes_in_projection(storage: Storage) -> None:
+    """同一 head 上连续切多个 focus（没有 record 区间）：声明投影里 note 合并，不丢前面的焦点。"""
+    from g2_harness_runtime.agent_loop import _load_declared_segments
+
+    _seed_history(storage, 18, 4)
+    tool = GoalTool(storage, 18)
+    env = Env(cwd=".")
+    for title in ("A", "B", "C"):
+        assert tool.invoke(_call("focus_next", title=title), env).failed is False
+    declared = _load_declared_segments(storage, 18, 1, 10)
+    notes = " ".join(d.note for d in declared)
+    assert "focus#1" in notes and "focus#2" in notes and "focus#3" in notes

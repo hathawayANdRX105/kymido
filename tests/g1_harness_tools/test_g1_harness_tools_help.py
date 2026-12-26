@@ -84,3 +84,27 @@ def test_arg_string_treats_blank_as_missing() -> None:
     assert arg_string({"section": ""}, "section") is None
     assert arg_string({"section": "   "}, "section") is None
     assert arg_string({"section": "completed"}, "section") == "completed"
+
+
+def test_help_action_is_optional_and_omitted_means_list() -> None:
+    """help 的 action 可省（schema 不 required）；省略按 list 处理，dispatch 校验也不拒。"""
+    from g2_harness_runtime.tool_dispatch import validate_arguments
+
+    tool = HelpTool()
+    assert tool.parameters.required == ()
+    assert validate_arguments(tool, "{}") is None
+    assert validate_arguments(tool, "") is None
+    result = tool.invoke(Call(id="h", name=HELP_NAME, arguments="{}"), Env("."))
+    assert result.failed is False
+
+
+def test_focus_guard_allows_help_when_budget_exhausted() -> None:
+    """超预算时 FocusGuard 仍放行 goal 与 help（模型要能切焦点/查用法自救）。"""
+    from g2_harness_runtime.middleware.contract import CallContext
+    from g2_harness_runtime.middleware.focus_guard import FocusGuard
+
+    guard = FocusGuard(lambda: "focus budget exhausted")
+    ctx = CallContext(session_id=1, turn_id=1, round=1, internal=False, call_index=0)
+    for name in ("goal", "help"):
+        assert guard.run(Call(id="c", name=name, arguments="{}"), ctx) is not None
+        assert not isinstance(guard.run(Call(id="c", name=name, arguments="{}"), ctx), type(guard.run(Call(id="x", name="read", arguments="{}"), ctx)))
