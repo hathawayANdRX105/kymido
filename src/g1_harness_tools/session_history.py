@@ -3,15 +3,19 @@
 四个 action（都基于当前活动路径的记录）：
 - `summary(section?)`：最新检查点（Summary 记录）的**原文**大纲——与模型看到的
   `[context summary]` 完全同源：每条 section 一行（名字 + 首行 + 行数）；
-  给 section 返回该段全文；
+  给 section 返回该段全文（大小写不敏感）；
 - `list(limit?, offset?)`：全部记录的一行式索引（按 seq 升序），分页，带总数；
 - `query(pattern, limit?, offset?)`：内容模糊匹配（不区分大小写子串，类 grep），
   在输入/助手/思考/工具调用/工具结果/摘要的文本里找，返回命中 seq + 片段 + 总数；
 - `read(seq)`：单条历史原文（含摘要条目展开）。
 
+为什么 summary 读 Summary 原文而不是 context_sections 表：后者存的是原始 section
+行（带 [seq=N] 引用、与定稿对不上），读原文才和模型看到的摘要一致。
+
 渲染复用一行式格式 `[seq=N] tool read(path) ⇒ ok · 31 lines`，view 层可共用。
 解锁：只在 `last_summary(history) is not None` 时由 ToolGate 放行——压缩发生
-前活上下文即全量，无需工具。
+前活上下文即全量，无需工具。读面（本工具）与写面（context）分属两个权限面，
+不合并：写只在压缩会话出现、读只在压缩后出现，生命周期不同。
 """
 
 from __future__ import annotations

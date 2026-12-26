@@ -1,22 +1,31 @@
 """`goal` 工具：任务状态 —— 主线目标（target，同时一个 active）+ 当前焦点（focus，不断切换）。
 
-target 的 5 个命令：
+设计意图：用「声明出来的状态」模拟节点工作流（LangGraph 的节点/边），但不在运行时
+引入图引擎——target 是整条工作流的目标，focus 是一个节点，focus 切换就是边；
+switch 记录落库后成为压缩时段的边界锚点。focus 与 record 挂钩：每次 goal 调用在
+entries 里是一条 tool_call/tool_result，focus 行的 until_id 是 record seq，所以
+「某段工作对应哪些记录」能靠 seq 区间查出来（压缩与查询都吃这份数据）。
+
+命令按层分组，避免「名词当动作」的伪命令（target 层 5 个、focus 层 2 个）：
 - `set(title, brief?)`：设主线目标（已有 active 拒绝）；
 - `update(title?, brief?)`：改标题/简介；
-- `cancel`：放弃主线目标（写一行 target[cancelled]，之后可 set 新目标）；
-- `done`：结束 turn 并收尾目标与 active 焦点（= 原来的 complete_task）；
-- `show(limit?, offset?)`：列 target + 最近 limit 条焦点（默认 10，offset 从最新往回跳，带总数）。
-
-focus 只有 1 个命令：
+- `cancel`：放弃主线目标（写一行 target[cancelled]，之后可 set 新目标；不结束 turn）；
+- `done`：完成协议——结束 turn 并收尾目标与 active 焦点（= 原来的 complete_task；
+  有 goal 工具时它是唯一的完成调用，complete_task 只在 goal 被配置关掉时回落注入）；
+- `show(limit?, offset?)`：列 target + 最近 limit 条焦点（默认 20，offset 从最新
+  往回跳，带总数）；
 - `focus_next(title, brief?)`：切到下一个焦点（旧 active 自动 superseded，写 switch 记录）；
 - `focus_extend(count?)`：一次性延长当前焦点预算（每焦点一次，count 0..extend_max）。
 
-焦点是状态/记录的转移：只管切，没有删除/修改/完成命令；预算由 FocusGuard 管
-（超预算拒绝非 goal 调用并提醒 focus_next 或 focus_extend）。
+focus 是线性的、没有 id：同时只有一个 active focus；只管切，没有删除/修改/完成
+命令（要改就切走）。早期做过 focus 栈 + id + switch/edit/cancel，命令数翻倍且互相
+重叠，删掉了。预算由 FocusGuard 管（超预算拒绝非 goal 调用并提醒 focus_next 或
+focus_extend；底层只是计数，不改变执行语义）。
+
 落库复用 segments 表：goal 行与 focus 行用 item_type 区分（goal 单行、focus
-多行；文本前缀 goal 显示为 target）；switch 记录是压缩段边界锚点。
-压缩衔接保持「声明优先」：goal/focus 行的 seq 区间直接成为 segments（见
-agent_loop._load_declared_segments），内部会话只覆盖无声明区间。
+多行；文本前缀 goal 显示为 target，表里仍存 goal 兼容旧数据）；switch 记录是压缩
+段边界锚点。压缩衔接保持「声明优先」：goal/focus 行的 seq 区间直接成为 segments
+（见 agent_loop._load_declared_segments），内部会话只覆盖无声明区间。
 """
 
 from __future__ import annotations

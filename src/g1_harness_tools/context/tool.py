@@ -6,6 +6,16 @@
 壳只做三件事：把 Tool 契约（Call/Result）适配到动作函数、按 action 分发、
 把校验失败（ToolError/ArgsError）转成 failed 结果让内部循环继续。
 section 编排逻辑在 section.py / commit.py。
+
+设计要点：九个 section（objective / requirements / decisions / completed /
+active / blocked / next_move / relevant_files / important_context），write 后写
+覆盖，drop 清空，show 看草稿或编译后的定稿，commit 定稿。定稿是纯文本——编译时
+剥掉 [seq=N] / [focus=K] 引用、去掉 markdown 标题、压缩空行，索引块不进正文。
+引用校验：[seq=N] 必须是本次压缩范围内真实存在的 record id，[focus=K] 必须是
+声明过的 focus；支持 [seq=10-15] / [seq=10..15] 区间与逗号合并写法，展开后逐个
+校验（倒序、跨度 >1000、越界都报错）。内部会话跨压缩续写：上一份定稿作为
+PRIOR HANDOFF CONTEXT，新摘要是在它基础上更新而不是从零开始（否则第二次压缩会
+丢掉目标）；压缩时把当前 target/focus 状态块塞进 prompt，未完成的工作必须带进交接。
 """
 
 from __future__ import annotations

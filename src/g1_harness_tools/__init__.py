@@ -6,11 +6,22 @@
 - `shell/`：bash / pwsh 执行与解释器探测
 - `common/`：共享小件（参数解析、cwd 边界、结果构造）
 - `assembly/`：装配与门控（builder / preset / platform_profile / gating）
-- `context/`：内部压缩会话的白名单写入工具（`context` 单工具，
-  action 分发 write_summary / add_segment / add_item / commit）
-- `goal_tool.py`：双层任务声明（主线目标 + 任务焦点）工具
-- `session_history.py`：压缩后按 seq 查回历史的只读工具（自包含：只 import
-  公共设施，不 import 其他工具）
+- `context/`：压缩期写入面（write / drop / show / commit），只在内部压缩会话里可调
+- `goal_tool.py`：任务状态（target 的 set/update/cancel/done/show + focus 的
+  focus_next / focus_extend）——用声明出来的状态模拟节点工作流
+- `session_history.py`：压缩后读取面（summary / list / query / read），压缩后解锁
+- `help_tool.py`：常驻的用法查询（list / query），不走门控
+
+设计骨架（改工具前先读）：读写分面、按状态解锁。写（context）只在压缩会话出现，
+读（session_history）只在压缩之后出现，goal 与 help 常驻。工具描述进 system
+prompt，是模型唯一的说明书：用自然语言散文写清「是什么、干嘛、每个 action 怎么
+传参、注意事项」，必须与实现一致（参数名/默认值/边界/报错条件），并给示例。
+
+空值参数口径（`common/args.py` 有全文）：模型常把「参数可省略」误解成传空串 ""，
+于是可选参数变成 ""，要么类型校验失败要么被当成有效空字符串，模型反复调不出来就
+陷入重复调用的幻觉循环。约定：空串 / 纯空白 / null 一律等于没传——可选参数由
+dispatch 在校验前删掉走默认值（可省就忽略），必填参数不删由校验报缺失（不可以省
+就报错）。
 
 调用拦截 pipeline 不在这里：那是横切设施不是工具，见 g2_harness_runtime.middleware。
 """
