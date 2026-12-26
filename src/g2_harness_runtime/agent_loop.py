@@ -77,6 +77,14 @@ from g2_harness_runtime.middleware.pipeline import default_stages
 
 _LOGGER = logging.getLogger(__name__)
 
+# 连续工具调用失败达到这个次数 → 下一次请求带提醒（别重复瞎调，先看工具描述/参数）。
+MAX_CONSECUTIVE_TOOL_FAILURES = 3
+REMINDER_TOOL_FAILURES = (
+    "[system] The last 3 tool calls failed in a row. Do not repeat the same call: re-read the tool's "
+    "description (help(tool=...) returns a tool's full description and parameters), check which arguments "
+    "are required, and omit optional arguments instead of passing empty strings."
+)
+
 
 class AgentError(Exception):
     """Agent 级错误：Busy / NotRegistered / InvalidCandidate。"""
@@ -113,6 +121,8 @@ class _TurnCtx:
     retries: int = 0
     attempt: int = 0
     response: Response | None = None
+    # 连续工具调用失败的次数（成功一次清零）；>= 3 时下一次请求带提醒。
+    tool_failures: int = 0
 
 
 @dataclass(slots=True)
@@ -552,6 +562,11 @@ class Agent:
         # （回落：goal 被关掉时注入 complete_task）。
         has_goal = any(tool.name == GOAL_NAME for tool in tools)
         ctx.sent_tools = prepare_tools(tools, inject_complete_task=not has_goal)
+        # 常驻工具（help）要看本 turn 真正可用的工具表：把 sent_tools 绑给它。
+        for item in ctx.sent_tools:
+            bind = getattr(item, "bind", None)
+            if callable(bind):
+                bind(ctx.sent_tools)
         return _Transition.PREPARED
 
     def _compaction_session_runner(self) -> Callable[..., Any] | None:
@@ -779,7 +794,14 @@ class Agent:
                 CallContext(session_id=self.id, turn_id=ctx.turn_id, round=ctx.attempt, internal=control.internal, call_index=call_index),
                 env, middlewares,
             )
+            if result.failed:
+                ctx.tool_failures += 1
+            else:
+                ctx.tool_failures = 0
             record_tool_result(self.append, ctx.turn_id, observer, result.call_id, result.output, result.failed)
+        # 连续 3 次工具调用失败：下一次请求带一条 reminder（别瞎调，先看工具描述/help）。
+        if ctx.tool_failures >= MAX_CONSECUTIVE_TOOL_FAILURES:
+            ctx.reminder = REMINDER_TOOL_FAILURES
         ctx.response = None
         return _Transition.TOOL_RESULT
 

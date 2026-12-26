@@ -31,6 +31,7 @@ from g1_harness_storage.checkpoint.types import (
 )
 from g1_harness_tools.assembly.gating import FLAG_COMPACTED, ToolGate, ToolsetSpec
 from g1_harness_tools.goal_tool import GOAL_NAME, GoalTool, focus_budget_reason
+from g1_harness_tools.help_tool import HelpTool
 from g1_harness_tools.session_history import SESSION_HISTORY_NAME, SessionHistoryTool
 from g1_prompt import Prompt
 
@@ -86,6 +87,8 @@ def build_default_toolset_spec(
         extra_tools=(
             GoalTool(storage, agent_id, extend_max=extend_max, head=live_head),
             SessionHistoryTool(history_loader),
+            # help：常驻工具，不走门控（不受压缩状态影响）。
+            HelpTool(),
         ),
         gates=(
             ToolGate(name=GOAL_NAME, requires=frozenset(), config_key="goal_tool"),

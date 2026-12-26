@@ -12,6 +12,7 @@ from collections.abc import Callable, Sequence
 
 from g0_core.harness_types.record import Observer, Part, ToolResultPart
 from g0_core.harness_types.tool_contract import Call, Env, Kind, Result, Tool
+from g1_harness_tools.common.args import drop_omitted_optional
 from .middleware.contract import CallContext, Rejected, Stage
 from .middleware.loop_guard import LoopGuard
 from .middleware.pipeline import default_stages, run_pipeline
@@ -39,12 +40,37 @@ def _matches_kind(kind: Kind, items: Kind | None, enum_values: tuple[str, ...], 
             return all(_matches_kind(items, None, (), item) for item in value)
 
 
-def validate_arguments(tool: Tool, arguments: str) -> str | None:
-    """按工具 schema 校验必需字段的缺失与类型；合法返回 None，否则返回错误说明。"""
+def clean_arguments(tool: Tool, arguments: str) -> str:
+    """规范化参数：可选参数的空值（None / "" / 纯空白）删掉，按「没传」处理。
+
+    模型常把「参数可省略」误解成传空串 ""。可选参数传了空值 → 直接忽略（走默认值）；
+    必填参数的空值不动，留给 validate_arguments 报缺失。非法 JSON / 非对象原样返回。
+    """
     try:
         parsed = json.loads(arguments)
     except ValueError:
-        return "invalid arguments: not valid JSON"
+        return arguments
+    if not isinstance(parsed, dict):
+        return arguments
+    cleaned = drop_omitted_optional(tool, parsed)
+    if cleaned == parsed:
+        return arguments
+    return json.dumps(cleaned, ensure_ascii=False, separators=(",", ":"))
+
+
+def validate_arguments(tool: Tool, arguments: str) -> str | None:
+    """按工具 schema 校验必需字段的缺失与类型；合法返回 None，否则返回错误说明。
+
+    空串/纯空白 arguments 按空对象 {} 处理（无参工具可以传 ""；缺必填字段会报 missing）。
+    """
+    raw = arguments if isinstance(arguments, str) else ""
+    if not raw.strip():
+        parsed: object = {}
+    else:
+        try:
+            parsed = json.loads(raw)
+        except ValueError:
+            return "invalid arguments: not valid JSON"
     if not isinstance(parsed, dict):
         return "invalid arguments: must be a JSON object"
     parsed_obj = parsed
@@ -82,6 +108,7 @@ def dispatch(
     tool = next((item for item in tools if item.name == call.name), None)
     if tool is None:
         return Result(call_id=call.id, output="tool not found", failed=True)
+    call = Call(id=call.id, name=call.name, arguments=clean_arguments(tool, call.arguments))
     message = validate_arguments(tool, call.arguments)
     if message is not None:
         return Result(call_id=call.id, output=message, failed=True)
@@ -110,6 +137,7 @@ def dispatch_tool_call(
         return
     if observer.on_tool is not None:
         observer.on_tool(("call", call))
+    call = Call(id=call.id, name=call.name, arguments=clean_arguments(tool, call.arguments))
     message = validate_arguments(tool, call.arguments)
     if message is not None:
         record_tool_result(append, turn_id, observer, call.id, message, True)

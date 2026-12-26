@@ -51,10 +51,10 @@ def test_goal_registered_in_default_toolset_by_default(storage: Storage) -> None
     """goal 默认注册且默认解锁；config 关闭 goal_tool 时隐藏。"""
     spec = build_default_toolset_spec(1, storage)
     resolved = spec.resolve({})
-    assert [tool.name for tool in resolved] == ["goal"]
+    assert [tool.name for tool in resolved] == ["goal", "help"]
     # config 显式关闭 goal_tool：goal 消失（session_history 仍受压缩门控，同样不可见）。
     locked = spec.resolve({}, config={"goal_tool": False})
-    assert [tool.name for tool in locked] == []
+    assert [tool.name for tool in locked] == ["help"]  # help 常驻，不走门控
 
 
 def test_goal_committed_segments_flow_into_compaction(tmp_path) -> None:
@@ -107,7 +107,7 @@ def test_goal_committed_segments_flow_into_compaction(tmp_path) -> None:
         assert any(row.item_type == "goal" and "[cancelled]" in row.text for row in storage.load_segments(1))
         # 未压缩时 session_history 不解锁，work 始终可见。
         spec = build_default_toolset_spec(1, storage)
-        assert [tool.name for tool in spec.resolve({})] == ["goal"]
+        assert [tool.name for tool in spec.resolve({})] == ["goal", "help"]
         assert last_summary(agent.records) is None
     finally:
         storage.close()
