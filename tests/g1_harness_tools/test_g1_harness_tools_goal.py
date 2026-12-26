@@ -1,7 +1,7 @@
-"""goal 工具（target + focus 双层任务状态）与 segments 存储的测试。
+"""goal 工具（target + focus 任务状态）与 segments 存储的测试。
 
-一个 type 枚举（target | focus）+ 四个动词：create / update / finish / query。
-焦点线性：create → finish，一次一个 active（没有 id）。
+target 的 5 个命令：set / update / cancel / done / show；
+focus 只有 1 个命令：focus_next（切到下一个焦点；extend 一次性延长预算）。
 """
 
 import json
@@ -42,162 +42,163 @@ def _seed_history(storage: Storage, agent_id: int, count: int) -> None:
     storage.append_turn(agent_id, records)
 
 
-def test_target_lifecycle(storage: Storage) -> None:
-    """create target → finish target 生命周期；已有 active target 时 create 被拒；完成后可再建。"""
+def test_target_set_done_lifecycle(storage: Storage) -> None:
+    """set → done 生命周期；已有 active target 时 set 被拒；done 后可再 set。"""
     _seed_history(storage, 1, 4)
     tool = GoalTool(storage, 1)
     env = Env(cwd=".")
-    result = tool.invoke(_call("create", type="target", title="refactor parser", brief="main line"), env)
-    assert not result.failed and "target created" in result.output
-    result = tool.invoke(_call("create", type="target", title="another"), env)
+    result = tool.invoke(_call("set", title="refactor parser", brief="main line"), env)
+    assert not result.failed and "target set" in result.output
+    result = tool.invoke(_call("set", title="another"), env)
     assert result.failed and "already active" in result.output
     rows = storage.load_segments(1)
     assert rows[0].item_type == "goal" and "target[active]" in rows[0].text and "refactor parser" in rows[0].text
-    result = tool.invoke(_call("finish", type="target"), env)
+    result = tool.invoke(_call("done"), env)
     assert not result.failed and "target done" in result.output
-    assert tool.invoke(_call("create", type="target", title="second target"), env).failed is False
+    assert tool.invoke(_call("set", title="second target"), env).failed is False
     rows = storage.load_segments(1)
     assert any(row.item_type == "goal" and "[done]" in row.text for row in rows)
 
 
-def test_finish_target_without_active_is_allowed(storage: Storage) -> None:
-    """没有 active 目标时 finish target 仍然成功（只表示 turn 完成）。"""
+def test_done_without_active_is_allowed(storage: Storage) -> None:
+    """没有 active 目标时 done 仍然成功（只表示 turn 完成）。"""
     _seed_history(storage, 2, 2)
     tool = GoalTool(storage, 2)
-    result = tool.invoke(_call("finish", type="target"), Env(cwd="."))
+    result = tool.invoke(_call("done"), Env(cwd="."))
     assert not result.failed and "no active target" in result.output
 
 
 def test_update_target_changes_title_or_brief(storage: Storage) -> None:
-    """update type=target 改 title/brief，只覆盖给出的字段；没有 target 报错。"""
+    """update 改 target 的 title/brief，只覆盖给出的字段；没有 target 报错。"""
     _seed_history(storage, 7, 4)
     tool = GoalTool(storage, 7)
     env = Env(cwd=".")
-    assert tool.invoke(_call("update", type="target", title="x"), env).failed
-    assert tool.invoke(_call("create", type="target", title="main", brief="first brief"), env).failed is False
-    result = tool.invoke(_call("update", type="target", title="renamed"), env)
+    assert tool.invoke(_call("update", title="x"), env).failed
+    assert tool.invoke(_call("set", title="main", brief="first brief"), env).failed is False
+    result = tool.invoke(_call("update", title="renamed"), env)
     assert not result.failed and "target updated" in result.output
-    listing = tool.invoke(_call("query"), env).output
+    listing = tool.invoke(_call("show"), env).output
     assert "target[active] renamed | first brief" in listing
-    assert tool.invoke(_call("update", type="target"), env).failed
+    assert tool.invoke(_call("update"), env).failed
 
 
-def test_create_focus_is_linear_one_active_at_a_time(storage: Storage) -> None:
-    """create focus 开焦点；active 焦点存在时再 create focus 被拒（先 finish）。"""
-    _seed_history(storage, 3, 6)
+def test_cancel_target_soft_and_can_set_again(storage: Storage) -> None:
+    """cancel：放弃 active target（写 target[cancelled]）；之后可以 set 新目标；没有 target 时失败。"""
+    _seed_history(storage, 3, 4)
     tool = GoalTool(storage, 3)
     env = Env(cwd=".")
-    result = tool.invoke(_call("create", type="focus", title="alpha", brief="first"), env)
-    assert not result.failed and "focus created" in result.output
-    again = tool.invoke(_call("create", type="focus", title="beta"), env)
-    assert again.failed and "already active" in again.output
-    # finish 之后可以开下一个焦点；行 until 记录 head。
-    assert tool.invoke(_call("finish", type="focus"), env).failed is False
-    beta = tool.invoke(_call("create", type="focus", title="beta"), env)
-    assert not beta.failed
+    assert tool.invoke(_call("cancel"), env).failed
+    assert tool.invoke(_call("set", title="main", brief="b"), env).failed is False
+    result = tool.invoke(_call("cancel"), env)
+    assert not result.failed and "target cancelled: main" in result.output
     rows = storage.load_segments(3)
-    assert any(row.item_type == "focus" and "active" in row.text and "beta" in row.text for row in rows)
-    assert any(row.item_type == "focus" and "done" in row.text and "alpha" in row.text for row in rows)
+    assert any(row.item_type == "goal" and "[cancelled]" in row.text and "main" in row.text for row in rows)
+    assert tool.invoke(_call("set", title="next target"), env).failed is False
 
 
-def test_finish_focus_cancelled_requires_reason_and_writes_cancel_note(storage: Storage) -> None:
-    """finish type=focus status=cancelled 必填 reason，写 cancelled 行 + cancel 记录；status 非法拒绝。"""
+def test_focus_next_switches_and_writes_switch_note(storage: Storage) -> None:
+    """focus_next(title)：切到下一个焦点；旧 active 封为 superseded 并写 switch 记录。"""
     _seed_history(storage, 4, 6)
     tool = GoalTool(storage, 4)
     env = Env(cwd=".")
-    # 没有 active 焦点：finish 拒绝。
-    assert tool.invoke(_call("finish", type="focus"), env).failed
-    assert tool.invoke(_call("create", type="focus", title="wrong"), env).failed is False
-    assert tool.invoke(_call("finish", type="focus", status="weird"), env).failed
-    assert tool.invoke(_call("finish", type="focus", status="cancelled"), env).failed  # 缺 reason
-    result = tool.invoke(_call("finish", type="focus", status="cancelled", reason="wrong direction"), env)
-    assert not result.failed and "focus cancelled" in result.output
+    first = tool.invoke(_call("focus_next", title="alpha", brief="first"), env)
+    assert not first.failed and "focus set: alpha" in first.output
+    second = tool.invoke(_call("focus_next", title="beta"), env)
+    assert not second.failed and "previous focus alpha superseded" in second.output
     rows = storage.load_segments(4)
-    assert any(row.item_type == "focus" and "[cancelled]" in row.text and "wrong" in row.text for row in rows)
-    assert any(row.item_type == "switch" and "cancel: wrong because wrong direction" in row.text for row in rows)
-    # 取消后没有 active 焦点，可以开下一个。
-    assert tool.invoke(_call("create", type="focus", title="next"), env).failed is False
+    assert any(row.item_type == "focus" and "superseded" in row.text and "alpha" in row.text for row in rows)
+    assert any(row.item_type == "focus" and "active" in row.text and "beta" in row.text for row in rows)
+    switch_rows = [row for row in rows if row.item_type == "switch"]
+    assert any("switch: alpha -> beta because focus next" in row.text for row in switch_rows)
+    assert switch_rows[0].until_id == 6  # until = 当前 head
 
 
-def test_focus_cannot_be_edited_only_extended(storage: Storage) -> None:
-    """update type=focus 只接受 count（延长预算一次）；给 title/brief 被拒（focus 不可改）。"""
-    _seed_history(storage, 5, 4)
-    tool = GoalTool(storage, 5, extend_max=5)
+def test_focus_next_requires_title_or_extend(storage: Storage) -> None:
+    """focus_next 既没有 title 也没有 extend：失败。"""
+    _seed_history(storage, 5, 2)
+    tool = GoalTool(storage, 5)
+    assert tool.invoke(_call("focus_next"), Env(cwd=".")).failed
+
+
+def test_focus_extend_once_and_bounds(storage: Storage) -> None:
+    """focus_next(extend=…)：一次性延长当前焦点预算（0..extend_max）；第二次拒；新焦点重置。"""
+    _seed_history(storage, 6, 4)
+    tool = GoalTool(storage, 6, extend_max=5)
     env = Env(cwd=".")
-    # 没有焦点：update 拒绝。
-    assert tool.invoke(_call("update", type="focus", count=2), env).failed
-    assert tool.invoke(_call("create", type="focus", title="alpha"), env).failed is False
-    assert tool.invoke(_call("update", type="focus", title="renamed"), env).failed
-    assert tool.invoke(_call("update", type="focus", count=6), env).failed
-    assert tool.invoke(_call("update", type="focus", count=-1), env).failed
-    result = tool.invoke(_call("update", type="focus", count=3), env)
-    assert not result.failed and "extended" in result.output
-    rows = storage.load_segments(5)
+    assert tool.invoke(_call("focus_next", extend=2), env).failed  # 没有 active focus
+    assert tool.invoke(_call("focus_next", title="alpha"), env).failed is False
+    assert tool.invoke(_call("focus_next", extend=6), env).failed
+    assert tool.invoke(_call("focus_next", extend=-1), env).failed
+    result = tool.invoke(_call("focus_next", extend=3), env)
+    assert not result.failed and "alpha +3" in result.output
+    rows = storage.load_segments(6)
     assert any(row.item_type == "extend" and "extend: alpha +3" in row.text for row in rows)
-    again = tool.invoke(_call("update", type="focus", count=2), env)
+    again = tool.invoke(_call("focus_next", extend=2), env)
     assert again.failed and "already extended once" in again.output
-    # finish 后下一个焦点可以重新 extend。
-    assert tool.invoke(_call("finish", type="focus"), env).failed is False
-    assert tool.invoke(_call("create", type="focus", title="beta"), env).failed is False
-    assert tool.invoke(_call("update", type="focus", count=1), env).failed is False
+    # 下一个焦点可以重新 extend。
+    assert tool.invoke(_call("focus_next", title="beta"), env).failed is False
+    assert tool.invoke(_call("focus_next", extend=1), env).failed is False
 
 
-def test_finish_target_closes_target_and_active_focus(storage: Storage) -> None:
-    """finish type=target 收尾 active target 与 active focus（各落 done 行）；没有 target 也能调用。"""
+def test_done_closes_target_and_active_focus(storage: Storage) -> None:
+    """done：收尾 active target 与 active focus（各落 done 行）；没有 target 也能调用。"""
     _seed_history(storage, 11, 4)
     tool = GoalTool(storage, 11)
     env = Env(cwd=".")
-    assert tool.invoke(_call("finish", type="target"), env).failed is False
-    assert tool.invoke(_call("create", type="target", title="main"), env).failed is False
-    assert tool.invoke(_call("create", type="focus", title="sub"), env).failed is False
-    result = tool.invoke(_call("finish", type="target"), env)
+    assert tool.invoke(_call("done"), env).failed is False
+    assert tool.invoke(_call("set", title="main"), env).failed is False
+    assert tool.invoke(_call("focus_next", title="sub"), env).failed is False
+    result = tool.invoke(_call("done"), env)
     assert not result.failed and "target done: main" in result.output and "sub" in result.output, result.output
     rows = storage.load_segments(11)
     assert any(row.item_type == "goal" and "[done]" in row.text for row in rows)
     assert any(row.item_type == "focus" and "[done]" in row.text and "sub" in row.text for row in rows)
 
 
-def test_query_shows_target_and_recent_focuses_with_total(storage: Storage) -> None:
-    """query：target 行 + 最近 limit 条 focus（默认 10）；offset 从最新往回跳；带总数；负数拒绝。"""
+def test_show_lists_target_and_recent_focuses_with_total(storage: Storage) -> None:
+    """show：target 行 + 最近 limit 条 focus（默认 10）；offset 从最新往回跳；带总数；负数拒绝。"""
     _seed_history(storage, 12, 4)
     tool = GoalTool(storage, 12)
     env = Env(cwd=".")
-    assert "target: (none)" in tool.invoke(_call("query"), env).output
-    assert "focus: (none)" in tool.invoke(_call("query"), env).output
-    assert tool.invoke(_call("create", type="target", title="main"), env).failed is False
-    for name in ("a", "b", "c"):
-        assert tool.invoke(_call("create", type="focus", title=name), env).failed is False
-        assert tool.invoke(_call("finish", type="focus"), env).failed is False
-    assert tool.invoke(_call("create", type="focus", title="d"), env).failed is False
-    full = tool.invoke(_call("query"), env).output
+    assert "target: (none)" in tool.invoke(_call("show"), env).output
+    assert "focus: (none)" in tool.invoke(_call("show"), env).output
+    assert tool.invoke(_call("set", title="main"), env).failed is False
+    for name in ("a", "b", "c", "d"):
+        assert tool.invoke(_call("focus_next", title=name), env).failed is False
+    full = tool.invoke(_call("show"), env).output
     assert "target: target[active] main" in full
     assert "focus: 4 total (showing 1-4 of 4; limit 10, offset 0)" in full
-    assert "focus" in full and "[done] a" in full and "* [active] d" in full
-    recent1 = tool.invoke(_call("query", limit=1), env).output
+    assert "[superseded] a" in full and "* [active] d" in full
+    recent1 = tool.invoke(_call("show", limit=1), env).output
     assert "focus: 4 total (showing 4-4 of 4; limit 1, offset 0)" in recent1
-    assert "* [active] d" in recent1 and "[done] a" not in recent1
-    older = tool.invoke(_call("query", limit=1, offset=1), env).output
+    assert "* [active] d" in recent1 and "[superseded] a" not in recent1
+    older = tool.invoke(_call("show", limit=1, offset=1), env).output
     assert "focus: 4 total (showing 3-3 of 4; limit 1, offset 1)" in older
-    assert "[done] c" in older
-    empty = tool.invoke(_call("query", limit=5, offset=5), env).output
+    assert "[superseded] c" in older
+    empty = tool.invoke(_call("show", limit=5, offset=5), env).output
     assert "focus: 4 total" in empty and "empty" in empty
-    assert tool.invoke(_call("query", limit=-1), env).failed
-    assert tool.invoke(_call("query", offset=-1), env).failed
-    assert tool.recent_focus_lines(2) == ["[done] c", "[active] d"]
+    assert tool.invoke(_call("show", limit=-1), env).failed
+    assert tool.invoke(_call("show", offset=-1), env).failed
+    assert tool.recent_focus_lines(2) == ["[superseded] c", "[active] d"]
 
 
-def test_cancel_soft_delete_and_declared_projection(storage: Storage) -> None:
-    """取消的焦点不进 query 列表，但压缩声明投影带 [cancelled] 标记（压缩模型要看到）。"""
+def test_declared_projection_covers_focus_segments(storage: Storage) -> None:
+    """声明的 focus 段进入压缩投影（_load_declared_segments）：上一段到切换点，active 焦点延伸到范围末尾。"""
+    from g0_core.harness_types.record import Assistant as _A
+    from g0_core.harness_types.record import Input as _I
     from g2_harness_runtime.agent_loop import _load_declared_segments
 
     _seed_history(storage, 8, 6)
     tool = GoalTool(storage, 8)
     env = Env(cwd=".")
-    assert tool.invoke(_call("create", type="target", title="main"), env).failed is False
-    assert tool.invoke(_call("create", type="focus", title="mistake"), env).failed is False
-    result = tool.invoke(_call("finish", type="focus", status="cancelled", reason="wrong direction"), env)
-    assert not result.failed
-    listing = tool.invoke(_call("query"), env).output
-    assert "cancelled" not in listing and "mistake" not in listing
-    declared = _load_declared_segments(storage, 8, 1, 6)
-    assert any("[cancelled]" in d.note and "mistake" in d.note for d in declared)
+    assert tool.invoke(_call("set", title="main"), env).failed is False
+    assert tool.invoke(_call("focus_next", title="alpha"), env).failed is False
+    # 推进 head，再切到下一个焦点。
+    storage.append_turn(8, [Record(id=7, parent_id=6, turn_id=4, part=_I("more")), Record(id=8, parent_id=7, turn_id=4, part=_A("out"))])
+    assert tool.invoke(_call("focus_next", title="beta"), env).failed is False
+    declared = _load_declared_segments(storage, 8, 1, 10)
+    by_note = {d.note: d for d in declared}
+    assert any("alpha" in note for note in by_note) and any("beta" in note for note in by_note)
+    beta = next(d for d in declared if "beta" in d.note)
+    alpha = next(d for d in declared if "alpha" in d.note)
+    assert alpha.to_seq == 8 and beta.from_seq == 9 and beta.to_seq == 10

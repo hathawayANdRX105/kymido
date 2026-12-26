@@ -1,7 +1,7 @@
 """完成协议：完成调用（goal action=complete，或 complete_task 回落）、提示文本与纯规则函数。
 
 完成语义：
-- 有 goal 工具时，完成调用 = `goal(action="finish", type="target")`（`complete_task` 不再注入）：
+- 有 goal 工具时，完成调用 = `goal(action="done")`（`complete_task` 不再注入）：
   同一语义 —— 最终报告放在同响应正文，或写在更早的纯文本响应里由完成调用定稿；
   turn 收尾为 completed。goal 工具被关掉时回落注入 `complete_task`。
 - 连续协议纠正上限 3 次：漏调完成、混批、参数非法、纯文本未走终止协议、
@@ -52,8 +52,7 @@ REMINDER_EMPTY_ARGUMENTS = (
 COMPLETE_ACCEPTED = "complete_task accepted: the final report was received and the turn is complete."
 
 # goal 工具的完成动作名（action 参数的值）。
-GOAL_COMPLETE_ACTION = "finish"
-GOAL_COMPLETE_TYPE = "target"
+GOAL_COMPLETE_ACTION = "done"
 
 
 class ResponseVerdict(Enum):
@@ -76,7 +75,7 @@ def has_visible_text(text: str) -> bool:
 def prepare_tools(tools: Sequence[Tool], inject_complete_task: bool = True) -> tuple[Tool, ...]:
     """应用工具保持原序；同名项由固定控制定义取代，恰好注入一次。
 
-    inject_complete_task=False 时（有 goal 工具，完成走 goal(action="finish", type="target")）
+    inject_complete_task=False 时（有 goal 工具，完成走 goal(action="done")）
     不注入 complete_task，只过滤同名项。
     """
 
@@ -106,17 +105,17 @@ def _goal_call(arguments: str) -> dict[str, object] | None:
 
 
 def is_completion_call(call: Call) -> bool:
-    """一次调用是否是完成调用：complete_task，或 goal(action="finish", type="target")。"""
+    """一次调用是否是完成调用：complete_task，或 goal(action="done")。"""
     if call.name == COMPLETE_TASK_NAME:
         return True
     if call.name != "goal":
         return False
     parsed = _goal_call(call.arguments)
-    return parsed is not None and parsed.get("action") == GOAL_COMPLETE_ACTION and parsed.get("type") == GOAL_COMPLETE_TYPE
+    return parsed is not None and parsed.get("action") == GOAL_COMPLETE_ACTION
 
 
 def first_completion_call(calls: Sequence[Call]) -> int | None:
-    """响应里第一个完成调用（complete_task 或 goal finish target）的下标；没有返回 None。"""
+    """响应里第一个完成调用（complete_task 或 goal action=done）的下标；没有返回 None。"""
     for index, call in enumerate(calls):
         if is_completion_call(call):
             return index
@@ -124,11 +123,11 @@ def first_completion_call(calls: Sequence[Call]) -> int | None:
 
 
 def completion_arguments_ok(call: Call) -> bool:
-    """完成调用的参数校验：complete_task 空或 {}；goal 必须是且只是 {action: finish, type: target}。"""
+    """完成调用的参数校验：complete_task 空或 {}；goal 必须是只有 action=done 的 JSON 对象。"""
     if call.name == COMPLETE_TASK_NAME:
         return is_complete_arguments(call.arguments)
     parsed = _goal_call(call.arguments)
-    return parsed is not None and parsed == {"action": GOAL_COMPLETE_ACTION, "type": GOAL_COMPLETE_TYPE}
+    return parsed is not None and parsed == {"action": GOAL_COMPLETE_ACTION}
 
 
 def is_complete_arguments(arguments: str) -> bool:

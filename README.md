@@ -15,7 +15,7 @@ kymido 是一个手机上的 harness 项目。你在手机上打开网页，就�
 | g1 | `src/g1_prompt/` | 系统提示契约（默认文本、动态渲染） |
 | g1 | `src/g1_harness_context/` | 上下文压缩五阶段（S0–S5） |
 | g1 | `src/g1_harness_storage/` | 会话存储（SQLite，schema v12，含 checkpoint / 分支 / 分叉 / 归档 / 声明分段 / 内部转录 / 结构化上下文 section） |
-| g1 | `src/g1_harness_tools/` | 内置工具（read / write / grep / shell）、`PlatformProfile`、`UsagePreset`、工具集构建；`context`（压缩会话编排：write / drop / show / commit 四动作，九个结构化 section，引用校验 `[seq=N]`/`[focus=K]`，支持 `[seq=10-15]` 区间）、`goal`（双层任务状态：type=target|focus × action=create|update|finish|query）、`session_history`（压缩后可查：summary 最新摘要大纲 / list 分页 / query 内容模糊匹配 / read）、`skills/compaction_skill.md`（可被 SkillOpt 迭代的压缩指导） |
+| g1 | `src/g1_harness_tools/` | 内置工具（read / write / grep / shell）、`PlatformProfile`、`UsagePreset`、工具集构建；`context`（压缩会话编排：write / drop / show / commit 四动作，九个结构化 section，引用校验 `[seq=N]`/`[focus=K]`，支持 `[seq=10-15]` 区间）、`goal`（target 的 set/update/cancel/done/show + focus 的 focus_next（extend 一次性延长预算））、`session_history`（压缩后可查：summary 最新摘要大纲 / list 分页 / query 内容模糊匹配 / read）、`skills/compaction_skill.md`（可被 SkillOpt 迭代的压缩指导） |
 | g1 | `src/g1_model_request/` | 模型请求：请求编码、SSE 解析、协议 codec、选路 `routing.py`、协议转发 `forward.py`、上游端点 `upstream.py` |
 | g2 | `src/g2_harness_runtime/` | Agent 状态机、完成协议（goal action=complete / complete_task 回落）、工具调度与拦截 pipeline（RiskGuard / LoopGuard / FocusGuard）、checkpointing、Scheduler、Host Runtime、workspace |
 | g2 | `src/g2_model/` | 模型管理面：渠道、公开模型、routing 校验、目录投影、探活、用量、monitor |

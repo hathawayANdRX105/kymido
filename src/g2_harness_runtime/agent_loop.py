@@ -242,6 +242,9 @@ def _load_declared_segments(storage: Any, agent_id: int, from_seq: int, to_seq: 
     next_bound = next(bounds_iter, None)
     for title in title_order:
         end, text = latest_by_title[title]
+        # 当前 active 的焦点一直延伸到本次压缩范围末尾（它的最新一行只记到声明时的 head）。
+        if "[active]" in text and end < to_seq:
+            end = to_seq
         # switch 边界先于本段终点出现时，边界推进段起点。
         while next_bound is not None and next_bound < end:
             prev_until = max(prev_until, next_bound)
@@ -545,7 +548,7 @@ class Agent:
         if self.toolset_spec is not None:
             flags = {FLAG_COMPACTED: last_summary(self.records) is not None}
             tools = resolve_turn_tools(self.toolset_spec, tools, flags)
-        # 完成调用：有 goal 工具时走 goal(action="finish", type="target")，不再注入 complete_task
+        # 完成调用：有 goal 工具时走 goal(action="done")，不再注入 complete_task
         # （回落：goal 被关掉时注入 complete_task）。
         has_goal = any(tool.name == GOAL_NAME for tool in tools)
         ctx.sent_tools = prepare_tools(tools, inject_complete_task=not has_goal)
@@ -671,16 +674,20 @@ class Agent:
             # goal 或距上次 goal 调用已过 interval 个工具调用时补一行。
             if any(tool.name == GOAL_NAME for tool in ctx.sent_tools):
                 recent: list[str] = []
+                target_line = ""
                 if self.storage is not None:
                     try:
-                        recent = GoalTool(self.storage, self.id).recent_focus_lines(10)
-                    except Exception:  # noqa: BLE001 - 提醒读不到 focus 列表不影响请求
-                        recent = []
+                        goal_tool = GoalTool(self.storage, self.id)
+                        recent = goal_tool.recent_focus_lines(20)
+                        target_line = goal_tool.target_line()
+                    except Exception:  # noqa: BLE001 - 提醒读不到目标/focus 不影响请求
+                        recent, target_line = [], ""
                 note = goal_reminder(
                     self.records,
                     budget_tools=self.context_options.focus_budget_tools,
                     extend_tools=self.context_options.focus_extend_tools,
                     interval=self.context_options.goal_reminder_interval,
+                    target_line=target_line,
                     recent_focuses=recent,
                 )
                 if note is not None and note not in system_prompt:
@@ -900,7 +907,7 @@ class Agent:
                         message = COMPLETE_ACCEPTED
                         failed = False
                         if call.name == GOAL_NAME:
-                            # goal(action="finish", type="target")：执行 goal 工具把 active goal/focus 标 done。
+                            # goal(action="done")：执行 goal 工具把 active goal/focus 标 done。
                             tool = next((item for item in ctx.sent_tools if item.name == GOAL_NAME), None)
                             if tool is not None:
                                 res = tool.invoke(call, Env("."))

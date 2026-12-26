@@ -1,17 +1,20 @@
-"""`goal` 工具：双层任务状态 —— 主线目标（target，同时一个 active）+ 任务焦点（focus，同时一个 active）。
+"""`goal` 工具：任务状态 —— 主线目标（target，同时一个 active）+ 当前焦点（focus，不断切换）。
 
-一个 type 枚举（target | focus）+ 四个动词 action：
-- `create(type, title, brief?)`：type=target 设主线目标（已有 active 拒绝）；
-  type=focus 开下一个焦点（当前已有 active 焦点时拒绝——先 finish 它）；
-- `update(type, title?, brief?, count?)`：type=target 改标题/简介；type=focus
-  一次性延长当前焦点预算（count 0..extend_max；focus 不可改名，要改就 finish 再 create）；
-- `finish(type, status?, reason?)`：type=target 结束 turn 并收尾目标/焦点（= 原来的
-  complete_task）；type=focus 关闭当前焦点：status=done（默认）或 cancelled（必填 reason）；
-- `query(limit?, offset?)`：列 target + 最近 limit 条焦点（默认 10；offset 从最新往回跳；带总数）。
+target 的 5 个命令：
+- `set(title, brief?)`：设主线目标（已有 active 拒绝）；
+- `update(title?, brief?)`：改标题/简介；
+- `cancel`：放弃主线目标（写一行 target[cancelled]，之后可 set 新目标）；
+- `done`：结束 turn 并收尾目标与 active 焦点（= 原来的 complete_task）；
+- `show(limit?, offset?)`：列 target + 最近 limit 条焦点（默认 10，offset 从最新往回跳，带总数）。
 
-焦点是线性的：create → finish，一次一个 active；没有 id、没有回切、没有 superseded。
-落库复用 segments 表：goal 行与 focus 行用 item_type 区分（goal 单行、focus 多行；
-文本前缀 goal 显示为 target）；取消写一条 switch 形式的取消记录（压缩段边界锚点）。
+focus 只有 1 个命令：
+- `focus_next(title?, brief?, extend?)`：切到下一个焦点（旧 active 自动 superseded，
+  写 switch 记录）；或给 extend（每焦点一次性、0..20）延长当前焦点预算。
+
+焦点是状态/记录的转移：create 之后只管切，没有删除/修改/完成命令；预算由
+FocusGuard 管（超预算拒绝非 goal 调用并提醒 focus_next 或 extend）。
+落库复用 segments 表：goal 行与 focus 行用 item_type 区分（goal 单行、focus
+多行；文本前缀 goal 显示为 target）；switch 记录是压缩段边界锚点。
 压缩衔接保持「声明优先」：goal/focus 行的 seq 区间直接成为 segments（见
 agent_loop._load_declared_segments），内部会话只覆盖无声明区间。
 """
@@ -28,22 +31,21 @@ from g1_harness_tools.common.results import make_result
 GOAL_NAME = "goal"
 
 GOAL_DESCRIPTION = (
-    "Declare the two-layer task state of this conversation: the target (the one\n"
-    "long-term objective) and the focus (the single current sub-task). One type\n"
-    "enum (target | focus) and four actions:\n"
-    "- create(type, title, brief?): type=target sets the session's target\n"
-    "  (rejected while one is active); type=focus starts the next focus (rejected\n"
-    "  while a focus is active — finish it first).\n"
-    "- update(type, title?, brief?, count?): type=target renames or re-briefs the\n"
-    "  target; type=focus extends the current focus's tool-call budget once\n"
-    "  (count 0..20, omit = max).\n"
-    "- finish(type, status?, reason?): type=target finishes the turn now (same\n"
-    "  role as complete_task: put the final report in the same response's text);\n"
-    "  type=focus closes the current focus: status=done (default) or cancelled\n"
-    "  (reason required).\n"
-    "- query(limit?, offset?): show the target and the most recent focuses (limit\n"
-    "  defaults to 10, offset counts back from the newest); the output states\n"
-    "  the total count.\n"
+    "Declare the task state of this conversation: the target (the one long-term\n"
+    "objective) and the focus (the current sub-task; just switch it as you go).\n"
+    "Actions:\n"
+    "- set(title, brief?): set the session's target; rejected while one is active\n"
+    "  (finish the turn with done, or cancel it first).\n"
+    "  update(title?, brief?): rename or re-brief the active target.\n"
+    "  cancel: give up the active target (soft: marks it cancelled).\n"
+    "  done: finish the turn now (same role as complete_task: put the final report\n"
+    "  in the same response's text); closes the target and the active focus.\n"
+    "  show(limit?, offset?): show the target and the most recent focuses (limit\n"
+    "  defaults to 10, offset counts back from the newest); states the total.\n"
+    "- focus_next(title?, brief?, extend?): move to the next focus (title given:\n"
+    "  the previous active focus is superseded and a switch note is recorded), or\n"
+    "  once-per-focus extend the current focus's tool-call budget (extend=0..20,\n"
+    "  no title).\n"
 )
 
 ITEM_GOAL = "goal"
@@ -69,22 +71,24 @@ def _render_row(item_type: str, status: str, title: str, brief: str) -> str:
 
 
 class GoalTool:
-    """双层任务状态工具：type=target|focus × action=create|update|finish|query。"""
+    """任务状态工具：target 的 set/update/cancel/done/show + focus 的 focus_next。"""
 
     name = GOAL_NAME
     description = GOAL_DESCRIPTION
     risk = Risk.WRITE
     parameters = Parameters(
         properties=(
-            Property("action", Kind.STRING, "create | update | finish | query", enum_values=("create", "update", "finish", "query")),
-            Property("type", Kind.STRING, "target | focus, for actions create / update / finish", enum_values=("target", "focus")),
-            Property("title", Kind.STRING, "target or focus title, for actions create / update (target)"),
-            Property("brief", Kind.STRING, "one-line brief, for actions create / update (target)"),
-            Property("count", Kind.INTEGER, "extra tool calls to add to the current focus, for action update (type=focus, 0..extend_max)"),
-            Property("status", Kind.STRING, "done | cancelled, for action finish (type=focus; default done)", enum_values=("done", "cancelled")),
-            Property("reason", Kind.STRING, "why the focus is cancelled, for action finish (type=focus, status=cancelled)"),
-            Property("limit", Kind.INTEGER, "how many recent focuses to show, for action query (default 10)"),
-            Property("offset", Kind.INTEGER, "skip this many of the newest focuses, for action query"),
+            Property(
+                "action",
+                Kind.STRING,
+                "set | update | cancel | done | show | focus_next",
+                enum_values=("set", "update", "cancel", "done", "show", "focus_next"),
+            ),
+            Property("title", Kind.STRING, "target title (set / update) or next focus title (focus_next)"),
+            Property("brief", Kind.STRING, "one-line brief (set / update / focus_next)"),
+            Property("extend", Kind.INTEGER, "extra tool calls for the current focus, for action focus_next (0..20, one-time)"),
+            Property("limit", Kind.INTEGER, "how many recent focuses to show, for action show (default 10)"),
+            Property("offset", Kind.INTEGER, "skip this many of the newest focuses, for action show"),
         ),
         required=("action",),
     )
@@ -181,13 +185,6 @@ class GoalTool:
             return last
         return None
 
-    def _type_of(self, args: dict[str, Any]) -> str:
-        """取并校验 type 参数：target | focus。"""
-        kind = arg_string(args, "type")
-        if kind not in ("target", "focus"):
-            raise ToolError("type must be target or focus")
-        return kind
-
     def _active_focus(self) -> tuple[int, str, str, int | None] | None:
         """当前 active 焦点（同时只有一个）：(id, status, title, until)；没有返回 None。"""
         for fid, status, title, until in self._focus_rows():
@@ -200,111 +197,120 @@ class GoalTool:
         body = text.split("] ", 1)[-1]
         return body.partition(" | ")[0]
 
-    # ---- 动作（4 个动词：create / update / finish / query） ----
-    def _action_create(self, args: dict[str, Any]) -> str:
-        """create：type=target 设主线目标；type=focus 开下一个焦点（当前没有 active 焦点时）。"""
-        kind = self._type_of(args)
+    def target_line(self) -> str:
+        """主线目标一行：`target: target[active] …` 或 `target: (none)`。"""
+        goal_line: str | None = None
+        for _segment_id, _ordinal, item_type, text, _until in self._load_rows():
+            if item_type == ITEM_GOAL:
+                goal_line = text
+        return "target: (none)" if goal_line is None else f"target: {goal_line}"
+
+    def _supersede_active_focus(self, head: int) -> str | None:
+        """把当前 active 焦点封口（superseded，封到 head），返回旧标题；没有返回 None。"""
+        active = self._active_focus()
+        if active is None:
+            return None
+        _fid, _status, title, _until = active
+        self._append_rows([(ITEM_FOCUS, _render_row(ITEM_FOCUS, STATUS_SUPERSEDED, title, ""), head)])
+        return title
+
+    # ---- 动作：target 的 set / update / cancel / done / show；focus 只有 focus_next ----
+    def _action_set(self, args: dict[str, Any]) -> str:
+        """set：设主线目标；已有 active 目标时拒绝（先 done 或 cancel）。"""
+        if self._active_goal() is not None:
+            raise ToolError("a target is already active; finish the turn with done or cancel it first")
         title = arg_string(args, "title")
-        if kind == "target":
-            if self._active_goal() is not None:
-                raise ToolError("a target is already active; finish the turn with goal(action=finish, type=target) first")
-            if not title:
-                raise ToolError("create target requires title")
-            row = _render_row(ITEM_GOAL, STATUS_ACTIVE, title, arg_string(args, "brief") or "")
-            segment_id = self._append_rows([(ITEM_GOAL, row, None)])
-            return f"target created: {title} (segment {segment_id})"
         if not title:
-            raise ToolError("create focus requires title")
-        if self._active_focus() is not None:
-            raise ToolError("a focus is already active; finish it first: goal(action=finish, type=focus)")
-        head = self._head()
-        row = _render_row(ITEM_FOCUS, STATUS_ACTIVE, title, arg_string(args, "brief") or "")
-        segment_id = self._append_rows([(ITEM_FOCUS, row, head)])
-        return f"focus created: {title} (segment {segment_id})"
+            raise ToolError("set requires title")
+        row = _render_row(ITEM_GOAL, STATUS_ACTIVE, title, arg_string(args, "brief") or "")
+        segment_id = self._append_rows([(ITEM_GOAL, row, None)])
+        return f"target set: {title} (segment {segment_id})"
 
     def _action_update(self, args: dict[str, Any]) -> str:
-        """update：type=target 改标题/简介；type=focus 一次性延长当前焦点预算（不可改标题）。"""
-        kind = self._type_of(args)
+        """update：改主线目标的标题/简介，只覆盖给出的字段。"""
         title = arg_string(args, "title")
         brief = arg_string(args, "brief")
-        if kind == "target":
-            if not title and brief is None:
-                raise ToolError("update target requires title and/or brief")
-            active = self._active_goal()
-            if active is None:
-                raise ToolError("no active target to update; create one first")
-            text, _until = active
-            old_title = self._parse_goal_title(text)
-            old_brief = text.partition(" | ")[2]
-            new_title = title or old_title
-            new_brief = brief if brief is not None else old_brief
-            head = self._head()
-            self._append_rows([(ITEM_GOAL, _render_row(ITEM_GOAL, STATUS_ACTIVE, new_title, new_brief), head)])
-            return f"target updated: {new_title}"
-        if title is not None or brief is not None:
-            raise ToolError(
-                "a focus cannot be edited; finish it (goal action=finish type=focus) and create the next one"
-            )
-        count = arg_integer(args, "count")
+        if not title and brief is None:
+            raise ToolError("update requires title and/or brief")
+        active = self._active_goal()
+        if active is None:
+            raise ToolError("no active target to update; call set first")
+        text, _until = active
+        old_title = self._parse_goal_title(text)
+        old_brief = text.partition(" | ")[2]
+        new_title = title or old_title
+        new_brief = brief if brief is not None else old_brief
+        head = self._head()
+        self._append_rows([(ITEM_GOAL, _render_row(ITEM_GOAL, STATUS_ACTIVE, new_title, new_brief), head)])
+        return f"target updated: {new_title}"
+
+    def _action_cancel(self, args: dict[str, Any]) -> str:
+        """cancel：放弃主线目标（写一行 target[cancelled]；之后可以 set 新目标）。"""
+        del args  # 无参数
+        active = self._active_goal()
+        if active is None:
+            raise ToolError("no active target to cancel")
+        text, _until = active
+        title = self._parse_goal_title(text)
+        brief = text.partition(" | ")[2]
+        head = self._head()
+        self._append_rows([(ITEM_GOAL, _render_row(ITEM_GOAL, STATUS_CANCELLED, title, brief), head)])
+        return f"target cancelled: {title}"
+
+    def _action_done(self) -> str:
+        """done：结束 turn（与 complete_task 同语义）并收尾主线目标与当前 active 焦点。"""
+        parts: list[str] = []
+        head = self._head()
+        active_goal = self._active_goal()
+        if active_goal is not None:
+            text, _until = active_goal
+            done_row = text.replace(f"[{STATUS_ACTIVE}]", f"[{STATUS_DONE}]", 1)
+            self._append_rows([(ITEM_GOAL, done_row, head)])
+            parts.append(f"target done: {self._parse_goal_title(text)}")
+        active_focus = self._active_focus()
+        if active_focus is not None:
+            _fid, _status, focus_title, _until = active_focus
+            self._append_rows([(ITEM_FOCUS, _render_row(ITEM_FOCUS, STATUS_DONE, focus_title, ""), head)])
+            parts.append(f"focus done: {focus_title}")
+        if not parts:
+            return "done: no active target or focus; turn complete"
+        return "done: " + "; ".join(parts)
+
+    def _action_focus_next(self, args: dict[str, Any]) -> str:
+        """focus_next：切到下一个焦点（title）；或一次性延长当前焦点预算（extend）。"""
+        extend = arg_integer(args, "extend")
+        if extend is not None:
+            return self._extend_active_focus(extend)
+        title = arg_string(args, "title")
+        if not title:
+            raise ToolError("focus_next requires title (next focus) or extend (more budget)")
+        head = self._head()
+        old = self._supersede_active_focus(head)
+        row = _render_row(ITEM_FOCUS, STATUS_ACTIVE, title, arg_string(args, "brief") or "")
+        batch: list[tuple[str, str, int | None]] = [(ITEM_FOCUS, row, head)]
+        if old is not None:
+            batch.append((ITEM_SWITCH, f"switch: {old} -> {title} because focus next", head))
+        segment_id = self._append_rows(batch)
+        return f"focus set: {title}" + (f" (previous focus {old} superseded)" if old else "") + f" (segment {segment_id})"
+
+    def _extend_active_focus(self, count: int | None) -> str:
+        """一次性延长当前 active 焦点预算（每焦点仅一次）。"""
         if count is None:
             count = self._extend_max
         if count < 0 or count > self._extend_max:
-            raise ToolError(f"update focus count must be between 0 and {self._extend_max}")
-        active_focus = self._active_focus()
-        if active_focus is None:
-            raise ToolError("no active focus to extend; create one first")
-        _fid, _status, focus_title, _until = active_focus
+            raise ToolError(f"focus_next extend must be between 0 and {self._extend_max}")
+        active = self._active_focus()
+        if active is None:
+            raise ToolError("no active focus to extend")
+        _fid, _status, title, _until = active
         _start, _total, used = _scan_focus_meta(
             [(item_type, text, until) for _sid, _ord, item_type, text, until in self._load_rows()]
         )
         if used:
-            raise ToolError(
-                f"focus {focus_title} was already extended once; finish it and create the next one "
-                "(goal action=create type=focus)"
-            )
+            raise ToolError(f"focus {title} was already extended once; call focus_next with the next title")
         head = self._head()
-        self._append_rows([(ITEM_EXTEND, f"extend: {focus_title} +{count}", head)])
-        return f"focus extended: {focus_title} +{count} tool calls (one-time use)"
-
-    def _action_finish(self, args: dict[str, Any]) -> str:
-        """finish：type=target 结束 turn 并收尾目标；type=focus 关闭当前焦点（status=done|cancelled）。"""
-        kind = self._type_of(args)
-        if kind == "target":
-            parts: list[str] = []
-            head = self._head()
-            active_goal = self._active_goal()
-            if active_goal is not None:
-                text, _until = active_goal
-                done_row = text.replace(f"[{STATUS_ACTIVE}]", f"[{STATUS_DONE}]", 1)
-                self._append_rows([(ITEM_GOAL, done_row, head)])
-                parts.append(f"target done: {self._parse_goal_title(text)}")
-            active_focus = self._active_focus()
-            if active_focus is not None:
-                _fid, _status, focus_title, _until = active_focus
-                self._append_rows([(ITEM_FOCUS, _render_row(ITEM_FOCUS, STATUS_DONE, focus_title, ""), head)])
-                parts.append(f"focus done: {focus_title}")
-            if not parts:
-                return "target finish: no active target or focus; turn complete"
-            return "target finish: " + "; ".join(parts)
-        status = (arg_string(args, "status") or "done").lower()
-        if status not in ("done", "cancelled"):
-            raise ToolError("finish focus status must be done or cancelled")
-        active_focus = self._active_focus()
-        if active_focus is None:
-            raise ToolError("no active focus to finish")
-        _fid, _status, focus_title, _until = active_focus
-        head = self._head()
-        if status == "done":
-            self._append_rows([(ITEM_FOCUS, _render_row(ITEM_FOCUS, STATUS_DONE, focus_title, ""), head)])
-            return f"focus finished: {focus_title}"
-        reason = arg_string(args, "reason")
-        if not reason:
-            raise ToolError("finish focus with status=cancelled requires reason")
-        self._append_rows([
-            (ITEM_FOCUS, _render_row(ITEM_FOCUS, STATUS_CANCELLED, focus_title, ""), head),
-            (ITEM_SWITCH, f"cancel: {focus_title} because {reason}", head),
-        ])
-        return f"focus cancelled: {focus_title}"
+        self._append_rows([(ITEM_EXTEND, f"extend: {title} +{count}", head)])
+        return f"focus extended: {title} +{count} tool calls (one-time use)"
 
     def _visible_focus_rows(self) -> list[tuple[int, str, str]]:
         """可展示的焦点（id 升序）：cancelled 默认不展示（噪音），区间仍进压缩投影。"""
@@ -317,14 +323,14 @@ class GoalTool:
             return []
         return [f"[{status}] {title}" for _fid, status, title in visible[-limit:]]
 
-    def _action_query(self, args: dict[str, Any]) -> str:
-        """query：主线目标 + 最近 limit 条焦点（默认 10）；offset 从最新一条往回跳。"""
+    def _action_show(self, args: dict[str, Any]) -> str:
+        """show：主线目标 + 最近 limit 条焦点（默认 10）；offset 从最新一条往回跳。"""
         limit = arg_integer(args, "limit")
         offset = arg_integer(args, "offset") or 0
         if limit is not None and limit < 0:
-            raise ToolError("query limit must be >= 0")
+            raise ToolError("show limit must be >= 0")
         if offset < 0:
-            raise ToolError("query offset must be >= 0")
+            raise ToolError("show offset must be >= 0")
         return self.list_text(limit=10 if limit is None else limit, offset=offset)
 
     def list_text(self, limit: int | None = 10, offset: int = 0) -> str:
@@ -332,12 +338,7 @@ class GoalTool:
 
         `offset` 从最新一条往回跳：offset=0 是最近 limit 条；offset=10 是再往前 limit 条。
         """
-        lines: list[str] = []
-        goal_line: str | None = None
-        for _segment_id, _ordinal, item_type, text, _until in self._load_rows():
-            if item_type == ITEM_GOAL:
-                goal_line = text
-        lines.append("target: (none)" if goal_line is None else f"target: {goal_line}")
+        lines: list[str] = [self.target_line()]
         visible = self._visible_focus_rows()
         if not visible:
             lines.append("focus: (none)")
@@ -370,16 +371,20 @@ class GoalTool:
             args = parse_args(call)
             action = arg_string(args, "action")
             match action:
-                case "create":
-                    return make_result(call, self._action_create(args))
+                case "set":
+                    return make_result(call, self._action_set(args))
                 case "update":
                     return make_result(call, self._action_update(args))
-                case "finish":
-                    return make_result(call, self._action_finish(args))
-                case "query":
-                    return make_result(call, self._action_query(args))
+                case "cancel":
+                    return make_result(call, self._action_cancel(args))
+                case "done":
+                    return make_result(call, self._action_done())
+                case "show":
+                    return make_result(call, self._action_show(args))
+                case "focus_next":
+                    return make_result(call, self._action_focus_next(args))
                 case _:
-                    raise ToolError("action must be create | update | finish | query (with type=target|focus)")
+                    raise ToolError("action must be set | update | cancel | done | show | focus_next")
         except (ToolError, ArgsError) as exc:
             return make_result(call, f"goal failed: {exc}", failed=True)
 
@@ -451,12 +456,12 @@ def focus_budget_reason(
         return None
     warn = (
         f"focus budget exhausted: focus ({title}) has used {used} tool calls "
-        f"(budget {total}). Split the work and move on: call goal(action=\"finish\", type=\"focus\") and "
-        "goal(action=\"create\", type=\"focus\", title=...) for the next sub-task."
+        f"(budget {total}). Split the work and move on: call goal(action=\"focus_next\", title=...) "
+        "for the next focus."
     )
     if extended:
-        warn += " The one-time extend was already used: you MUST split the work into the next focus now."
+        warn += " The one-time extend was already used: you MUST move to the next focus now."
     else:
-        warn += f" Or call goal(action=\"update\", type=\"focus\", count=...) ONCE for up to {extend_max} more tool calls."
+        warn += f" Or call goal(action=\"focus_next\", extend=...) ONCE for up to {extend_max} more tool calls."
     return warn
 
