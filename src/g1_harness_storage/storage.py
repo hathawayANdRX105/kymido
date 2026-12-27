@@ -27,6 +27,9 @@ from .errors import (
 )
 from .tree import NextIds, Version, _to_i64, _to_u64
 
+# 最近使用的目录最多保留几条（与前端 dir picker 的 RECENT_LIMIT 对齐）。
+RECENT_DIRS_LIMIT = 8
+
 
 @dataclass(frozen=True, slots=True)
 class SessionSummary:
@@ -101,9 +104,11 @@ class Storage:
         db = Database.open(path, synchronous_full=True)
         try:
             version = db.user_version()
-            if version == 0:
-                cls._apply_baseline(db)
-            elif version != migrations.SCHEMA_VERSION:
+            if version < migrations.SCHEMA_VERSION:
+                # 空库（0）建基线；旧库补到当前（基线 SQL 全是幂等的
+                # CREATE ... IF NOT EXISTS，重跑只补新对象，不动已有数据）。
+                cls._upgrade(db, version)
+            elif version > migrations.SCHEMA_VERSION:
                 raise DbSchemaMismatch(f"schema version {version} != {migrations.SCHEMA_VERSION}")
             parent = os.path.dirname(path)
             archive_dir = os.path.join(parent, "archives") if parent else "archives"
@@ -115,13 +120,14 @@ class Storage:
             raise
 
     @staticmethod
-    def _apply_baseline(db: Database) -> None:
+    def _upgrade(db: Database, from_version: int) -> None:
+        """把库补到当前 schema：空库即建基线，旧库补新对象后提版本号。"""
         script = "\n".join(["BEGIN IMMEDIATE;", *migrations.BASELINE, f"PRAGMA user_version = {migrations.SCHEMA_VERSION};", "COMMIT;"])
         try:
             db.execute_script(script)
         except DbError as exc:
             db.rollback()
-            raise DbSchemaMismatch("baseline failed") from exc
+            raise DbSchemaMismatch(f"upgrade from {from_version} failed") from exc
 
     def close(self) -> None:
         """关闭底层连接。"""
@@ -302,6 +308,41 @@ class Storage:
         if row is None:
             raise DbError("workspace insert failed")
         return int(row["id"])
+
+    # ---- 最近使用的目录 ----
+    def remember_recent_dir(self, path: str) -> None:
+        """把目录抬到最近使用列表顶部；已有条目只刷新时间，不重复插入。
+
+        同毫秒内的多次抬顶会撞在同一时间戳上，所以在事务里把 used_at
+        抬到严格大于当前最大值，保证返回顺序就是“最近确认”顺序。
+        每次写入后按 `used_at` 倒序截断，只保留最新的一批。
+        """
+        with self.db.transaction():
+            row = self.db.query_one("SELECT MAX(used_at) AS max_used FROM recent_dirs")
+            latest = 0 if row is None or row["max_used"] is None else int(row["max_used"])
+            stamp = max(now_ms(), latest + 1)
+            self.db.execute(
+                "INSERT INTO recent_dirs (path, used_at, created_at) VALUES (?, ?, ?) "
+                "ON CONFLICT(path) DO UPDATE SET used_at = excluded.used_at",
+                (path, stamp, stamp),
+            )
+            self.db.execute(
+                "DELETE FROM recent_dirs WHERE path NOT IN ("
+                "SELECT path FROM recent_dirs ORDER BY used_at DESC LIMIT ?)",
+                (RECENT_DIRS_LIMIT,),
+            )
+
+    def list_recent_dirs(self, limit: int = RECENT_DIRS_LIMIT) -> list[str]:
+        """最近使用的目录路径，最近使用优先。"""
+        rows = self.db.query(
+            "SELECT path FROM recent_dirs ORDER BY used_at DESC LIMIT ?",
+            (limit,),
+        )
+        return [row["path"] for row in rows]
+
+    def forget_recent_dir(self, path: str) -> bool:
+        """从最近使用列表删掉一个目录；返回是否真的删到了行。"""
+        return self.db.execute("DELETE FROM recent_dirs WHERE path = ?", (path,)) > 0
 
     def save_cwd(self, agent_id: int, cwd: str) -> None:
         """写入/替换会话工作目录并归属到对应工作区。"""

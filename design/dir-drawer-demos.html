@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>目录抽屉 · 移动端卡片布局 demo</title>
+<style>
+  :root{
+    /* 取自 ui/theme/tokens.css（深色预设），四阶表面对齐 background→card→muted */
+    --surface: oklch(0.205 0 0);          /* popover：抽屉底 */
+    --card: oklch(0.235 0 0);             /* 卡片底，比抽屉亮一档 */
+    --card-hi: oklch(0.269 0 0);          /* 按下 / muted */
+    --line: hsl(0 0% 22%);
+    --line-soft: hsl(0 0% 15%);
+    --fg: #f7f8f8;
+    --muted: #9aa0aa;
+    --dim: #989ea7;                       /* 计数：≥4.5:1 on --card 与选中卡 */
+    --accent: #828fff;
+    --r: 8px;
+    --font: "Geist","Noto Sans CJK SC","Noto Sans SC","PingFang SC","Microsoft YaHei",-apple-system,sans-serif;
+    --mono: "Geist Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{
+    font-family:var(--font); background:#08080a; color:var(--fg);
+    padding:24px 16px 48px; -webkit-font-smoothing:antialiased;
+  }
+  .page-title{max-width:1260px;margin:0 auto 4px;font-size:16px;font-weight:600}
+  .page-sub{max-width:1260px;margin:0 auto 20px;font-size:13px;color:var(--muted);line-height:1.7}
+  .row{display:flex;gap:16px;flex-wrap:wrap;justify-content:center;align-items:flex-start}
+
+  .demo{width:390px}
+  .demo-cap{display:flex;align-items:baseline;gap:8px;margin:0 2px 8px;flex-wrap:wrap}
+  .demo-cap b{font-size:14px;font-weight:600}
+  .demo-cap em{
+    font-style:normal;font-size:12px;font-weight:600;
+    color:#0b0b0d;background:var(--accent);border-radius:999px;padding:2px 8px;
+  }
+  .demo-cap span{font-size:12px;color:var(--muted);line-height:1.5}
+  .demo-note{margin:8px 2px 0;font-size:12px;color:var(--muted);line-height:1.7}
+  .demo-note u{text-decoration:none;color:#ced3da}
+
+  /* ── 手机壳 ─────────────────────────────── */
+  .phone{
+    position:relative;width:390px;height:844px;border-radius:28px;overflow:hidden;
+    background:#0f0f11;border:1px solid #232327;
+    box-shadow:0 18px 50px rgba(0,0,0,.6);
+  }
+  .behind{position:absolute;inset:0;opacity:.6;pointer-events:none}
+  .behind .topbar{padding:16px;border-bottom:1px solid #1a1a1d}
+  .behind .topbar .t{font-size:14px;font-weight:500}
+  .behind .topbar .s{font-size:12px;color:var(--muted);margin-top:2px}
+  .behind .msgs{padding:24px 16px;display:flex;flex-direction:column;gap:8px}
+  .behind .bubble{align-self:flex-end;background:#26262a;border-radius:12px;padding:8px 12px;font-size:13px;color:#d3d6db;max-width:78%}
+  .behind .tool{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:12px;color:#63676e;padding:2px 0}
+  .behind .tool i{width:6px;height:6px;border-radius:50%;background:#2b3a31}
+
+  /* ── 抽屉（对应 drawer_content + drawer_header） ── */
+  .sheet{
+    position:absolute;left:8px;right:8px;bottom:0;height:70.7%;
+    background:var(--surface);
+    border:1px solid var(--line-soft);border-bottom:none;
+    border-radius:16px 16px 0 0;
+    box-shadow:0 -16px 44px rgba(0,0,0,.6);
+    display:flex;flex-direction:column;overflow:hidden;
+  }
+  .grab{height:24px;display:flex;align-items:flex-start;justify-content:center;padding-top:8px;flex:none}
+  .grab i{width:40px;height:4px;border-radius:999px;background:hsl(0 0% 44% / .55)}
+  .sheet-head{
+    display:flex;align-items:center;gap:8px;padding:0 8px 8px 16px;
+    border-bottom:1px solid var(--line-soft);flex:none;
+  }
+  .sheet-head h3{font-size:15px;font-weight:600;flex:1;min-width:0}
+  .cnt-pill{font-size:12px;color:var(--muted);background:var(--card-hi);border-radius:999px;padding:4px 8px;font-variant-numeric:tabular-nums}
+  .xbtn{
+    width:40px;height:40px;border-radius:var(--r);border:0;background:transparent;color:var(--muted);
+    display:grid;place-items:center;cursor:pointer;flex:none;
+  }
+  .xbtn:active{background:var(--card-hi)}
+  .body{flex:1;min-height:0;overflow-y:auto;padding:8px 12px 16px;scrollbar-width:none;overscroll-behavior:contain}
+  .body::-webkit-scrollbar{display:none}
+  .sheet-foot{
+    flex:none;display:flex;align-items:center;gap:8px;
+    padding:8px 12px;border-top:1px solid var(--line-soft);
+  }
+  .foot-path{flex:1;min-width:0;font-family:var(--mono);font-size:12px;color:var(--muted);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ok{
+    flex:none;height:40px;padding:0 20px;border-radius:var(--r);border:0;
+    background:var(--fg);color:#000;font:600 14px/1 var(--font);cursor:pointer;
+  }
+  .ok:active{transform:translateY(1px)}
+
+  .icon{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.6;
+    stroke-linecap:round;stroke-linejoin:round;flex:none}
+  .icon.s12{width:12px;height:12px}
+  .icon.s14{width:14px;height:14px}
+
+  /* 面包屑 + 密度开关 */
+  .topline{display:flex;align-items:center;gap:8px;margin:0 0 8px}
+  .crumb{display:flex;align-items:center;gap:0;overflow-x:auto;scrollbar-width:none;
+    flex:1;min-width:0;font-family:var(--mono);font-size:12px}
+  .crumb::-webkit-scrollbar{display:none}
+  .crumb button{border:0;background:transparent;color:var(--muted);font:inherit;cursor:pointer;
+    min-height:40px;min-width:40px;padding:0 8px;border-radius:8px;white-space:nowrap}
+  .crumb button:active{background:var(--card-hi)}
+  .crumb .cur{color:var(--fg)}
+  .crumb .sep{opacity:.4}
+  .seg{display:flex;flex:none;background:var(--card-hi);border-radius:12px;padding:4px}
+  .seg button{
+    width:40px;height:40px;border:0;border-radius:8px;background:transparent;color:var(--muted);
+    font:600 13px/1 var(--mono);cursor:pointer;display:grid;place-items:center;
+  }
+  .seg button[aria-pressed="true"]{background:var(--card);color:var(--fg)}
+
+  /* ── 卡片网格：默认一行 3 个，可切 4 个 ── */
+  .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .grid.d4{grid-template-columns:repeat(4,minmax(0,1fr))}
+
+  .card{
+    position:relative;display:flex;flex-direction:column;align-items:stretch;
+    min-height:84px;padding:8px;text-align:left;font-family:inherit;
+    background:var(--card);border:1px solid var(--line);border-radius:12px;
+    color:var(--fg);cursor:pointer;-webkit-tap-highlight-color:transparent;
+    transition:background .12s,border-color .12s;
+  }
+  .grid.d4 .card{min-height:76px;padding:8px 6px}
+  .card:active{background:var(--card-hi)}
+  .card .top{display:flex;align-items:center;gap:4px;color:var(--dim)}
+  .card .top .icon{width:16px;height:16px}
+  .card .top .n{margin-left:auto;font-size:12px;font-variant-numeric:tabular-nums;color:var(--dim)}
+  .card .name{
+    margin-top:6px;font-size:13px;line-height:1.3;font-weight:500;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+    word-break:break-word;
+  }
+  .grid.d4 .card .name{font-size:12px}
+  .card.sel{background:color-mix(in oklab,var(--accent) 16%,var(--card));
+    border-color:color-mix(in oklab,var(--accent) 58%,var(--line))}
+  .card.sel .top{color:#c6cbd4}
+  .card.sel .top .icon{color:var(--accent)}
+  .card.sel .top .n{color:#a9aeba}
+  .card.sel .name{color:#fff}
+  .card .tick{position:absolute;right:6px;bottom:6px;width:14px;height:14px;color:var(--accent);display:none}
+  .card.sel .tick{display:block}
+  .card .chevm{position:absolute;right:4px;bottom:4px;width:14px;height:14px;color:var(--dim);transition:transform .16s}
+  .card.open .chevm{transform:rotate(180deg)}
+  .card.ghost{background:transparent;border-style:dashed;color:var(--muted);
+    align-items:center;justify-content:center;gap:4px;min-height:84px}
+  .card.ghost .name{margin:0;font-size:12px;color:var(--muted);font-weight:400;text-align:center}
+
+  /* 最近使用 */
+  .recents{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 0 12px;padding-bottom:4px}
+  .recents::-webkit-scrollbar{display:none}
+  .rtab{
+    flex:none;display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 12px;
+    background:var(--card);border:1px solid var(--line);border-radius:999px;
+    color:var(--fg);font:500 12px var(--font);cursor:pointer;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .rtab .icon{width:14px;height:14px;color:var(--accent)}
+  .rtab:active{background:var(--card-hi)}
+  .rlabel{font-family:var(--mono);font-size:12px;color:var(--dim);margin:0 0 8px;padding-left:2px}
+
+  /* 缩进分支（B） */
+  .kids{padding-left:12px;margin:8px 0 0 2px;border-left:1px solid var(--line)}
+  .kids-lab{margin:8px 0 6px;font-family:var(--mono);font-size:12px;color:var(--dim);
+    display:flex;align-items:center;gap:4px}
+  .kids-lab .icon{width:12px;height:12px}
+
+  /* 章节（C） */
+  .sect{margin-bottom:12px}
+  .sect-head{display:flex;align-items:center;gap:8px;margin:0 0 8px;
+    font-family:var(--mono);font-size:12px;color:var(--muted)}
+  .sect-head .icon{width:14px;height:14px;color:var(--dim)}
+  .sect-head .nm{color:var(--fg);font-weight:500}
+  .sect-head .n{margin-left:auto;color:var(--dim);font-variant-numeric:tabular-nums}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{
+    display:inline-flex;align-items:center;gap:8px;max-width:100%;min-height:40px;
+    padding:8px 10px;background:var(--card);border:1px solid var(--line);border-radius:8px;
+    color:var(--fg);font-family:inherit;font-size:13px;cursor:pointer;
+    -webkit-tap-highlight-color:transparent;transition:background .12s,border-color .12s;
+  }
+  .chip:active{background:var(--card-hi)}
+  .chip .icon{width:14px;height:14px;color:var(--dim)}
+  .chip .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:136px}
+  .chip .n{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
+  .chip.sel{border-color:color-mix(in oklab,var(--accent) 62%,var(--line));
+    background:color-mix(in oklab,var(--accent) 16%,var(--card))}
+  .chip.sel .icon{color:var(--accent)}
+  .chip.sel .n{color:#b6bbc6}
+  .chip.sel .nm{color:#fff}
+  .sub{display:none;margin:8px 0 0;padding-left:12px;border-left:1px solid var(--line)}
+  .sect.open>.sub{display:block}
+
+  .empty{padding:24px 8px;text-align:center;font-size:13px;color:var(--muted);line-height:1.7}
+
+  @media (max-width:880px){
+    body{padding:18px 10px 32px}
+    .demo{width:100%;max-width:390px}
+    .phone{width:100%;height:min(844px,calc(100dvh - 96px))}
+  }
+</style>
+</head>
+<body>
+<div class="page-title">目录抽屉 · 移动端三稿</div>
+<div class="page-sub">
+  390px · kymido 深色 token · 抽屉 70.7dvh。三稿都能点：卡片进下一级，底部「确定」回传路径。<br>
+  现在是一列缩进文字，一屏约 8 个目录；卡片化后同样高度能放 20 个以上。
+</div>
+
+<div class="row">
+
+  <!-- ═══════════ A：面包屑 + 一次一屏 ═══════════ -->
+  <div class="demo">
+    <div class="demo-cap"><b>A · 逐级下钻</b><span>面包屑导航，一屏只放当前层</span><em>最稳</em></div>
+    <div class="phone">
+      <div class="behind">
+        <div class="topbar"><div class="t">会话 1</div><div class="s">work</div></div>
+        <div class="msgs">
+          <div class="bubble">解释这个仓库的结构</div>
+          <div class="tool"><i></i>pwd &amp;&amp; ls -la</div>
+          <div class="tool"><i></i>find . -maxdepth 2 -type d</div>
+        </div>
+      </div>
+      <div class="sheet">
+        <div class="grab"><i></i></div>
+        <div class="sheet-head">
+          <h3>选择目录</h3><span class="cnt-pill" data-a-cnt>7</span>
+          <button class="xbtn" aria-label="关闭"><svg class="icon" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        </div>
+        <div class="body" data-a-body></div>
+        <div class="sheet-foot"><span class="foot-path" data-a-path></span><button class="ok">确定</button></div>
+      </div>
+    </div>
+    <div class="demo-note"><u>好在</u>：永远只有一层，卡片最大最好点，长名字也放得下；右上角切换一行 3 / 4 个。<br><u>代价</u>：跨层比较要来回点，回上层靠面包屑或「上一级」。</div>
+  </div>
+
+  <!-- ═══════════ B：整棵树摊开 ═══════════ -->
+  <div class="demo">
+    <div class="demo-cap"><b>B · 树 + 每层网格</b><span>展开层就地缩进，兄弟并排比较</span></div>
+    <div class="phone">
+      <div class="behind">
+        <div class="topbar"><div class="t">会话 1</div><div class="s">work</div></div>
+        <div class="msgs">
+          <div class="bubble">解释这个仓库的结构</div>
+          <div class="tool"><i></i>pwd &amp;&amp; ls -la</div>
+          <div class="tool"><i></i>find . -maxdepth 2 -type d</div>
+        </div>
+      </div>
+      <div class="sheet">
+        <div class="grab"><i></i></div>
+        <div class="sheet-head">
+          <h3>选择目录</h3><span class="cnt-pill" data-b-cnt>7</span>
+          <button class="xbtn" aria-label="关闭"><svg class="icon" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        </div>
+        <div class="body" data-b-body></div>
+        <div class="sheet-foot"><span class="foot-path" data-b-path></span><button class="ok">确定</button></div>
+      </div>
+    </div>
+    <div class="demo-note"><u>好在</u>：一眼看清「哪个仓库在哪个目录下」，不用记住自己刚才点了什么。<br><u>代价</u>：每深一层右边少 10px，三层以后卡片变窄；滚动会跑到深处。</div>
+  </div>
+
+  <!-- ═══════════ C：章节 + 弹性按钮 ═══════════ -->
+  <div class="demo">
+    <div class="demo-cap"><b>C · 树 + 弹性按钮</b><span>一节一层，一行自动 3–5 个</span><em>最省空间</em></div>
+    <div class="phone">
+      <div class="behind">
+        <div class="topbar"><div class="t">会话 1</div><div class="s">work</div></div>
+        <div class="msgs">
+          <div class="bubble">解释这个仓库的结构</div>
+          <div class="tool"><i></i>pwd &amp;&amp; ls -la</div>
+          <div class="tool"><i></i>find . -maxdepth 2 -type d</div>
+        </div>
+      </div>
+      <div class="sheet">
+        <div class="grab"><i></i></div>
+        <div class="sheet-head">
+          <h3>选择目录</h3><span class="cnt-pill" data-c-cnt>7</span>
+          <button class="xbtn" aria-label="关闭"><svg class="icon" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        </div>
+        <div class="body" data-c-body></div>
+        <div class="sheet-foot"><span class="foot-path" data-c-path></span><button class="ok">确定</button></div>
+      </div>
+    </div>
+    <div class="demo-note"><u>好在</u>：短名字（tmp、media）一行挤 5 个，同屏能看见更多层，扫读树最快。<br><u>代价</u>：行宽参差，不如网格整齐；名字都长时退化成一行 2 个。</div>
+  </div>
+
+</div>
+
+<script>
+/* ── 假目录树（与 workspace.list_directories 同构：只列子目录、跳过 dotfile） ── */
+const N = (name, children, fake) => ({ name, children: children || [], fake: fake ?? 0 });
+const HOME = N('home', [
+  N('projects', [
+    N('kymido-harness', [], 12), N('ferrite', [], 6), N('pi-phone', [], 8),
+    N('novel', [], 4), N('new-api', [], 5), N('rust-gateway', [], 7),
+    N('sv-matrix', [], 3), N('tb-run', [], 2), N('_archive', [], 11),
+  ]),
+  N('documents', [N('notes', [], 3), N('specs', [], 2), N('drafts', [], 5), N('inbox', [], 1)]),
+  N('downloads', [N('installers', [], 4), N('temp', [], 9)]),
+  N('pictures', [N('screenshots', [], 15), N('covers', [], 2)]),
+  N('work', [N('kymido', [], 5), N('openui', [], 3), N('skills', [], 4)]),
+  N('media', [], 6),
+  N('tmp', [], 0),
+]);
+(function walk(n, path, parent){
+  n.path = path; n.parent = parent;
+  for (const c of n.children) walk(c, path + '/' + c.name, n);
+})(HOME, '~', null);
+const nDirs = n => n.children.length ? n.children.length : n.fake;
+
+const ICON_FOLDER = '<svg class="icon" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9L9.6 3.9A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>';
+const ICON_TICK = '<svg class="icon tick" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>';
+const ICON_CHEV = '<svg class="icon chevm" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>';
+const ICON_UP = '<svg class="icon s14" viewBox="0 0 24 24" style="transform:rotate(90deg)"><path d="m6 9 6 6 6-6"/></svg>';
+const ICON_CLOCK = '<svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+
+function findByPath(path){
+  if (!path || path === '~') return HOME;
+  let cur = HOME;
+  for (const part of path.split('/').slice(1)){
+    cur = cur.children.find(c => c.name === part);
+    if (!cur) return null;
+  }
+  return cur;
+}
+
+/* ═══════════ A：面包屑 + 一次一屏 ═══════════ */
+let aCur = HOME, aCols = 3;
+const aRecent = ['~/projects/kymido-harness', '~/work', '~/documents/notes'];
+function renderA(){
+  const body = document.querySelector('[data-a-body]');
+  const anc = [];
+  for (let n = aCur; n; n = n.parent) anc.unshift(n);
+
+  let crumb = '<div class="crumb">';
+  anc.forEach((n, i) => {
+    const cur = i === anc.length - 1;
+    crumb += `<button data-a-nav="${n.path}" class="${cur ? 'cur' : ''}">${i === 0 ? '~' : n.name}</button>`;
+    if (!cur) crumb += '<span class="sep">/</span>';
+  });
+  crumb += '</div>';
+
+  const seg = `<div class="seg" role="group" aria-label="每行列数">
+      <button data-a-cols="3" aria-pressed="${aCols === 3}">3</button>
+      <button data-a-cols="4" aria-pressed="${aCols === 4}">4</button>
+    </div>`;
+
+  let recent = '';
+  if (aCur === HOME){
+    recent = '<div class="rlabel">最近使用</div><div class="recents">' + aRecent.map(p => {
+      const n = findByPath(p);
+      return `<button class="rtab" data-a-enter="${p}">${ICON_CLOCK}<span>${n.name}</span></button>`;
+    }).join('') + '</div>';
+  }
+
+  let grid = `<div class="grid ${aCols === 4 ? 'd4' : ''}">`;
+  if (aCur.parent) grid += `<button class="card ghost" data-a-nav="${aCur.parent.path}">${ICON_UP}<span class="name">上一级</span></button>`;
+  for (const c of aCur.children){
+    grid += `<button class="card" data-a-enter="${c.path}">
+      <span class="top">${ICON_FOLDER}<span class="n">${nDirs(c)}</span></span>
+      <span class="name">${c.name}</span>${ICON_TICK}</button>`;
+  }
+  if (!aCur.children.length) grid += '<div class="empty" style="grid-column:1/-1">这个目录下没有子目录</div>';
+  grid += '</div>';
+
+  body.innerHTML = `<div class="topline">${crumb}${seg}</div>` + recent + grid;
+  document.querySelector('[data-a-path]').textContent = aCur.path;
+  document.querySelector('[data-a-cnt]').textContent = aCur.children.length;
+
+  const nav = p => { const n = findByPath(p); if (n){ aCur = n; renderA(); } };
+  body.querySelectorAll('[data-a-enter]').forEach(el => el.onclick = () => nav(el.dataset.aEnter));
+  body.querySelectorAll('[data-a-nav]').forEach(el => el.onclick = () => nav(el.dataset.aNav));
+  body.querySelectorAll('[data-a-cols]').forEach(el => el.onclick = () => {
+    aCols = Number(el.dataset.aCols); renderA();
+  });
+}
+
+/* ═══════════ B：整棵树摊开 ═══════════ */
+let bSel = findByPath('~/projects');
+const bOpen = new Set(['~/projects']);
+function renderB(){
+  const body = document.querySelector('[data-b-body]');
+  body.innerHTML = '<div class="grid">' + bCards(HOME) + '</div>' + bNested(HOME);
+  document.querySelector('[data-b-path]').textContent = bSel.path;
+  document.querySelector('[data-b-cnt]').textContent = nDirs(HOME);
+
+  body.querySelectorAll('[data-b-card]').forEach(el => el.onclick = () => {
+    const p = el.dataset.bCard, n = findByPath(p);
+    if (!n) return;
+    bSel = n;
+    if (n.children.length) bOpen.has(p) ? bOpen.delete(p) : bOpen.add(p);
+    renderB();
+  });
+}
+
+function bCards(n){
+  let html = '';
+  for (const c of n.children){
+    const sel = bSel && bSel.path === c.path;
+    const open = bOpen.has(c.path);
+    html += `<button class="card ${sel ? 'sel' : ''} ${open ? 'open' : ''}" data-b-card="${c.path}">
+      <span class="top">${ICON_FOLDER}<span class="n">${nDirs(c)}</span></span>
+      <span class="name">${c.name}</span>
+      ${sel ? ICON_TICK : ''}
+      ${c.children.length && !sel ? ICON_CHEV : ''}
+    </button>`;
+  }
+  return html;
+}
+
+/* 展开的子层：就地缩进一棵树往下长；标签行兼做「回到这一层」 */
+function bNested(n){
+  let html = '';
+  for (const c of n.children){
+    if (!c.children.length || !bOpen.has(c.path)) continue;
+    html += `<div class="kids">
+      <div class="kids-lab" data-b-card="${c.path}">${ICON_FOLDER}<span>${c.name}</span></div>
+      <div class="grid">${bCards(c)}</div>
+      ${bNested(c)}
+    </div>`;
+  }
+  return html;
+}
+
+/* ═══════════ C：章节 + 弹性按钮 ═══════════ */
+let cSel = findByPath('~/projects/kymido-harness');
+const cOpen = new Set(['~/projects']);
+function renderC(){
+  const body = document.querySelector('[data-c-body]');
+  body.innerHTML = cSect(HOME);
+  document.querySelector('[data-c-path]').textContent = cSel.path;
+  document.querySelector('[data-c-cnt]').textContent = nDirs(HOME);
+  body.querySelectorAll('[data-c-pick]').forEach(el => el.onclick = () => {
+    const p = el.dataset.cPick, n = findByPath(p);
+    if (!n) return;
+    cSel = n;
+    if (n.children.length) cOpen.has(p) ? cOpen.delete(p) : cOpen.add(p);
+    renderC();
+  });
+}
+
+function cSect(n){
+  const open = cOpen.has(n.path) || (cSel && cSel.path.startsWith(n.path + '/'));
+  let html = `<div class="sect ${open ? 'open' : ''}">
+    <div class="sect-head">
+      ${ICON_FOLDER}<span class="nm">${n === HOME ? '~ / home' : n.name}</span>
+      <span class="n">${nDirs(n)}</span>
+    </div><div class="chips">`;
+  for (const c of n.children){
+    const sel = cSel && cSel.path === c.path;
+    html += `<button class="chip ${sel ? 'sel' : ''}" data-c-pick="${c.path}">
+      ${ICON_FOLDER}<span class="nm">${c.name}</span><span class="n">${nDirs(c)}</span></button>`;
+  }
+  if (!n.children.length) html += '<span style="font-size:12px;color:var(--muted)">没有子目录</span>';
+  html += '</div>';
+  for (const c of n.children){
+    if (c.children.length && (cOpen.has(c.path) || (cSel && cSel.path.startsWith(c.path + '/')))) {
+      html += `<div class="sub">${cSect(c)}</div>`;
+    }
+  }
+  return html + '</div>';
+}
+
+renderA(); renderB(); renderC();
+</script>
+</body>
+</html>
