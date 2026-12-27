@@ -112,6 +112,9 @@
 		display: grid;
 		place-items: center;
 		flex-shrink: 0;
+		/* 不吃父级的 muted 文本色（chain-of-thought 头是 text-muted-foreground）：
+		   点阵自己用前景色，暗色白、浅色黑灰。 */
+		color: var(--foreground);
 	}
 	.state-dot {
 		display: block;
