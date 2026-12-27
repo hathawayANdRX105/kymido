@@ -1,7 +1,7 @@
 #AOCI-ROOT-MANIFEST: 1
 #Format-Version: cognition-volumes/v1
 #Locale: en-US
-#Project: kymido-wt-py
-#Global-Invariants: -
+#Project: kymido-wt-py: a layered Python agent backend (g0 core types, g1 state/context/storage/tools/prompt, g2 runtime, g3 router) driving sessions with context compaction, gated tools and a mobile app entry.
+#Global-Invariants: - __init__.py files only re-export; comments are Chinese, identifiers English; session records are immutable and entries append-only; SCHEMA_VERSION must match PRAGMA user_version (no in-place migration); compaction appends Summary checkpoints and never deletes records; Cancelled propagates while other model errors degrade; tool-gate resolution is pure and flags derive from history; /v1* data routes are PUBLIC; internal compaction sessions expose only INNER_TOOL_NAMES and refuse commit after any failed result
 #Volume: id=meta kind=meta path=aoci.meta.txt format=meta-v1 depends=- state=enabled
 #Volume: id=code kind=code path=aoci.code.txt format=object-fras-v2 depends=meta state=enabled

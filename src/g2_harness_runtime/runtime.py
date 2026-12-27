@@ -34,7 +34,7 @@ from . import workspace as workspace_mod
 from .agent_loop import Agent, Turn
 from .scheduler import Scheduler, SchedulerError
 
-DEFAULT_CONTEXT_WINDOW = 128_000
+DEFAULT_CONTEXT_WINDOW = 256_000
 DEFAULT_MAX_CONCURRENT_TURNS = 128
 
 

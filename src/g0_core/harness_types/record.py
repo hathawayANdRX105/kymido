@@ -18,7 +18,7 @@ from .tool_contract import Result as ToolResult
 # ---- StopReason ----
 @dataclass(frozen=True, slots=True)
 class Completed:
-    """turn 正常完成（调用了 complete_task 并给出最终报告）。"""
+    """turn 正常完成（调用了完成调用 goal(action="done") 并给出最终报告）。"""
     pass
 
 
@@ -196,3 +196,5 @@ class Control:
     cancelled: Callable[[], bool] = lambda: False
     # 本轮模型覆盖；None 表示使用进程默认配置。
     model_config: RequestConfig | None = None
+    # 内部会话标记：True 时 prepare_tools 只暴露内部白名单工具（压缩会话编排用）。
+    internal: bool = False
