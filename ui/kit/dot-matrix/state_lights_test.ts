@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { GRID, MATRIX_COLORS, matrixLight, type MatrixEffect } from './state_lights.js'
+import { GRID, MATRIX_EFFECTS, matrixLight } from './state_lights.js'
 
-const EFFECTS = Object.keys(MATRIX_COLORS) as MatrixEffect[]
+const EFFECTS = MATRIX_EFFECTS
 
 describe('统一状态点阵的亮度函数', () => {
 	it('每个状态、每个相位下亮度都是 0..1 的有限数', () => {

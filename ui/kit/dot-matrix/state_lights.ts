@@ -19,19 +19,18 @@ export type MatrixEffect =
 	| 'error'
 	| 'idle'
 
-/** 每个状态的发光色（参考图配色，error / idle 为补充态自定）。 */
-export const MATRIX_COLORS: Record<MatrixEffect, string> = {
-	listening: '#ff6b5c',
-	searching: '#4a9eff',
-	thinking: '#ffa940',
-	writing: '#a98bff',
-	coding: '#5ab0ff',
-	uploading: '#ff9e4a',
-	syncing: '#a07bff',
-	done: '#ff5c86',
-	error: '#ff5c5c',
-	idle: '#8b909a',
-}
+export const MATRIX_EFFECTS: readonly MatrixEffect[] = [
+	'listening',
+	'searching',
+	'thinking',
+	'writing',
+	'coding',
+	'uploading',
+	'syncing',
+	'done',
+	'error',
+	'idle',
+]
 
 const mod = (v: number, m: number): number => ((v % m) + m) % m
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v)

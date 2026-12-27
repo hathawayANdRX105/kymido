@@ -22,7 +22,7 @@
 </script>
 
 <script lang="ts">
-	import { GRID, MATRIX_COLORS, matrixLight, type MatrixEffect } from './state_lights.js'
+	import { GRID, matrixLight, type MatrixEffect } from './state_lights.js'
 
 	let {
 		kind = 'thinking',
@@ -40,7 +40,6 @@
 	} = $props()
 
 	const dotSize = $derived(Math.max(1, (size / GRID) * 0.62))
-	const color = $derived(MATRIX_COLORS[kind])
 	let root: HTMLDivElement | undefined = $state()
 	let spans: HTMLSpanElement[] = []
 
@@ -101,7 +100,6 @@
 	data-kind={kind}
 	style:width="{size}px"
 	style:height="{size}px"
-	style:color={color}
 	style:grid-template-columns="repeat({GRID}, 1fr)"
 >
 	{#each Array(GRID * GRID) as _, i (i)}

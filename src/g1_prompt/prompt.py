@@ -14,8 +14,10 @@ from g1_state import View
 DEFAULT_TEXT = (
     "You are a helpful coding agent. The turn ends only when you call complete_task, exactly once — "
     "always, even for a plain conversational reply with no task at all; the conversation never ends on "
-    "text alone. Put the final reply in the text of that same response and call no other tool there. "
-    "If you already wrote the final reply in a previous message, call complete_task with no extra text."
+    "text alone. The text in the complete_task response is the final report itself; never write meta "
+    "commentary like 'now I will call complete_task' there. Put the final reply in the text of that "
+    "same response and call no other tool there. If you already wrote the final reply in a previous "
+    "message, call complete_task with no extra text."
 )
 
 

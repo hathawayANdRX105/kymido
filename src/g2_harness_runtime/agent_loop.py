@@ -588,13 +588,14 @@ class Agent:
                 return self._reject_batch(ctx, observer, REMINDER_BATCH_REJECTED)
             if not is_complete_arguments(response.tool_calls[completion].arguments):
                 return self._reject_batch(ctx, observer, REMINDER_EMPTY_ARGUMENTS)
-            if has_visible_text(response.text):
+            if has_visible_text(response.text) and not self._prefer_candidate(ctx, response.text):
                 ctx.candidate = None
                 self._commit(ctx, observer, final=True)
                 ctx.terminal = Completed()
                 return ResponseVerdict.ACCEPTED
             if ctx.candidate is not None:
-                self._commit(ctx, observer, final=True)
+                # 候选正文（上一轮的完整报告）定稿；本轮同响应的过渡语不再重复落 Final。
+                self._commit(ctx, observer, final=True, include_text=False)
                 self._promote_candidate(ctx, observer)
                 ctx.terminal = Completed()
                 return ResponseVerdict.ACCEPTED
@@ -619,6 +620,19 @@ class Agent:
 
     def _hold_candidate(self, ctx: _TurnCtx) -> None:
         ctx.candidate = self.records[-1].id
+
+    def _prefer_candidate(self, ctx: _TurnCtx, text: str) -> bool:
+        """complete_task 同响应正文短得像过渡语时，让已扣住的候选正文定稿。
+
+        模型先写了完整报告（纯文本，被扣成候选），下一轮回一句“好的，现在
+        调用 complete_task”并带工具调用——那句话不该盖掉真正的报告。
+        """
+        if ctx.candidate is None:
+            return False
+        candidate = self._candidate_text(ctx.candidate)
+        if candidate is None or not candidate.strip():
+            return False
+        return len(text.strip()) * 2 < len(candidate.strip())
 
     def _candidate_text(self, candidate: int) -> str | None:
         for record in self.records:
@@ -685,7 +699,7 @@ class Agent:
         self._correct(ctx, reminder)
         return ResponseVerdict.REJECTED
 
-    def _commit(self, ctx: _TurnCtx, observer: Observer, *, final: bool) -> None:
+    def _commit(self, ctx: _TurnCtx, observer: Observer, *, final: bool, include_text: bool = True) -> None:
         assert ctx.response is not None
         start = len(self.records)
         try:
@@ -699,7 +713,7 @@ class Agent:
                         if observer.on_tool is not None:
                             observer.on_tool(("call", call))
                         record_tool_result(self.append, ctx.turn_id, observer, call.id, COMPLETE_ACCEPTED, False)
-                if has_visible_text(response.text):
+                if include_text and has_visible_text(response.text):
                     self.append(ctx.turn_id, Final(response.text))
                 return
             if response.text:

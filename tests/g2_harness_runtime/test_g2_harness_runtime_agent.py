@@ -503,6 +503,24 @@ def test_protocol_same_response_report_wins_over_old_candidate() -> None:
     assert finals == [Final("new report")]
 
 
+def test_protocol_short_complete_commentary_keeps_candidate_report() -> None:
+    """complete_task 同响应正文短得像过渡语时，由已扣住的候选正文定稿为 final。"""
+    recorder = Recorder()
+    report = "这是一份完整报告：" + "细节" * 40
+    script = ScriptModel(
+        [
+            Response(report),
+            Response("好的，现在调用 complete_task 结束任务。", tool_calls=(_complete(),)),
+        ]
+    )
+    agent = Agent(1)
+    reason = run_turn(agent, script, text="finish", recorder=recorder)
+    assert isinstance(reason, Completed)
+    finals = [r.part for r in agent.records if isinstance(r.part, Final)]
+    assert finals == [Final(report)]
+    assert not any(isinstance(r.part, Final) and "complete_task" in r.part.text for r in agent.records)
+
+
 def test_protocol_non_empty_complete_arguments_rejected() -> None:
     """complete_task 参数非空被拒绝并补提示，随后合法调用收尾。"""
     recorder = Recorder()
