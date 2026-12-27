@@ -100,7 +100,10 @@ class Storage:
     # ---- 生命周期 ----
     @classmethod
     def open(cls, path: str) -> Storage:
-        """打开（必要时建库）会话数据库并回填工作区；schema 版本不符时抛 DbSchemaMismatch。"""
+        """打开（必要时建库）会话数据库并回填工作区。
+
+        旧库（版本号更小）幂等补到当前 schema 后打开；版本号更大时抛 DbSchemaMismatch。
+        """
         db = Database.open(path, synchronous_full=True)
         try:
             version = db.user_version()
