@@ -83,12 +83,15 @@ jobs:
           fi
 
       # versionCode 用 run_number 单调递增：覆盖安装的前提。
-      # versionName 从 0.0.1 起人读友好：首个 APK 包是 run #13，因此减 12（run 14 → 0.0.2）。
+      # versionName 从 0.0.1 起人读友好：首个 APK 包是 run #13，因此减 12（run 15 → 0.0.3）。
+      - name: Compute version
+        run: echo "KYMIDO_VERSION_NAME=0.0.$((${{ github.run_number }} - 12))" >> "$GITHUB_ENV"
+
       - name: Gradle build
         working-directory: android
         env:
           KYMIDO_VERSION_CODE: ${{ github.run_number }}
-          KYMIDO_VERSION_NAME: 0.0.${{ github.run_number > 12 && github.run_number - 12 || 1 }}
+          KYMIDO_VERSION_NAME: ${{ env.KYMIDO_VERSION_NAME }}
           KYMIDO_KEY_ALIAS: kymido
         run: bash ./gradlew --no-daemon assembleRelease
 
