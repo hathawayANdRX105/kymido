@@ -629,6 +629,37 @@ def test_http_workspaces_and_directories(tmp_path: Path) -> None:
         runtime.close()
 
 
+def test_http_recent_dirs_endpoints(tmp_path: Path) -> None:
+    """最近使用目录接口：记住→返回最近优先；重复抬顶；删除后不再返回。"""
+    app, runtime = _app(tmp_path, [])
+    try:
+
+        async def scenario() -> None:
+            async with TestClient(TestServer(app)) as client:
+                h = {"Authorization": "Bearer dev"}
+                r = await client.get("/api/harness/recent-dirs", headers=h)
+                assert r.status == 200 and (await r.json()) == {"dirs": []}
+                r = await client.post("/api/harness/recent-dirs/remember", json={"path": str(tmp_path / "alpha")}, headers=h)
+                assert r.status == 200 and (await r.json())["dirs"] == [str(tmp_path / "alpha")]
+                r = await client.post("/api/harness/recent-dirs/remember", json={"path": str(tmp_path / "beta")}, headers=h)
+                assert (await r.json())["dirs"] == [str(tmp_path / "beta"), str(tmp_path / "alpha")]
+                # 重复确认同一路径抬到顶部，不产生重复行。
+                r = await client.post("/api/harness/recent-dirs/remember", json={"path": str(tmp_path / "alpha")}, headers=h)
+                assert (await r.json())["dirs"] == [str(tmp_path / "alpha"), str(tmp_path / "beta")]
+                # 长按删除。
+                r = await client.post("/api/harness/recent-dirs/forget", json={"path": str(tmp_path / "alpha")}, headers=h)
+                assert r.status == 200 and (await r.json())["dirs"] == [str(tmp_path / "beta")]
+                # 空/缺 path 是 400。
+                r = await client.post("/api/harness/recent-dirs/remember", json={}, headers=h)
+                assert r.status == 400
+                r = await client.post("/api/harness/recent-dirs/forget", json={"path": ""}, headers=h)
+                assert r.status == 400
+
+        run_async(scenario())
+    finally:
+        runtime.close()
+
+
 def test_http_prompt_requires_model_and_cancel_works(tmp_path: Path) -> None:
     """缺少模型名返回 400 bad_request；cancel 对无运行会话返回 204。"""
     app, runtime = _app(tmp_path, [])

@@ -247,6 +247,18 @@ class Scheduler:
         """登记/复用工作区。"""
         return self.storage.ensure_workspace(path, title)
 
+    def remember_recent_dir(self, path: str) -> None:
+        """把目录抬到最近使用列表顶部（超出上限的老条目顺带剪掉）。"""
+        self.storage.remember_recent_dir(path)
+
+    def list_recent_dirs(self) -> list[str]:
+        """最近使用的目录路径，最近使用优先。"""
+        return self.storage.list_recent_dirs()
+
+    def forget_recent_dir(self, path: str) -> bool:
+        """从最近使用列表删掉一个目录。"""
+        return self.storage.forget_recent_dir(path)
+
     # ---- 注册与恢复 ----
     def register(self, agent: Agent) -> None:
         """注册 Agent（turn 落盘由 Agent 自己做）。"""
