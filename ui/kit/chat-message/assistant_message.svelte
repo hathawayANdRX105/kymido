@@ -20,7 +20,6 @@
 	import {
 		chainCountsOf,
 		chainPhaseOf,
-		isAwaitingModel,
 		isChainPartActive,
 		type ChainPart,
 	} from './chain_phase.js'
@@ -83,25 +82,14 @@
 			: ''
 	})
 
-	// 点阵状态：直接跟 chainPhaseOf（thinking / coding / writing / searching）。
-	// 等待首包超过阈值才真亮 searching（雷达扫），因为大多数响应开头只有很短的空白。
-	const BLOCKED_DELAY_MS = 2000
-	const awaitingModel = $derived(isAwaitingModel(message))
-	let stalled = $state(false)
-	$effect(() => {
-		// message.parts 每次更新都重新计时：有新内容就不再算堵塞。
-		void message.parts
-		void message.status
-		stalled = false
-		if (!awaitingModel) return
-		const timer = setTimeout(() => (stalled = true), BLOCKED_DELAY_MS)
-		return () => clearTimeout(timer)
-	})
+	// 点阵状态与会话树共用同一套映射：流式时跟 chainPhaseOf（thinking / coding / writing / syncing），
+	// 结束后按消息终态落到 done / error / idle。
 	const matrixEffect = $derived.by((): MatrixEffect => {
-		const phase = chainPhaseOf(message)
-		if (phase !== 'searching') return phase
-		// 还没到阈值：先当作 thinking 过渡（避免每个响应开头都闪一下 searching）。
-		return stalled ? 'searching' : 'thinking'
+		if (message.status === 'streaming') return chainPhaseOf(message)
+		if (message.status === 'done') return 'done'
+		if (message.status === 'error' || message.status === 'max_iters' || message.status === 'final_missing')
+			return 'error'
+		return 'idle'
 	})
 
 	// 工作过程统计：思考块与工具调用各按到达顺序计数；失败的工具调用单独累计。
@@ -179,11 +167,9 @@
 				行 2（进度行）：仅运行中显示最新进度；结束后只剩行 1。 -->
 			<ChainOfThoughtHeader>
 				<span class="flex min-w-0 flex-1 flex-col gap-1 text-left text-sm">
-					<!-- 行 1：点阵（仅运行中）+ 统计项（圆点间隔）+ 耗时 -->
+					<!-- 行 1：点阵 + 统计项（圆点间隔）+ 耗时 -->
 					<span class="flex min-w-0 items-center gap-2 leading-5">
-						{#if message.status === 'streaming'}
-							<StateMatrix kind={matrixEffect} size={20} speed={1.1} />
-						{/if}
+						<StateMatrix kind={matrixEffect} size={20} speed={1.1} active={matrixEffect !== 'idle'} />
 						{#each stats as stat, index (stat.key)}
 							{#if index > 0}
 								<span class="shrink-0" aria-hidden="true">·</span>

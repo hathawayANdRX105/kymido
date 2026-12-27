@@ -129,27 +129,25 @@ export function matrixLight(effect: MatrixEffect, r: number, c: number, p: numbe
 			)
 			const ady = Math.abs(dy)
 			if (ady > h / 2) return 0
-			return h / 2 - ady < 0.7 ? 0.62 : 0.96 - 0.28 * (ady / 5)
+			return h / 2 - ady < 0.7 ? 0.8 : 1 - 0.16 * (ady / 5)
 		}
 		case 'searching': {
-			// 方框描边常亮（暗蓝），3×3 亮块在框内绕圈移动。
-			const frame = r >= 1 && r <= 9 && c >= 1 && c <= 9 && (r === 1 || r === 9 || c === 1 || c === 9)
-			const bx = clamp(5 + 2.8 * Math.cos(TAU * p), 2, 8)
-			const by = clamp(5 + 2.8 * Math.sin(TAU * p), 2, 8)
-			const block = Math.max(0, 1 - Math.hypot(r - by, c - bx) / 2.0)
-			const b = block > 0 ? 0.55 + 0.45 * block : 0
-			if (frame) return Math.max(b, 0.3)
-			return b
+			// 雷达：扇形光束从中心顺时针扫过（无边框），带拖尾 + 距离衰减，中心一点常亮。
+			const diff = mod(p - angle, 1)
+			const beam = diff < 0.32 ? Math.pow(1 - diff / 0.32, 1.5) : 0
+			const fade = 0.35 + 0.65 * clamp01((5.2 - dist) / 4.6)
+			const core = dist < 0.5 ? 0.9 : 0
+			return clamp01(Math.max(core, beam * fade))
 		}
 		case 'thinking': {
 			// 三圈波浪由中心向外扩散（半径循环上移），中心常亮 + 淡底。
-			let l = dist < 0.5 ? 0.72 : 0
+			let l = dist < 0.5 ? 0.9 : 0
 			for (let k = 0; k < 3; k++) {
 				const rr = mod(k * 2.2 + p * 6.6, 6.6)
-				const g = pulse(dist, rr, 0.85) * (1 - rr / 9.5)
+				const g = pulse(dist, rr, 0.85) * (1 - rr / 12)
 				if (g > l) l = g
 			}
-			if (dist < 4.8) l = Math.max(l, 0.14 * (1 - dist / 6))
+			if (dist < 4.8) l = Math.max(l, 0.2 * (1 - dist / 6))
 			return clamp01(l)
 		}
 		case 'writing': {
@@ -170,30 +168,30 @@ export function matrixLight(effect: MatrixEffect, r: number, c: number, p: numbe
 			if (c - 1 >= typed) return 0
 			const isCursor = age === 0 && c - 1 === typed - 1
 			if (age === 0) return isCursor ? 1 : 0.98
-			return [0, 0.66, 0.46, 0.3][age] ?? 0.3
+			return [0, 0.84, 0.68, 0.52][age] ?? 0.52
 		}
 		case 'coding': {
 			// 尖括号左右开合 + 中心点闪。
 			const shift = Math.round(1.3 * Math.sin(TAU * p))
-			const pulseDot = 0.55 + 0.45 * Math.max(0, Math.cos(TAU * p))
+			const pulseDot = 0.7 + 0.3 * Math.max(0, Math.cos(TAU * p))
 			if (r === 5 && c === 5) return pulseDot
 			let best = 0
 			for (const [cr, cc] of CHEVRON_LEFT) {
-				if (cr === r && C + cc - shift === c) best = Math.max(best, 0.95)
+				if (cr === r && C + cc - shift === c) best = Math.max(best, 1)
 			}
 			for (const [cr, cc] of CHEVRON_RIGHT) {
-				if (cr === r && C + cc + shift === c) best = Math.max(best, 0.95)
+				if (cr === r && C + cc + shift === c) best = Math.max(best, 1)
 			}
 			return best
 		}
 		case 'uploading': {
 			// 箭头从底部出现、向上穿出窗口（整体位移，边框裁剪）+ 底部基线。
-			const baseline = r === 9 && c >= 1 && c <= 9 ? 0.7 : 0
+			const baseline = r === 9 && c >= 1 && c <= 9 ? 0.9 : 0
 			const yTip = 12.5 - p * 19
 			let best = 0
 			for (const [ar, ac] of ARROW_CELLS) {
 				const ry = r - (yTip + ar)
-				if (Math.abs(ry) < 0.6 && C + ac === c) best = Math.max(best, 0.95 - Math.abs(ry) * 0.3)
+				if (Math.abs(ry) < 0.6 && C + ac === c) best = Math.max(best, 1 - Math.abs(ry) * 0.3)
 			}
 			return Math.max(baseline, best)
 		}
@@ -203,28 +201,28 @@ export function matrixLight(effect: MatrixEffect, r: number, c: number, p: numbe
 			if (ring <= 0) return 0
 			const diff = mod(p - angle, 1)
 			const glow = diff < 0.42 ? Math.pow(1 - diff / 0.42, 2.2) : 0
-			return clamp01(ring * (0.22 + 0.78 * glow))
+			return clamp01(ring * (0.36 + 0.64 * glow))
 		}
 		case 'done': {
 			// 打勾常亮 + 一圈圈向外扩散的波纹。
 			let l = 0
 			if (has(CHECK_CELLS, r, c)) l = 0.92 + 0.08 * Math.cos(TAU * p)
 			const w = mod((dist / 6) * 1.6 - p * 1.6, 1)
-			const wave = pulse(w, 0.16, 0.16) * 0.62 * clamp01((5.2 - Math.abs(dist - 3.4)) / 2.2)
+			const wave = pulse(w, 0.16, 0.16) * 0.85 * clamp01((5.2 - Math.abs(dist - 3.4)) / 2.2)
 			return Math.max(l, wave)
 		}
 		case 'error': {
 			// 红叉 + 光晕呼吸（补充态）。
 			let l = 0
 			if (near(CROSS_CELLS, r, c, 0.8) > 0.3) l = 0.82 + 0.18 * Math.sin(TAU * p)
-			const halo = pulse(dist, 2.6 + 1.4 * Math.sin(TAU * p), 0.8) * 0.35
+			const halo = pulse(dist, 2.6 + 1.4 * Math.sin(TAU * p), 0.8) * 0.5
 			return clamp01(Math.max(l, halo))
 		}
 		case 'idle':
 		default: {
 			// 空闲：静止的暗点（中心微光）。
-			if (r === 5 && c === 5) return 0.5
-			if ((r === 5 && (c === 4 || c === 6)) || (c === 5 && (r === 4 || r === 6))) return 0.32
+			if (r === 5 && c === 5) return 0.62
+			if ((r === 5 && (c === 4 || c === 6)) || (c === 5 && (r === 4 || r === 6))) return 0.4
 			return 0
 		}
 	}

@@ -43,7 +43,7 @@
 	let root: HTMLDivElement | undefined = $state()
 	let spans: HTMLSpanElement[] = []
 
-	/** 把某个相位的亮度写进网格；相位量化到 48 步，同一步跳过。 */
+	/** 把某个相位的亮度写进网格；相位量化到 150 步（≈60fps），同一步跳过。 */
 	function paint(effectName: MatrixEffect, p: number): void {
 		if (!root) return
 		if (spans.length !== root.children.length) {
@@ -69,7 +69,7 @@
 		if (!root) return
 		let lastStep = -1
 		const draw = (p: number): void => {
-			const step = Math.floor(p * 48)
+			const step = Math.floor(p * 150)
 			if (step === lastStep) return
 			lastStep = step
 			paint(target, step / 48)

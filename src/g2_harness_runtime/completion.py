@@ -29,9 +29,8 @@ COMPLETE_TASK_NAME = "complete_task"
 COMPLETE_TASK_DESCRIPTION = (
     "Terminate the turn. Call this exactly once — always, even for a plain\n"
     "conversational reply with no task at all; the conversation ends only\n"
-    "through this call. The text in this same response is the final report\n"
-    "itself (never meta lines like 'now I call complete_task'); if the report\n"
-    "was already written in a previous message, call with no extra text.\n"
+    "through this call. Write the final reply in the same response's text, or\n"
+    "call it with no extra text when the reply was already written.\n"
     "No further model request follows this call."
 )
 _COMPLETE_TASK_PARAMETERS = Parameters()

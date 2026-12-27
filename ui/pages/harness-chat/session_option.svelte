@@ -20,6 +20,8 @@
 	import { ActionIcon } from '$kit/action-icon/index.js'
 	import { StateMatrix, type MatrixEffect } from '$kit/dot-matrix/index.js'
 	import { harnessSessionState } from './session_state.svelte.js'
+	import { harnessChatStore } from './hooks.svelte.js'
+	import { sessionMatrixEffect } from './session_matrix.js'
 	import { formatSessionAge } from './view_model.js'
 	import SessionTreeLabel from './session_tree_label.svelte'
 	import type { HarnessSessionSummary } from '$api'
@@ -55,28 +57,15 @@
 	)
 	const timeText = $derived(formatSessionAge(session.last_active_at))
 
-	/// 会话状态 → 点阵状态（统一枚举 MatrixEffect，不再用 phase 那一套）：
-	///   running   — syncing（圆环+亮弧，和“思考”区分开）
-	///   blocked   — searching（雷达 3×3 块）
-	///   completed — done（打勾 + 波纹）
-	///   failed / final_missing / max_iters — error（红叉）
-	///   idle / cancelled / archived — idle 静态微光（不转）
-	/// 归档行不渲染点阵。
+	/// 会话状态 → 点阵状态（与聊天室头行共用 sessionMatrixEffect）：
+	/// 运行中跟实时阶段（thinking/writing/coding/syncing），阻塞 searching，
+	/// 完成 done，失败 error，空闲/取消 idle；归档行不渲染点阵。
 	const matrix = $derived.by((): { effect: MatrixEffect; active: boolean } => {
-		switch (session.status) {
-			case 'running':
-				return { effect: 'syncing', active: true }
-			case 'blocked':
-				return { effect: 'searching', active: true }
-			case 'completed':
-				return { effect: 'done', active: true }
-			case 'failed':
-			case 'final_missing':
-			case 'max_iters':
-				return { effect: 'error', active: true }
-			default:
-				return { effect: 'idle', active: false }
-		}
+		const effect = sessionMatrixEffect(
+			session.status,
+			harnessChatStore.phases[session.session_id] ?? null,
+		)
+		return { effect, active: effect !== 'idle' }
 	})
 
 	// ── 交互状态 ────────────────────────────────────────────
@@ -179,7 +168,12 @@
 							/>
 						</span>
 						<!-- 点阵内联在名称行首，随行的 items-center 与文字同行中。 -->
-						<span class="min-w-0 flex-1 truncate pr-8 text-[0.8125rem] leading-snug">
+						<span
+							class="min-w-0 flex-1 truncate pr-8 text-[0.8125rem] leading-snug {session.status ===
+							'running'
+								? 'title-shimmer'
+								: ''}"
+						>
 							{displayTitle}
 						</span>
 						{#if !session.pinned && timeText}
@@ -304,3 +298,38 @@
 		{/if}
 	</div>
 </Sidebar.MenuItem>
+
+<style>
+	/* 运行中的会话标题：一条高光从左到右扫过整行文字（暗色主题用白、浅色用黑，
+	   颜色取 currentColor 与透明混合，两套主题都成立）。 */
+	.title-shimmer {
+		background-image: linear-gradient(
+			100deg,
+			color-mix(in oklab, currentColor 55%, transparent) 0%,
+			color-mix(in oklab, currentColor 55%, transparent) 38%,
+			currentColor 50%,
+			color-mix(in oklab, currentColor 55%, transparent) 62%,
+			color-mix(in oklab, currentColor 55%, transparent) 100%
+		);
+		background-size: 250% 100%;
+		background-clip: text;
+		-webkit-background-clip: text;
+		color: transparent;
+		animation: title-shimmer 2.4s linear infinite;
+	}
+	@keyframes title-shimmer {
+		from {
+			background-position: 120% 0;
+		}
+		to {
+			background-position: -120% 0;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.title-shimmer {
+			animation: none;
+			background-image: none;
+			color: inherit;
+		}
+	}
+</style>

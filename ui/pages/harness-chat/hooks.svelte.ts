@@ -4,6 +4,7 @@
 // running/error 状态与 AbortController。切走后再切回同一会话时，会直接
 // 恢复其当前内存态（含仍在流式输出的思考/工具/正文），无需重新拉取或打断它。
 import type { ChatMessageState as ChatMessage, ChatStatus } from '$kit/chat-message/index.js'
+import { chainPhaseOf, type ChainPhase } from '$kit/chat-message/chain_phase.js'
 import {
 	applyStreamEvent,
 	hasNonEmptyFinal,
@@ -71,6 +72,8 @@ export class HarnessChatStore {
 	running = $state(false)
 	loading = $state(false)
 	error = $state<string | null>(null)
+	/** 正在流式的会话 → 当前链阶段：会话树的点阵与聊天室头行读同一份。 */
+	phases = $state<Record<string, ChainPhase>>({})
 	activeSessionId: string | null = null
 	private generation = 0
 
@@ -126,12 +129,28 @@ export class HarnessChatStore {
 	}
 
 	private syncVisible(sessionId: string): void {
+		this.recordPhase(sessionId)
 		if (this.activeSessionId !== sessionId) return
 		const state = this.getOrCreateState(sessionId)
 		this.messages = state.messages
 		this.running = state.running
 		this.error = state.error
 		this.loading = state.loading
+	}
+
+	/** 记录该会话正在流式消息的链阶段（thinking/writing/coding/syncing）；不在流式就删掉。 */
+	private recordPhase(sessionId: string): void {
+		const state = this.sessions.get(sessionId)
+		const last = state?.messages.at(-1)
+		const streaming =
+			Boolean(state?.running) && last?.role === 'assistant' && last.status === 'streaming'
+		const phase = streaming && last ? chainPhaseOf(last) : null
+		const previous = this.phases[sessionId] ?? null
+		if (previous === phase) return
+		const next = { ...this.phases }
+		if (phase === null) delete next[sessionId]
+		else next[sessionId] = phase
+		this.phases = next
 	}
 
 	/** 把当前消息快照登记到分支缓存；只按目标分支 seq 与最后一条用户消息 seq 建索引。 */
@@ -408,6 +427,7 @@ export class HarnessChatStore {
 		this.running = false
 		this.loading = false
 		this.error = null
+		this.phases = {}
 		harnessModelState.unbindSession()
 	}
 	private apply(sessionId: string, id: string, event: ChatStreamEvent): void {
