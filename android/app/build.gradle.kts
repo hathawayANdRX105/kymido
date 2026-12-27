@@ -51,9 +51,10 @@ android {
         // Chaquopy 17.2 的下限，也是 aiohttp 的 Android wheel 标签（android_24）。
         minSdk = 24
         targetSdk = 36
-        // CI 传入 github.run_number：必须单调递增，否则覆盖安装失败。
+        // CI 传入版本号；本地默认 0.0.1。versionCode 必须单调递增才能覆盖安装：
+        // CI 用 run_number（14、15、…），用户可读的 versionName 按需求另算（0.0.x）。
         versionCode = (System.getenv("KYMIDO_VERSION_CODE") ?: "1").toInt()
-        versionName = System.getenv("KYMIDO_VERSION_NAME") ?: "0.1.0-dev"
+        versionName = System.getenv("KYMIDO_VERSION_NAME") ?: "0.0.1"
         ndk {
             abiFilters += (System.getenv("KYMIDO_ABIS") ?: "arm64-v8a x86_64").split(Regex("""\s+"""))
         }
