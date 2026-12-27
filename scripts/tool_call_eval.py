@@ -31,8 +31,8 @@ from g0_core.harness_types.tool_contract import Call, Env, Tool  # noqa: E402
 from g1_harness_storage import Storage  # noqa: E402
 from g1_harness_tools.context.state import CompactionSessionTools, CompactionState  # noqa: E402
 from g1_harness_tools.context.tools import build_inner_tools  # noqa: E402
-from g1_harness_tools.goal_tool import GoalTool  # noqa: E402
-from g1_harness_tools.help_tool import HelpTool  # noqa: E402
+from g1_harness_tools.goal import GoalTool  # noqa: E402
+from g1_harness_tools.help import HelpTool  # noqa: E402
 from g1_harness_tools.read.read import tool as read_tool  # noqa: E402
 from g1_harness_tools.session_history import SessionHistoryTool  # noqa: E402
 from g1_model_request.history_messages import build_tools  # noqa: E402

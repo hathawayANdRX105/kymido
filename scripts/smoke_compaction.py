@@ -163,7 +163,7 @@ def main() -> int:
         # goal 声明：主线 + 一个被取消的焦点（验证 cancelled 段进入压缩 prompt）。
         # 与运行时同路径：经 tool_dispatch.dispatch 执行，ToolCallPart/ToolResultPart
         # 落进 agent.records（随 storage.append_turn 落库可查），不是直接 invoke。
-        from g1_harness_tools.goal_tool import GOAL_NAME, GoalTool
+        from g1_harness_tools.goal import GOAL_NAME, GoalTool
         from g2_harness_runtime.tool_dispatch import dispatch
 
         goal = GoalTool(storage, 1)
