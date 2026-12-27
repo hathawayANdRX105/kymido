@@ -49,7 +49,10 @@ jobs:
         with:
           python-version: "3.14"
 
-      - uses: android-actions/setup-android@v3
+      # runner 镜像自带 Android SDK（ANDROID_HOME + cmdline-tools）。不用
+      # android-actions/setup-android@v3：它默认装已从仓库移除的 'tools' 包而失败。
+      - name: Android SDK packages
+        run: sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.0.0" > /dev/null
 
       - uses: gradle/actions/setup-gradle@v4
 
