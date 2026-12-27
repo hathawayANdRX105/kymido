@@ -11,7 +11,7 @@ import pytest
 from g0_core.harness_types.record import Record
 from g0_core.harness_types.tool_contract import Call, Env
 from g1_harness_storage import Storage
-from g1_harness_tools.goal_tool import GoalTool
+from g1_harness_tools.goal import GoalTool
 
 
 def _call(action: str, **extra: object) -> Call:
@@ -278,7 +278,7 @@ def test_focus_budget_counts_from_focus_switch_call(storage: Storage) -> None:
     from g0_core.harness_types.record import Input as _I
     from g0_core.harness_types.record import ToolCallPart as _C
     from g0_core.harness_types.tool_contract import Call as _Call
-    from g1_harness_tools.goal_tool import focus_budget_reason, focus_progress
+    from g1_harness_tools.goal import focus_budget_reason, focus_progress
 
     _seed_history(storage, 19, 2)
     tool = GoalTool(storage, 19, extend_max=5)

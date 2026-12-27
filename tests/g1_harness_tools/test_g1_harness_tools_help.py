@@ -6,7 +6,7 @@ import json
 
 from g0_core.harness_types.tool_contract import Call, Env, Kind, Parameters, Property, Result, Risk
 from g1_harness_tools.common.args import arg_string, drop_omitted_optional
-from g1_harness_tools.help_tool import HELP_NAME, HelpTool
+from g1_harness_tools.help import HELP_NAME, HelpTool
 from g2_harness_runtime.middleware.contract import CallContext
 from g2_harness_runtime.tool_dispatch import clean_arguments, dispatch
 

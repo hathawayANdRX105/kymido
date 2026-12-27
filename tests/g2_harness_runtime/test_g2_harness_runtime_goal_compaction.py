@@ -6,7 +6,7 @@ from g0_core.harness_types.record import Assistant, Control, Input, Record, Turn
 from g0_core.harness_types.tool_contract import Call, Env
 from g1_harness_context import compact_if_needed, last_summary
 from g1_harness_storage import Storage
-from g1_harness_tools.goal_tool import GoalTool
+from g1_harness_tools.goal import GoalTool
 from g2_harness_runtime.scheduler import build_default_toolset_spec
 
 

@@ -30,8 +30,8 @@ from g1_harness_storage.checkpoint.types import (
     Origin as CheckpointOrigin,
 )
 from g1_harness_tools.assembly.gating import FLAG_COMPACTED, ToolGate, ToolsetSpec
-from g1_harness_tools.goal_tool import GOAL_NAME, GoalTool, focus_budget_reason
-from g1_harness_tools.help_tool import HelpTool
+from g1_harness_tools.goal import GOAL_NAME, GoalTool, focus_budget_reason
+from g1_harness_tools.help import HelpTool
 from g1_harness_tools.session_history import SESSION_HISTORY_NAME, SessionHistoryTool
 from g1_prompt import Prompt
 

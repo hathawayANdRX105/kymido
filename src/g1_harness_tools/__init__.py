@@ -36,8 +36,8 @@ from .common.paths import OutsideCwd, resolve_in_cwd
 from .context.state import CompactionSessionTools, CompactionState
 from .context.tools import INNER_TOOL_NAMES, build_inner_tools
 from .grep.grep import GrepTool, tool as grep_tool
-from .goal_tool import GOAL_DESCRIPTION, GOAL_NAME, GoalTool
-from .help_tool import HELP_DESCRIPTION, HELP_NAME, HelpTool
+from .goal import GOAL_DESCRIPTION, GOAL_NAME, GoalTool
+from .help import HELP_DESCRIPTION, HELP_NAME, HelpTool
 from .read.read import ReadTool, tool as read_tool
 from .session_history import SESSION_HISTORY_DESCRIPTION, SESSION_HISTORY_NAME, SessionHistoryTool, entry_one_line
 from .shell.bash import BashTool

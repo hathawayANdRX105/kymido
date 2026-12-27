@@ -15,8 +15,9 @@ function makeTool(over: Partial<ChatToolCall> = {}): ChatToolCall {
 }
 
 describe('工具摘要', () => {
-	it('execute 统一显示为 shell，其余用工具名', () => {
+	it('execute 统一显示为 shell，完成调用显示 goal done，其余用工具名', () => {
 		expect(toolKind(makeTool())).toBe('shell')
+		expect(toolKind(makeTool({ name: 'goal', kind: 'completion', input: '{"action":"done"}' }))).toBe('goal done')
 		expect(toolKind(makeTool({ name: 'read', kind: 'read' }))).toBe('read')
 	})
 

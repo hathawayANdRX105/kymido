@@ -10,7 +10,7 @@ from g0_core.harness_types.model_contract import ModelCallError, Request, Respon
 from g0_core.harness_types.record import Completed, Control, Observer, ToolResultPart
 from g0_core.harness_types.tool_contract import Call, Env, Parameters, Result, Risk
 from g1_harness_storage import Storage
-from g1_harness_tools.goal_tool import focus_budget_reason
+from g1_harness_tools.goal import focus_budget_reason
 from g2_harness_runtime.agent_loop import Agent
 from g2_harness_runtime.scheduler import build_default_toolset_spec
 
@@ -174,7 +174,7 @@ def test_focus_budget_reason_ignores_goal_calls_and_no_active_focus(tmp_path) ->
     try:
         from g0_core.harness_types.record import Record, ToolCallPart
 
-        tool = __import__("g1_harness_tools.goal_tool", fromlist=["GoalTool"]).GoalTool(storage, 1)
+        tool = __import__("g1_harness_tools.goal", fromlist=["GoalTool"]).GoalTool(storage, 1)
         records: list[Record] = []
         seq = 1
 
@@ -238,7 +238,7 @@ def test_session_history_unlocked_after_compaction_is_dispatched(tmp_path) -> No
 
 def test_goal_reminder_lists_recent_focuses_from_storage(tmp_path) -> None:
     """reminder 从 storage 的 segments 取最近 focus 行并列出（含 id/状态/标题）。"""
-    from g1_harness_tools.goal_tool import GoalTool
+    from g1_harness_tools.goal import GoalTool
 
     storage = Storage.open(str(tmp_path / "sessions.db"))
     try:

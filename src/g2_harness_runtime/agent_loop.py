@@ -51,7 +51,7 @@ from g1_harness_storage.checkpoint.store import Store as CheckpointStore
 from g1_harness_storage.checkpoint.types import Origin
 from g1_harness_tools.assembly.gating import FLAG_COMPACTED, ToolsetSpec, resolve_turn_tools
 from g1_harness_tools.context.state import DeclaredSegment
-from g1_harness_tools.goal_tool import GOAL_NAME, ITEM_FOCUS, ITEM_GOAL, ITEM_SWITCH, GoalTool
+from g1_harness_tools.goal import GOAL_NAME, ITEM_FOCUS, ITEM_GOAL, ITEM_SWITCH, GoalTool
 from g1_prompt import HISTORY_COMPACTED_NOTE, Prompt, goal_reminder
 from g1_state import View as StateView
 

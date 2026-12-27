@@ -6,7 +6,7 @@
   定稿；turn 收尾为 completed。
 - 连发协议纠正上限 3 次：漏调完成、混批、参数非法、纯文本未走终止协议、
   缺最终报告，达到上限收尾为 final_missing。
-- 本模块只保留规则与提示文本；goal 工具本身的实现在 g1_harness_tools.goal_tool。
+- 本模块只保留规则与提示文本；goal 工具本身的实现在 g1_harness_tools.goal。
 """
 
 from __future__ import annotations

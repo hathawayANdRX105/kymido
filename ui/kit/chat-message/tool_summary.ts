@@ -48,8 +48,9 @@ export function toolInputText(tool: ChatToolCall): string | null {
 		.join('\n')
 }
 
-/** 摘要行左侧的种类：execute 统一为 shell，其余用工具名。 */
+/** 摘要行左侧的种类：execute 统一为 shell；完成调用显示 goal done；其余用工具名。 */
 export function toolKind(tool: ChatToolCall): string {
+	if (tool.kind === 'completion') return 'goal done'
 	return tool.kind === 'execute' ? 'shell' : tool.name
 }
 
