@@ -280,7 +280,7 @@ def test_runtime_create_session_rejects_relative_cwd(tmp_path: Path) -> None:
 
 def test_runtime_prompt_streams_events_and_completes(tmp_path: Path) -> None:
     """prompt 走 prepare_turn/run_prepared：完成协议收尾 completed，历史落盘。"""
-    factory = FakeFactory([Response("report", tool_calls=(Call("c1", "complete_task", "{}"),))])
+    factory = FakeFactory([Response("report", tool_calls=(Call("c1", "goal", '{"action":"done"}'),))])
     runtime = _runtime(tmp_path, factory)
     try:
         sid = runtime.create_session()
@@ -301,7 +301,7 @@ def test_runtime_prompt_streams_events_and_completes(tmp_path: Path) -> None:
 
 def test_runtime_prompt_requires_model_and_rejects_busy_session(tmp_path: Path) -> None:
     """缺少模型名 → ModelRequired；同一会话运行中再次 prompt → Busy。"""
-    factory = FakeFactory([Response("", tool_calls=(Call("c1", "complete_task", "{}"),))])
+    factory = FakeFactory([Response("", tool_calls=(Call("c1", "goal", '{"action":"done"}'),))])
     runtime = _runtime(tmp_path, factory)
     try:
         sid = runtime.create_session()
@@ -326,7 +326,7 @@ def test_runtime_prompt_requires_model_and_rejects_busy_session(tmp_path: Path) 
 
 def test_runtime_prompt_rejects_archived_session(tmp_path: Path) -> None:
     """归档会话不允许开始新 turn（Conflict）。"""
-    factory = FakeFactory([Response("x", tool_calls=(Call("c", "complete_task", "{}"),))])
+    factory = FakeFactory([Response("x", tool_calls=(Call("c", "goal", '{"action":"done"}'),))])
     runtime = _runtime(tmp_path, factory)
     try:
         sid = runtime.create_session()
@@ -341,7 +341,7 @@ def test_runtime_prompt_rejects_archived_session(tmp_path: Path) -> None:
 
 def test_runtime_cancel_sets_cancel_flag(tmp_path: Path) -> None:
     """cancel 置位运行中 slot 的取消位并取消模型会话。"""
-    factory = FakeFactory([Response("", tool_calls=(Call("c", "complete_task", "{}"),))])
+    factory = FakeFactory([Response("", tool_calls=(Call("c", "goal", '{"action":"done"}'),))])
     runtime = _runtime(tmp_path, factory)
     try:
         sid = runtime.create_session()

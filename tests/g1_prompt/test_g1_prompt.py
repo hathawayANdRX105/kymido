@@ -39,3 +39,47 @@ def test_render_error_propagates() -> None:
 
     with pytest.raises(PromptRenderError):
         Prompt(render_fn=failing).render(_view([]))
+
+
+def test_goal_reminder_only_when_goal_not_recently_used() -> None:
+    """goal 条件提醒：没调用过 goal 时给提示（含预算数值）；刚调过 goal 时不给。"""
+    from g0_core.harness_types.record import ToolCallPart
+    from g0_core.harness_types.tool_contract import Call
+    from g1_prompt import goal_reminder
+
+    def call(call_id: str, name: str) -> ToolCallPart:
+        return ToolCallPart(Call(call_id, name, "{}"))
+
+    # 空历史：提醒存在，且带预算/延长数值。
+    note = goal_reminder([], budget_tools=30, extend_tools=20, interval=12)
+    assert note is not None and "budget of 30" in note and "up to 20 more" in note
+    assert "goal(action=\"done\")" in note
+
+    # 刚调用过 goal：不提醒。
+    records = [
+        Record(1, None, 1, Input("task")),
+        Record(2, 1, 1, call("g1", "goal")),
+        Record(3, 2, 1, call("b1", "bash")),
+    ]
+    assert goal_reminder(records, budget_tools=30, extend_tools=20, interval=12) is None
+
+    # 距上次 goal 超过 interval 个工具调用：再次提醒。
+    many = [Record(1, None, 1, Input("task")), Record(2, 1, 1, call("g1", "goal"))]
+    for i in range(12):
+        many.append(Record(3 + i, 2 + i, 1, call(f"b{i}", "bash")))
+    assert goal_reminder(many, budget_tools=30, extend_tools=20, interval=12) is not None
+
+
+def test_goal_reminder_lists_recent_focuses() -> None:
+    """reminder 带最近 focus 行（id/状态/标题），供 switch/finish 选 id。"""
+    from g1_prompt import goal_reminder
+
+    note = goal_reminder(
+        [], budget_tools=30, extend_tools=20,
+        recent_focuses=["focus 1: [done] old", "focus 2: [active] now"],
+    )
+    assert note is not None
+    assert "Recent focuses" in note and "- focus 2: [active] now" in note and "- focus 1: [done] old" in note
+    # 没有 recent_focuses：不带该块。
+    plain = goal_reminder([], budget_tools=30, extend_tools=20)
+    assert plain is not None and "Recent focuses" not in plain

@@ -18,11 +18,12 @@ from g0_core.harness_types.record import (
     MaxIters,
     StopReason,
 )
-from g2_harness_runtime.completion import COMPLETE_TASK_NAME
+
 
 # 工具名 → 展示类别。真实名字始终保留在事件与历史的 name 字段里。
 TOOL_KINDS: dict[str, str] = {
-    COMPLETE_TASK_NAME: "completion",
+    # goal 的完成调用（action=done）在 tool_kind 里按参数判成 completion，见 _is_goal_complete。
+    "goal": "other",
     "read": "read",
     "grep": "search",
     "write": "edit",
@@ -43,8 +44,21 @@ def encode_event(value: dict[str, Any]) -> bytes:
     return (json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
 
 
-def tool_kind(name: str) -> str:
-    """工具名 → 展示类别（未知工具归为 other）。"""
+def _is_goal_complete(arguments: str | None) -> bool:
+    """goal 调用是否是完成动作（goal(action="done") 也算 completion 类）。"""
+    if not arguments:
+        return False
+    try:
+        parsed = json.loads(arguments)
+    except (ValueError, TypeError):
+        return False
+    return isinstance(parsed, dict) and parsed.get("action") == "done"
+
+
+def tool_kind(name: str, arguments: str | None = None) -> str:
+    """工具名 → 展示类别（未知工具归为 other；goal(action="done") 归 completion）。"""
+    if name == "goal" and _is_goal_complete(arguments):
+        return "completion"
     return TOOL_KINDS.get(name, "other")
 
 
@@ -86,7 +100,7 @@ def tool_start(call_id: str, name: str, arguments: str) -> dict[str, Any]:
         "type": "tool_start",
         "id": call_id,
         "name": name,
-        "kind": tool_kind(name),
+        "kind": tool_kind(name, arguments),
         "title": f"{name} {preview_arg(arguments)}",
         "input": arguments,
     }

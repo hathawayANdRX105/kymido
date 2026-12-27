@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from enum import Enum
 
-from .shell.execute import HostOs
+from ..shell.execute import HostOs
 
 
 class ToolName(Enum):

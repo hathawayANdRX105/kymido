@@ -6,13 +6,13 @@ from dataclasses import dataclass
 
 from g0_core.harness_types.tool_contract import Tool
 
-from .grep.grep import tool as grep_tool
-from .read.read import tool as read_tool
-from .write.write import tool as write_tool
+from ..grep.grep import tool as grep_tool
+from ..read.read import tool as read_tool
+from ..write.write import tool as write_tool
 from .platform_profile import PlatformProfile
 from .preset import ToolName, UsagePreset
-from .shell.bash import BashTool
-from .shell.pwsh import PwshTool
+from ..shell.bash import BashTool
+from ..shell.pwsh import PwshTool
 
 
 class BuildError(Exception):
