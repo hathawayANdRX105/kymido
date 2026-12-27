@@ -1,0 +1,120 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main, "wt/android-shell"]
+  pull_request:
+    paths:
+      - "android/**"
+      - "apps/mobile/**"
+      - "src/**"
+      - "ui/**"
+      - ".github/workflows/android-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    name: Build and sign APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # 前端构建产物进 APK（assets → Chaquopy python 源目录）。
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.26.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: apps/mobile/web/pnpm-lock.yaml
+      - name: Install frontend dependencies
+        run: |
+          pnpm install --frozen-lockfile -C apps/mobile/web
+          pnpm install --frozen-lockfile -C ui
+      - name: Build frontend
+        run: pnpm -C apps/mobile/web build
+
+      # Chaquopy 的 buildPython 必须与包内 Python 主次版本一致（3.14）。
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # 签名密钥来自仓库 Secrets（KYMIDO_KEYSTORE_BASE64 / KYMIDO_KEYSTORE_PASSWORD，
+      # alias 固定 kymido、key 密码与库密码相同）。没有 Secret 时退化为临时密钥：
+      # 构建仍产出 APK，但它的签名无法覆盖升级已安装的正式包。
+      - name: Signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KYMIDO_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/kymido.p12"
+            echo "KYMIDO_KEYSTORE=$RUNNER_TEMP/kymido.p12" >> "$GITHUB_ENV"
+            echo "KYMIDO_KEYSTORE_PASSWORD=$KYMIDO_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          else
+            echo "No signing secret: making a temporary key for this run."
+            keytool -genkeypair -keystore "$RUNNER_TEMP/kymido-temp.p12" -storetype PKCS12 \
+              -alias kymido -keyalg RSA -keysize 2048 -validity 30 \
+              -storepass temp-key -keypass temp-key \
+              -dname "CN=Kymido (temporary), O=Kymido"
+            echo "KYMIDO_KEYSTORE=$RUNNER_TEMP/kymido-temp.p12" >> "$GITHUB_ENV"
+            echo "KYMIDO_KEYSTORE_PASSWORD=temp-key" >> "$GITHUB_ENV"
+          fi
+        env:
+          KYMIDO_KEYSTORE_PASSWORD: ${{ secrets.KYMIDO_KEYSTORE_PASSWORD }}
+
+      # versionCode 用 run_number 单调递增：覆盖安装的前提。
+      - name: Gradle build
+        working-directory: android
+        env:
+          KYMIDO_VERSION_CODE: ${{ github.run_number }}
+          KYMIDO_VERSION_NAME: 0.1.${{ github.run_number }}
+          KYMIDO_KEY_ALIAS: kymido
+        run: bash ./gradlew --no-daemon assembleRelease
+
+      - name: Verify signature
+        working-directory: android
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          test -f "$APK"
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          "$BUILD_TOOLS/apksigner" verify --print-certs "$APK" | head -8
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kymido-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  # tag 推送时发布：资产是永久下载链接；只有带签名密钥的运行才值得发布。
+  release:
+    if: startsWith(github.ref, 'refs/tags/') && github.repository == 'hathawayANdRX105/kymido'
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: kymido-apk
+          path: .
+      - name: Publish release
+        run: gh release create "${GITHUB_REF_NAME}" app-release.apk --repo "$GITHUB_REPOSITORY" \
+               --title "kymido ${GITHUB_REF_NAME}" --generate-notes

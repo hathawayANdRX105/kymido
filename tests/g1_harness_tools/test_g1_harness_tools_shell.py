@@ -24,11 +24,13 @@ from g1_harness_tools.shell.pwsh import PwshTool, command_args
 
 
 def test_preset_tool_sets() -> None:
-    """三个用途预设各自声明完整工具集合，parse 只认稳定名字。"""
+    """四个用途预设各自声明完整工具集合，parse 只认稳定名字。"""
     assert UsagePreset.REVIEW.tools() == (ToolName.READ, ToolName.GREP)
     assert UsagePreset.CODING.tools() == (ToolName.READ, ToolName.WRITE, ToolName.GREP, ToolName.BASH)
     assert UsagePreset.CODING_PWSH.tools() == (ToolName.READ, ToolName.WRITE, ToolName.GREP, ToolName.PWSH)
+    assert UsagePreset.SANDBOX.tools() == (ToolName.READ, ToolName.WRITE, ToolName.GREP)
     assert UsagePreset.parse("coding-pwsh") is UsagePreset.CODING_PWSH
+    assert UsagePreset.parse("sandbox") is UsagePreset.SANDBOX
     assert UsagePreset.parse("chat") is None
 
 
@@ -197,6 +199,14 @@ def test_builder_grep_missing_diagnostic_and_shell_errors(tmp_path: Path) -> Non
     with pytest.raises(BuildError) as exc:
         build(_profile(tmp_path), UsagePreset.CODING_PWSH)
     assert exc.value.kind == "PowerShellUnavailable"
+
+
+def test_builder_sandbox_needs_no_shell(tmp_path: Path) -> None:
+    """sandbox 预设没有 shell：主机探不到任何解释器时仍能装配出 read/write/grep。"""
+    no_shell = _profile(tmp_path, bash=None, pwsh=None)
+    built = build(no_shell, UsagePreset.SANDBOX)
+    assert [tool.name for tool in built.tools] == ["read", "write", "grep"]
+    assert built.diagnostics == ()
 
 
 def test_builder_windows_coding_pwsh_uses_profile_pwsh(tmp_path: Path) -> None:
