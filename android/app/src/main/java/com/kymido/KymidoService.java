@@ -25,7 +25,7 @@ public class KymidoService extends Service {
         super.onCreate();
         startInForeground();
         androidModule = Python.getInstance().getModule("mobile.android");
-        int port = androidModule.callAttr("start", getDataDir(), "", 0).toInt();
+        int port = androidModule.callAttr("start", workspaceRoot(), "", 0).toInt();
         ServerEndpoint.setPort(port);
     }
 
@@ -48,7 +48,7 @@ public class KymidoService extends Service {
     }
 
     /** 服务的数据根：app 内部存储，卸载前保留，随卸载清除。 */
-    private String getDataDir() {
+    private String workspaceRoot() {
         return getFilesDir().getAbsolutePath();
     }
 
