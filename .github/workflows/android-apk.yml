@@ -56,7 +56,7 @@ jobs:
           SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           test -x "$SDKM" || SDKM="/usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager"
           test -x "$SDKM"
-          yes | "$SDKM" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+          yes | "$SDKM" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0" 2>&1 | tail -3
 
       - uses: gradle/actions/setup-gradle@v4
 
