@@ -26,3 +26,6 @@ shots/
 models.db
 # 本地评测报告（scripts/context_eval.py / context_review.py 的输出），不上库。
 evals/
+# 本地计划/设计草稿：只留在工作树，不持久化。
+PLAN.md
+NOTES.md

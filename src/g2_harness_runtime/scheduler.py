@@ -91,7 +91,7 @@ def build_default_toolset_spec(
             HelpTool(),
         ),
         gates=(
-            ToolGate(name=GOAL_NAME, requires=frozenset(), config_key="goal_tool"),
+            ToolGate(name=GOAL_NAME, requires=frozenset(), config_key="goal"),
             ToolGate(name=SESSION_HISTORY_NAME, requires=frozenset({FLAG_COMPACTED})),
         ),
         middlewares=default_stages(focus_status=focus_status),
