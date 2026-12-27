@@ -2,7 +2,6 @@ package com.kymido;
 
 import android.app.Application;
 
-import com.chaquo.python.PyApplication;
 import com.chaquo.python.Python;
 import com.chaquo.python.android.AndroidPlatform;
 
