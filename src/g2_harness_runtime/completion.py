@@ -27,9 +27,10 @@ SYSTEM_PROMPT = DEFAULT_TEXT
 
 COMPLETE_TASK_NAME = "complete_task"
 COMPLETE_TASK_DESCRIPTION = (
-    "Terminate the turn. Call this exactly once, when the task is\n"
-    "finished. Write the final report in the same response's text, or\n"
-    "call it with no extra text when the report was already written.\n"
+    "Terminate the turn. Call this exactly once — always, even for a plain\n"
+    "conversational reply with no task at all; the conversation ends only\n"
+    "through this call. Write the final reply in the same response's text, or\n"
+    "call it with no extra text when the reply was already written.\n"
     "No further model request follows this call."
 )
 _COMPLETE_TASK_PARAMETERS = Parameters()
@@ -38,8 +39,9 @@ MAX_PROTOCOL_CORRECTIONS = 3
 MAX_TRANSIENT_RETRIES = 3
 
 REMINDER_FINAL_MISSING = (
-    "[system] The final report is missing. Write the report and call complete_task in the same response, "
-    "or call complete_task now if you already wrote it."
+    "[system] The conversation has not ended: text alone never ends a turn, even for a plain reply "
+    "with no task. Write your final reply (if not already written) and call complete_task in the same "
+    "response, or call complete_task now if you already wrote it."
 )
 REMINDER_BATCH_REJECTED = (
     "[system] complete_task must be the only tool call in its response. "
