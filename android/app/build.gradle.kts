@@ -35,6 +35,13 @@ tasks.named("preBuild") {
     dependsOn(stagePython)
 }
 
+// Chaquopy 的 merge<Variant>PythonSources 把 src/main/python 当输入目录，而
+// stagePython 会重写这个目录：不声明依赖会被 Gradle 9 的隐式依赖校验拒绝
+// （uses this output of task ':app:stagePython' without declaring a dependency）。
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("PythonSources") }.configureEach {
+    dependsOn(stagePython)
+}
+
 android {
     namespace = "com.kymido.app"
     compileSdk = 36
