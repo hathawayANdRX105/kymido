@@ -274,7 +274,7 @@
 	<div class="flex min-w-0 shrink-0 items-end justify-between gap-3 border-t border-border px-3 py-2.5">
 		<!-- 完整路径：只在斜杠处换行（wbr），整条路径完整显示。 -->
 		<span class="min-w-0 flex-1 font-mono text-xs leading-snug text-muted-foreground">
-			{#each selectedPath.split('/') as part, i (i)}{#if i > 0}{'/'}<wbr />{/if}<span class="whitespace-nowrap">{part}</span>{/each}
+			{#each selectedPath.split('/') as part, i (i)}{#if i > 0}/<wbr />{/if}<span class="whitespace-nowrap">{part}</span>{/each}
 		</span>
 		<Button
 			class="shrink-0"

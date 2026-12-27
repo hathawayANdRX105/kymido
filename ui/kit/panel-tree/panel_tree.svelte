@@ -3,6 +3,7 @@
 	// 点有子项的子项就在下方展开一层；点路径段或已展开的子项收回到那一层。
 	// 数据源通过 root + loadChildren 注入，不绑定目录或任何业务 DTO。
 	import { onMount, tick } from 'svelte'
+	import { SvelteMap } from 'svelte/reactivity'
 	import { cn } from '$helper/utils.js'
 	import { Button } from '$kit/button/index.js'
 	import { ChoiceButton } from '$kit/form/index.js'
@@ -32,6 +33,10 @@
 	let nodes = $state<Record<string, PanelTreeNode>>({})
 	let loading = $state<Record<string, boolean>>({})
 	let mount = $state<HTMLElement | null>(null)
+	// 同一节点的加载进行中去重（快速连点、activePath 与点击同时触发时复用结果）。
+	const inflight = new SvelteMap<string, Promise<PanelTreeNode[]>>()
+	// 受控展开的代币：activePath 变化时使旧展开作废，避免慢响应回来覆盖新路径。
+	let expandToken = 0
 
 	const rootId = $derived(root.id)
 
@@ -48,14 +53,18 @@
 		return chain.map(nodeOf)
 	}
 
-	/** 加载某节点的子项（缓存）；已在 nodes 里就不重复请求。 */
+	/** 加载某节点的子项（缓存）；已在 nodes 里就不重复请求，进行中的请求复用。 */
 	async function ensureChildren(node: PanelTreeNode): Promise<PanelTreeNode[]> {
 		const known = nodes[node.id]
 		if (known?.children) return known.children
-		if (loading[node.id] || !loadChildren) return []
+		const running = inflight.get(node.id)
+		if (running) return running
+		if (!loadChildren) return []
+		const pending = loadChildren(node)
+		inflight.set(node.id, pending)
 		loading = { ...loading, [node.id]: true }
 		try {
-			const children = await loadChildren(node)
+			const children = await pending
 			const next = { ...nodes }
 			for (const child of children) next[child.id] = child
 			next[node.id] = { ...nodeOf(node.id), ...node, children }
@@ -66,6 +75,7 @@
 			nodes = { ...nodes, [node.id]: { ...nodeOf(node.id), ...node, children: [] } }
 			return []
 		} finally {
+			inflight.delete(node.id)
 			const rest = { ...loading }
 			delete rest[node.id]
 			loading = rest
@@ -108,8 +118,9 @@
 			?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
 	}
 
-	/** 把链展开到指定路径；路径不在 root 之下时保持不动。 */
+	/** 把链展开到指定路径；路径不在 root 之下时保持不动。慢响应作废（token）。 */
 	async function expandTo(path: string): Promise<void> {
+		const token = ++expandToken
 		const segments = pathSegmentsUnder(rootId, path)
 		if (!segments) return
 		if (segments.length === 0) {
@@ -124,14 +135,17 @@
 		let parent = nodeOf(rootId)
 		for (const segment of segments) {
 			const children = await ensureChildren(parent)
+			if (token !== expandToken) return
 			const child = children.find((item) => item.id === segment.id)
 			// 叶子（hasChildren=false）只选中，不占一层空面板。
 			if (!child || child.hasChildren === false) break
 			next.push(child.id)
 			parent = child
 		}
+		if (token !== expandToken) return
 		// 最后一层刚压进链，它的子项还没取过：补一次，面板才有选项可点。
 		await ensureChildren(parent)
+		if (token !== expandToken) return
 		if (next.length === chain.length && next.every((id, i) => id === chain[i])) return
 		chain = next
 		scrollPathsToEnd()
