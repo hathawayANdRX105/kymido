@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from aiohttp import web
-from aiohttp.typedefs import Middleware
+from aiohttp.typedefs import Handler, Middleware
 
 from .auth import AuthPolicy, make_auth_middleware
 from .errors import error_middleware, not_found_middleware
@@ -46,7 +46,7 @@ def create_app(
     return app
 
 
-def _spa_handler(root: Path) -> web.Handler:
+def _spa_handler(root: Path) -> Handler:
     """静态前端回退：web_root 内真实存在的文件按原样回，其余 GET 回 index.html。
 
     只有 /assets 走 add_static 时，publicDir 里其余目录（fonts/ 等）会被回退成
