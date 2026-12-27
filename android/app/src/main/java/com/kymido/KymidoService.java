@@ -10,6 +10,7 @@ import android.os.IBinder;
 
 import com.chaquo.python.PyObject;
 import com.chaquo.python.Python;
+import com.kymido.app.R;
 
 /** 前台服务：在本进程内起 Python 单服务，并在它异常退出时重启。 */
 public class KymidoService extends Service {
