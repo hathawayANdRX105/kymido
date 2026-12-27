@@ -39,9 +39,9 @@ from g0_core.harness_types.tool_contract import (
     Risk,
 )
 
-from ..args import arg_boolean, arg_integer, arg_string
-from ..paths import OutsideCwd, resolve_in_cwd
-from ..results import make_result
+from ..common.args import arg_boolean, arg_integer, arg_string
+from ..common.paths import OutsideCwd, resolve_in_cwd
+from ..common.results import make_result
 
 TOOL_DESCRIPTION = (
     "Search file contents to locate symbols, references, imports, configuration keys, errors, or TODOs; use read to inspect a known file. "

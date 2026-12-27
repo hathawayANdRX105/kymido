@@ -209,7 +209,7 @@ def _history_message(host: Host, session_id: int, record: Any, turn_started_at: 
                 "kind": "tool_call",
                 "toolCallId": call.id,
                 "toolName": call.name,
-                "toolKind": tool_kind(call.name),
+                "toolKind": tool_kind(call.name, call.arguments),
                 "toolTitle": f"{call.name} {preview_arg(call.arguments)}",
                 "toolInput": preview,
                 "toolInputLines": lines,

@@ -34,7 +34,7 @@ from . import workspace as workspace_mod
 from .agent_loop import Agent, Turn
 from .scheduler import Scheduler, SchedulerError
 
-DEFAULT_CONTEXT_WINDOW = 128_000
+DEFAULT_CONTEXT_WINDOW = 256_000
 DEFAULT_MAX_CONCURRENT_TURNS = 128
 
 
@@ -241,6 +241,19 @@ class Runtime:
     def list_directories(self, path: str | None = None) -> workspace_mod.Listing:
         """浏览 home 内的子目录。"""
         return workspace_mod.list_directories(self.home_dir, path)
+
+    # ---- 最近使用的目录 ----
+    def remember_recent_dir(self, path: str) -> None:
+        """记录最近使用的目录（抽屉里确认时调用）。"""
+        self.scheduler.remember_recent_dir(path)
+
+    def list_recent_dirs(self) -> list[str]:
+        """最近使用的目录路径，最近使用优先。"""
+        return self.scheduler.list_recent_dirs()
+
+    def forget_recent_dir(self, path: str) -> bool:
+        """从最近使用列表删除一个目录；返回是否删到了行。"""
+        return self.scheduler.forget_recent_dir(path)
 
     # ---- turn 准入与执行 ----
     def prepare_turn(

@@ -414,6 +414,22 @@ export async function harnessDirs(path?: string): Promise<HarnessDirListing> {
 	}
 }
 
+// 最近使用的目录：持久化在服务端（sessions.db），确认时记住、长按删除。
+export async function harnessRecentDirs(): Promise<string[]> {
+	const body = await getJson<{ dirs: string[] }>('/api/harness/recent-dirs')
+	return body.dirs ?? []
+}
+
+export async function harnessRememberRecentDir(path: string): Promise<string[]> {
+	const body = await postJson<{ dirs: string[] }>('/api/harness/recent-dirs/remember', { path })
+	return body.dirs ?? []
+}
+
+export async function harnessForgetRecentDir(path: string): Promise<string[]> {
+	const body = await postJson<{ dirs: string[] }>('/api/harness/recent-dirs/forget', { path })
+	return body.dirs ?? []
+}
+
 export class HarnessTransport implements ChatTransport {
 	private sessionId: string | null = null
 	private cwd: string | null = null

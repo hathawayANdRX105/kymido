@@ -32,7 +32,9 @@ from g0_core.harness_types.record import (
 from g0_core.harness_types.tool_contract import (
     Call,
     Env,
+    Kind,
     Parameters,
+    Property,
     Result,
     Risk,
 )
@@ -44,7 +46,6 @@ from g1_state import View as StateView
 from g2_harness_runtime import checkpointing
 from g2_harness_runtime.agent_loop import Agent, AgentError, _replace_record
 from g2_harness_runtime.completion import (
-    COMPLETE_TASK_NAME,
     MAX_TRANSIENT_RETRIES,
     REMINDER_FINAL_MISSING,
     SYSTEM_PROMPT,
@@ -152,8 +153,42 @@ def _env() -> Env:
     return Env(".")
 
 
-def _complete(call_id: str = "complete", arguments: str = "{}") -> Call:
-    return Call(call_id, COMPLETE_TASK_NAME, arguments)
+class GoalStub:
+    """最小 goal 工具桩：只处理 action=done（完成调用），其余动作返回 ok。
+
+    真实运行时 goal 由 toolset 常驻注入；只测完成协议的用例没有 storage，
+    用这个桩保证工具表非空、完成调用能被真正执行。
+    """
+
+    name = "goal"
+    description = "task state (stub)"
+    risk = Risk.WRITE
+    parameters = Parameters(
+        properties=(Property("action", Kind.STRING, "action"),),
+        required=(),
+    )
+
+    def invoke(self, call: Call, env: Env) -> Result:
+        """action=done 返回收尾文本，其余动作返回 ok。"""
+        import json as _json
+
+        try:
+            action = _json.loads(call.arguments or "{}").get("action")
+        except ValueError:
+            action = None
+        if action == "done":
+            return Result(call.id, "goal done: stub", False)
+        return Result(call.id, "ok", False)
+
+
+def _goal_toolset() -> list[Any]:
+    """只含 goal 桩的工具表（完成协议用例用）。"""
+    return [GoalStub()]
+
+
+def _complete(call_id: str = "complete", arguments: str = '{"action":"done"}') -> Call:
+    """完成调用：goal action=done（唯一完成调用，complete_task 已并入 goal）。"""
+    return Call(call_id, "goal", arguments)
 
 
 def run_turn(
@@ -375,7 +410,7 @@ def test_protocol_empty_complete_rejected_then_accepted() -> None:
     empty = Response("", tool_calls=(_complete(),))
     script = ScriptModel([empty, Response("the report", tool_calls=(_complete(),))])
     agent = Agent(1)
-    reason = run_turn(agent, script, text="finish", recorder=recorder)
+    reason = run_turn(agent, script, _goal_toolset(), text="finish", recorder=recorder)
     assert isinstance(reason, Completed)
     assert script.reminders == 1
     assert script.closed_requests == 0
@@ -430,7 +465,7 @@ def test_transient_failure_discards_partial_and_retries() -> None:
             ]
         )
         agent = Agent(1)
-        reason = run_turn(agent, script, text="finish", recorder=recorder)
+        reason = run_turn(agent, script, _goal_toolset(), text="finish", recorder=recorder)
         assert isinstance(reason, Completed), kind
         assert recorder.resets == 1
         assert recorder.finals == 1
@@ -504,16 +539,16 @@ def test_protocol_same_response_report_wins_over_old_candidate() -> None:
 
 
 def test_protocol_non_empty_complete_arguments_rejected() -> None:
-    """complete_task 参数非空被拒绝并补提示，随后合法调用收尾。"""
+    """完成调用（goal action=done）带多余参数被拒绝并补提示，随后合法调用收尾。"""
     recorder = Recorder()
     script = ScriptModel(
         [
-            Response("", tool_calls=(_complete("complete", '{"report":"x"}'),)),
+            Response("", tool_calls=(_complete("complete", '{"action":"done","report":"x"}'),)),
             Response("ok", tool_calls=(_complete(),)),
         ]
     )
     agent = Agent(1)
-    reason = run_turn(agent, script, text="finish", recorder=recorder)
+    reason = run_turn(agent, script, _goal_toolset(), text="finish", recorder=recorder)
     assert isinstance(reason, Completed)
     assert script.reminders == 1
     assert recorder.finals == 1

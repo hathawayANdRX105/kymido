@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 
@@ -25,9 +26,11 @@ from g0_core.harness_types.record import (
 )
 from g0_core.harness_types.tool_contract import Call as ToolCall
 from g0_core.harness_types.tool_contract import Result as ToolResult
-from g1_harness_storage import archive
+from g0_core.db import Database
+from g1_harness_storage import archive, migrations
 from g1_harness_storage.codec import decode_part, encode_part
 from g1_harness_storage.storage import (
+    RECENT_DIRS_LIMIT,
     DbSchemaMismatch,
     HistoryConflict,
     InvalidHistory,
@@ -412,3 +415,109 @@ def test_workspaces_shared_by_same_directory(storage: Storage) -> None:
     # 已存在的路径不改写标题；新路径使用传入标题。
     assert storage.ensure_workspace("/tmp/proj", "Custom").title == "proj"
     assert storage.ensure_workspace("/tmp/other", "Custom").title == "Custom"
+
+
+# ---- internal_transcripts ----
+
+
+def test_internal_transcript_roundtrip_including_failed(storage: Storage) -> None:
+    """内部会话转录落库后按时间序读回；含失败结果的记录也能还原。
+
+    与 entries 同构：kind/payload/tool_call_id 三列 JSON，decode_part 可解。
+    """
+    records = [
+        rec(1, Assistant("thinking about the segment")),
+        rec(2, ToolCallPart(ToolCall("tc1", "context", '{"action": "add_segment"}'))),
+        rec(3, ToolResultPart(ToolResult("tc1", "context failed: seq 98 not in compactable range", True))),
+    ]
+    stamp = storage.add_internal_transcript(1, records)
+    stamp2 = storage.add_internal_transcript(1, [rec(1, Assistant("retry"))])
+    assert stamp2 > stamp  # transcript_id 自增，落库顺序即主键序
+
+    rows = storage.load_internal_transcripts(1)
+    assert len(rows) == 2 and rows[0].transcript_id < rows[1].transcript_id
+    decoded = [decode_part(item["kind"], item["payload"], item["tool_call_id"]) for item in json.loads(rows[0].records)]
+    assert isinstance(decoded[0], Assistant) and decoded[0].text == "thinking about the segment"
+    assert isinstance(decoded[2], ToolResultPart)
+    assert decoded[2].result.failed is True and "not in compactable range" in decoded[2].result.output
+    # 其他会话无转录。
+    assert storage.load_internal_transcripts(2) == []
+
+
+# ---- 最近使用的目录 ----
+
+
+def test_recent_dirs_roundtrip_order_dedupe_and_cap(storage: Storage) -> None:
+    """确认顺序即返回顺序；重复抬顶；超出上限剪掉最旧的。"""
+    storage.remember_recent_dir("/tmp/a")
+    storage.remember_recent_dir("/tmp/b")
+    storage.remember_recent_dir("/tmp/c")
+    assert storage.list_recent_dirs() == ["/tmp/c", "/tmp/b", "/tmp/a"]
+    # 重复确认抬到顶部，不产生重复行。
+    storage.remember_recent_dir("/tmp/a")
+    assert storage.list_recent_dirs() == ["/tmp/a", "/tmp/c", "/tmp/b"]
+    # 写入超过上限时剪掉最旧的，最多留 RECENT_DIRS_LIMIT 条。
+    for index in range(20):
+        storage.remember_recent_dir(f"/tmp/gen{index}")
+    paths = storage.list_recent_dirs()
+    assert len(paths) == RECENT_DIRS_LIMIT
+    assert paths[0] == "/tmp/gen19"
+
+
+def test_recent_dirs_forget_only_removes_named(storage: Storage) -> None:
+    """删除只影响目标路径；没在列表里的路径返回 False。"""
+    storage.remember_recent_dir("/tmp/a")
+    storage.remember_recent_dir("/tmp/b")
+    assert storage.forget_recent_dir("/tmp/a") is True
+    assert storage.list_recent_dirs() == ["/tmp/b"]
+    assert storage.forget_recent_dir("/tmp/a") is False
+
+
+def test_recent_dirs_survive_reopen(tmp_path: Path) -> None:
+    """最近使用列表存在 sessions.db 里，重开后仍可读到。"""
+    path = str(tmp_path / "sessions.db")
+    first = Storage.open(path)
+    first.remember_recent_dir("/tmp/saved")
+    first.close()
+    second = Storage.open(path)
+    try:
+        assert second.list_recent_dirs() == ["/tmp/saved"]
+    finally:
+        second.close()
+
+
+def test_open_upgrades_baseline_db_to_current_schema(tmp_path: Path) -> None:
+    """旧库（无 recent_dirs 表）打开时补新表并提版本号，已有数据不丢。"""
+    path = str(tmp_path / "old.db")
+    old = Database.open(path, synchronous_full=True)
+    # 造一个旧版本库：跑掉 0007 之前的完整基线（0001–0006），版本记成 12。
+    script = "\n".join(
+        [
+            "BEGIN IMMEDIATE;",
+            migrations.SESSIONS_SQL,
+            migrations.SESSION_ARCHIVES_SQL,
+            migrations.CHECKPOINTS_SQL,
+            migrations.SEGMENTS_SQL,
+            migrations.INTERNAL_TRANSCRIPTS_SQL,
+            migrations.CONTEXT_SECTIONS_SQL,
+            "PRAGMA user_version = 12;",
+            "COMMIT;",
+        ]
+    )
+    old.execute_script(script)
+    old.execute(
+        "INSERT INTO workspaces (path, title, created_at, updated_at) VALUES (?, ?, ?, ?)",
+        ("/tmp/legacy", "legacy", 1, 1),
+    )
+    assert old.user_version() == 12
+    old.close()
+
+    upgraded = Storage.open(path)
+    try:
+        assert upgraded.db.user_version() == migrations.SCHEMA_VERSION
+        # 旧数据还在；新表可写可读。
+        assert [ws.path for ws in upgraded.list_workspaces()] == ["/tmp/legacy"]
+        upgraded.remember_recent_dir("/tmp/new")
+        assert upgraded.list_recent_dirs() == ["/tmp/new"]
+    finally:
+        upgraded.close()

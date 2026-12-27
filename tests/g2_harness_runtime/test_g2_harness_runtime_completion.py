@@ -1,19 +1,24 @@
-"""g2_harness_runtime.completion：完成协议的纯规则（可见文本、complete_task 注入与参数）。"""
+"""g2_harness_runtime.completion：完成协议纯规则（goal action=done 是唯一完成调用）。
+
+complete_task 已并入 goal，不再是独立工具；本文件只测 goal done 的识别与参数校验。
+"""
 
 from __future__ import annotations
 
 from g0_core.harness_types.tool_contract import Call, Parameters, Risk
 from g2_harness_runtime.completion import (
-    COMPLETE_TASK_NAME,
+    GOAL_COMPLETE_ACTION,
+    completion_arguments_ok,
     first_completion_call,
     has_visible_text,
-    is_complete_arguments,
+    is_completion_call,
     prepare_tools,
 )
 
 
-def _complete(call_id: str = "complete", arguments: str = "{}") -> Call:
-    return Call(call_id, COMPLETE_TASK_NAME, arguments)
+def _done(call_id: str = "done", arguments: str = '{"action":"done"}') -> Call:
+    """完成调用：goal action=done。"""
+    return Call(call_id, "goal", arguments)
 
 
 def test_has_visible_text_requires_readable_characters() -> None:
@@ -24,19 +29,33 @@ def test_has_visible_text_requires_readable_characters() -> None:
     assert has_visible_text("报告")
 
 
-def test_is_complete_arguments_accepts_empty_or_empty_object() -> None:
-    """complete_task 参数：空、空对象合法；带字段或非法 JSON 不合法。"""
-    assert is_complete_arguments("")
-    assert is_complete_arguments("  ")
-    assert is_complete_arguments("{}")
-    assert not is_complete_arguments('{"report":"x"}')
-    assert not is_complete_arguments("[1]")
-    assert not is_complete_arguments("nope")
-    assert not is_complete_arguments("null")
+def test_is_completion_call_only_accepts_goal_done() -> None:
+    """完成调用识别：goal action=done 是，其他 goal 动作与其他工具都不是。"""
+    assert GOAL_COMPLETE_ACTION == "done"
+    assert is_completion_call(_done())
+    assert not is_completion_call(Call("c", "goal", '{"action":"show"}'))
+    assert not is_completion_call(Call("c", "goal", "{}"))
+    assert not is_completion_call(Call("c", "read", '{"action":"done"}'))
+    assert not is_completion_call(Call("c", "goal", "not json"))
 
 
-def test_prepare_tools_injects_single_complete_task() -> None:
-    """应用工具保持原序；同名项被替换，complete_task 恰好出现一次。"""
+def test_completion_arguments_must_be_exactly_done() -> None:
+    """参数校验：必须且只能是 {"action":"done"}；多字段或别的动作都不合法。"""
+    assert completion_arguments_ok(_done())
+    assert not completion_arguments_ok(Call("c", "goal", '{"action":"done","brief":"x"}'))
+    assert not completion_arguments_ok(Call("c", "goal", '{"action":"focus_next"}'))
+    assert not completion_arguments_ok(Call("c", "goal", "{}"))
+    assert not completion_arguments_ok(Call("c", "goal", "nope"))
+
+
+def test_first_completion_call_finds_index() -> None:
+    """first_completion_call 返回第一个完成调用的下标，没有时返回 None。"""
+    assert first_completion_call([Call("a", "read", "{}"), _done("b")]) == 1
+    assert first_completion_call([Call("a", "read", "{}")]) is None
+
+
+def test_prepare_tools_keeps_the_table_unchanged() -> None:
+    """prepare_tools 原样返回（没有控制工具要注入；goal 已在工具表里）。"""
 
     class Read:
         name = "read"
@@ -44,18 +63,5 @@ def test_prepare_tools_injects_single_complete_task() -> None:
         risk = Risk.READ
         parameters = Parameters()
 
-    class FakeComplete:
-        name = COMPLETE_TASK_NAME
-        description = "custom"
-        risk = Risk.READ
-        parameters = Parameters()
-
-    tools = prepare_tools([Read(), FakeComplete()])
-    assert [t.name for t in tools] == ["read", COMPLETE_TASK_NAME]
-    assert tools[-1].description != "custom"
-
-
-def test_first_completion_call_finds_index() -> None:
-    """first_completion_call 返回第一个 complete_task 的下标，没有时返回 None。"""
-    assert first_completion_call([Call("a", "read", "{}"), _complete("b")]) == 1
-    assert first_completion_call([Call("a", "read", "{}")]) is None
+    tools = (Read(),)
+    assert prepare_tools(tools) == tools

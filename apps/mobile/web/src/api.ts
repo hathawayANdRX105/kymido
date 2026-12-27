@@ -110,6 +110,9 @@ export {
 	harnessForkSession,
 	harnessCancelSession,
 	harnessDirs,
+	harnessRecentDirs,
+	harnessRememberRecentDir,
+	harnessForgetRecentDir,
 	HarnessTransport,
 } from '$ui/api/harness.js'
 

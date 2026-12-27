@@ -52,7 +52,8 @@ from g3_router import (
 
 def test_tool_kind_and_preview_mapping() -> None:
     """工具类别是展示映射，真实名字保持独立；preview_arg 截断到 120 字符。"""
-    assert event.tool_kind("complete_task") == "completion"
+    assert event.tool_kind("goal", '{"action":"done"}') == "completion"
+    assert event.tool_kind("goal", '{"action":"show"}') == "other"
     assert event.tool_kind("read") == "read"
     assert event.tool_kind("grep") == "search"
     assert event.tool_kind("write") == "edit"
@@ -74,10 +75,10 @@ def test_stop_wire_distinguishes_reasons() -> None:
 
 def test_encode_event_is_single_ndjson_line() -> None:
     """事件帧编码为单行 NDJSON，携带尝试 id 与真实工具名。"""
-    line = event.encode_event(event.tool_start("call-1", "complete_task", "{}"))
+    line = event.encode_event(event.tool_start("call-1", "goal", '{"action":"done"}'))
     assert line.endswith(b"\n") and line.count(b"\n") == 1
     payload = json.loads(line)
-    assert payload["type"] == "tool_start" and payload["name"] == "complete_task" and payload["kind"] == "completion"
+    assert payload["type"] == "tool_start" and payload["name"] == "goal" and payload["kind"] == "completion"
     final_line = event.text_event("final", "report", 2)
     assert json.loads(event.encode_event(final_line)) == {"type": "final", "text": "report", "attempt_id": 2}
     assert json.loads(event.encode_event(event.done_event("final_missing"))) == {"type": "done", "stop_reason": "final_missing"}
@@ -534,7 +535,7 @@ def test_http_session_crud_and_errors(tmp_path: Path) -> None:
 def test_http_prompt_streams_ndjson_events(tmp_path: Path) -> None:
     """prompt 返回 application/x-ndjson：response_start → tool_start/end → final → done。"""
     responses = [
-        Response("report", tool_calls=(Call("c1", "complete_task", "{}"),)),
+        Response("report", tool_calls=(Call("c1", "goal", '{"action":"done"}'),)),
     ]
     app, runtime = _app(tmp_path, responses)
     try:
@@ -558,7 +559,7 @@ def test_http_prompt_streams_ndjson_events(tmp_path: Path) -> None:
                 final = next(line for line in lines if line["type"] == "final")
                 assert final["text"] == "report" and final["attempt_id"] == 1
                 tool_start = next(line for line in lines if line["type"] == "tool_start")
-                assert tool_start["name"] == "complete_task" and tool_start["kind"] == "completion"
+                assert tool_start["name"] == "goal" and tool_start["kind"] == "completion"
                 tool_end = next(line for line in lines if line["type"] == "tool_end")
                 assert tool_end["status"] == "completed"
 
@@ -621,6 +622,37 @@ def test_http_workspaces_and_directories(tmp_path: Path) -> None:
                 assert listing["path"] == str(home)
                 assert listing["dirs"] == [{"name": "alpha", "path": str(home / "alpha"), "hasChildren": False}]
                 r = await client.post("/api/harness/dirs", json={"path": "/etc"}, headers=h)
+                assert r.status == 400
+
+        run_async(scenario())
+    finally:
+        runtime.close()
+
+
+def test_http_recent_dirs_endpoints(tmp_path: Path) -> None:
+    """最近使用目录接口：记住→返回最近优先；重复抬顶；删除后不再返回。"""
+    app, runtime = _app(tmp_path, [])
+    try:
+
+        async def scenario() -> None:
+            async with TestClient(TestServer(app)) as client:
+                h = {"Authorization": "Bearer dev"}
+                r = await client.get("/api/harness/recent-dirs", headers=h)
+                assert r.status == 200 and (await r.json()) == {"dirs": []}
+                r = await client.post("/api/harness/recent-dirs/remember", json={"path": str(tmp_path / "alpha")}, headers=h)
+                assert r.status == 200 and (await r.json())["dirs"] == [str(tmp_path / "alpha")]
+                r = await client.post("/api/harness/recent-dirs/remember", json={"path": str(tmp_path / "beta")}, headers=h)
+                assert (await r.json())["dirs"] == [str(tmp_path / "beta"), str(tmp_path / "alpha")]
+                # 重复确认同一路径抬到顶部，不产生重复行。
+                r = await client.post("/api/harness/recent-dirs/remember", json={"path": str(tmp_path / "alpha")}, headers=h)
+                assert (await r.json())["dirs"] == [str(tmp_path / "alpha"), str(tmp_path / "beta")]
+                # 长按删除。
+                r = await client.post("/api/harness/recent-dirs/forget", json={"path": str(tmp_path / "alpha")}, headers=h)
+                assert r.status == 200 and (await r.json())["dirs"] == [str(tmp_path / "beta")]
+                # 空/缺 path 是 400。
+                r = await client.post("/api/harness/recent-dirs/remember", json={}, headers=h)
+                assert r.status == 400
+                r = await client.post("/api/harness/recent-dirs/forget", json={"path": ""}, headers=h)
                 assert r.status == 400
 
         run_async(scenario())
