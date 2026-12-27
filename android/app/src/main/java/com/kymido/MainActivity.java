@@ -35,11 +35,23 @@ public class MainActivity extends Activity {
             loadStarted = true;
         } else {
             // 端口由 Python 侧选定；在后台线程等就绪，再回 UI 线程加载（主线程不能阻塞）。
+            // 等不到时显示错误页而不是白屏：Python 端异常已由 KymidoService 落盘。
             new Thread(() -> {
-                String url = ServerEndpoint.waitUntilReady() + "/";
+                String url = null;
+                try {
+                    url = ServerEndpoint.waitUntilReady() + "/";
+                } catch (IllegalStateException notReady) {
+                    runOnUiThread(() -> webView.loadData(
+                            "<html><body style='font-family:sans-serif;padding:2em'>"
+                                    + "<h3>kymido 启动失败</h3>"
+                                    + "<p>服务 30 秒内未就绪。异常已写入应用私有目录 "
+                                    + "files/startup_error.log。</p></body></html>", "text/html", "utf-8"));
+                    return;
+                }
+                final String ready = url;
                 runOnUiThread(() -> {
                     loadStarted = true;
-                    webView.loadUrl(url);
+                    webView.loadUrl(ready);
                 });
             }, "kymido-wait").start();
         }

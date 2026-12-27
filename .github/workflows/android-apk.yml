@@ -87,7 +87,7 @@ jobs:
         working-directory: android
         env:
           KYMIDO_VERSION_CODE: ${{ github.run_number }}
-          KYMIDO_VERSION_NAME: 0.1.${{ github.run_number }}
+          KYMIDO_VERSION_NAME: 0.0.${{ github.run_number }}
           KYMIDO_KEY_ALIAS: kymido
         run: bash ./gradlew --no-daemon assembleRelease
 

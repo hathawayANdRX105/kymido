@@ -24,9 +24,34 @@ public class KymidoService extends Service {
     public void onCreate() {
         super.onCreate();
         startInForeground();
-        androidModule = Python.getInstance().getModule("mobile.android");
-        int port = androidModule.callAttr("start", workspaceRoot(), "", 0).toInt();
-        ServerEndpoint.setPort(port);
+        // Python 启动失败不能像现在这样直接拋异常带崩整个进程：异常写入日志文件，
+        // WebView 显示错误页，用户能看到原因而不是闪退。
+        new Thread(() -> {
+            try {
+                androidModule = Python.getInstance().getModule("mobile.android");
+                int port = androidModule.callAttr("start", workspaceRoot(), "", 0).toInt();
+                ServerEndpoint.setPort(port);
+                clearStartupError();
+            } catch (Throwable error) {
+                recordStartupError(error);
+            }
+        }, "kymido-python").start();
+    }
+
+    /** 启动异常落盘：filesDir/startup_error.log，WebView 错误页读取后可展示。 */
+    private void recordStartupError(Throwable error) {
+        try (java.io.FileWriter out = new java.io.FileWriter(
+                new java.io.File(getFilesDir(), "startup_error.log"), true)) {
+            out.write(new java.util.Date() + " " + error + "\n");
+            for (java.lang.StackTraceElement frame : error.getStackTrace()) {
+                out.write("  at " + frame + "\n");
+            }
+        } catch (java.io.IOException ignored) {
+        }
+    }
+
+    private void clearStartupError() {
+        new java.io.File(getFilesDir(), "startup_error.log").delete();
     }
 
     @Override
