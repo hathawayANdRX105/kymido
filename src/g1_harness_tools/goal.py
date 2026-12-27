@@ -37,6 +37,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from g0_core.harness_types.tool_contract import Call, Env, Kind, Parameters, Property, Result, Risk, ToolError
@@ -76,10 +77,7 @@ STATUS_CANCELLED = "cancelled"
 
 # focus 行的持久 id 写在文本里：`focus#3[active] 标题 | 简介`。id 一旦分配终生
 # 不变（active / superseded / done / cancelled 各行同 id），压缩投影与 [focus=K]
-# 引用都读它。target 行没有 id。
-_FOCUS_ROW = re.compile(r"^focus#(\d+)\[([a-z]+)\] ?(.*)$")
-_FOCUS_ROW_LEGACY = re.compile(r"^focus\[([a-z]+)\] ?(.*)$")
-
+# 引用都读它。target 行没有 id。行格式的解析统一走下面的 parse_segment_line。
 
 def _render_row(item_type: str, status: str, title: str, brief: str, focus_id: int | None = None) -> str:
     """一行 segments 文本：`focus#3[active] 标题 | 简介` / `target[active] 标题 | 简介`。
@@ -93,6 +91,52 @@ def _render_row(item_type: str, status: str, title: str, brief: str, focus_id: i
     if focus_id is None:
         return f"focus[{status}] {body}"
     return f"focus#{focus_id}[{status}] {body}"
+
+
+# ---- segments 行文本的唯一解析口径 ----
+# 行格式：`target[status] 标题 | 简介` / `focus#N[status] 标题 | 简介`。
+# goal 工具（写方）与 g2 的声明投影（读方）都从这里解析，避免两处正则漂移。
+_TARGET_ROW = re.compile(r"^target\[([a-z]+)\] ?(.*)$")
+_FOCUS_ROW = re.compile(r"^focus#(\d+)\[([a-z]+)\] ?(.*)$")
+_FOCUS_ROW_LEGACY = re.compile(r"^focus\[([a-z]+)\] ?(.*)$")
+
+
+@dataclass(frozen=True, slots=True)
+class SegmentLine:
+    """一条 segments 行解析后的内容：类型、状态、标题、简介、focus id。"""
+    item_type: str          # "target" | "focus"
+    status: str
+    title: str
+    brief: str
+    focus_id: int | None = None
+
+
+def parse_segment_line(item_type: str, text: str) -> SegmentLine | None:
+    """解析一条 goal/focus 行文本；不是这两类行返回 None。
+
+    这是行格式的唯一入口：写方（GoalTool）与读方（g2 声明投影）都调它，
+    格式变化只改这里一次。旧行没有 `#N` 时 focus_id 为 None。
+    """
+    if item_type == ITEM_GOAL:
+        match = _TARGET_ROW.match(text)
+        if match is None:
+            return None
+        body = match.group(2)
+        title, _, brief = body.partition(" | ")
+        return SegmentLine("target", match.group(1), title, brief)
+    if item_type == ITEM_FOCUS:
+        match = _FOCUS_ROW.match(text)
+        if match is not None:
+            body = match.group(3)
+            title, _, brief = body.partition(" | ")
+            return SegmentLine("focus", match.group(2), title, brief, int(match.group(1)))
+        legacy = _FOCUS_ROW_LEGACY.match(text)
+        if legacy is None:
+            return None
+        body = legacy.group(2)
+        title, _, brief = body.partition(" | ")
+        return SegmentLine("focus", legacy.group(1), title, brief)
+    return None
 
 
 class GoalTool:
@@ -166,25 +210,11 @@ class GoalTool:
         ]
 
     def _parse_focus(self, text: str) -> tuple[int | None, str, str, str] | None:
-        """解析 focus 行文本 → (focus_id, status, title, brief)；非 focus 行返回 None。
-
-        focus_id 是写进文本的持久 id（`focus#3[active] …`）；旧行没有 id 时返回 None
-        （调用方按出现序补一个派生 id，保证旧数据可读）。
-        """
-        match = _FOCUS_ROW.match(text)
-        if match is not None:
-            focus_id = int(match.group(1))
-            status = match.group(2)
-            body = match.group(3)
-        else:
-            legacy = _FOCUS_ROW_LEGACY.match(text)
-            if legacy is None:
-                return None
-            focus_id = None
-            status = legacy.group(1)
-            body = legacy.group(2)
-        title, _, brief = body.partition(" | ")
-        return (focus_id, status, title, brief)
+        """解析 focus 行文本 → (focus_id, status, title, brief)；非 focus 行返回 None。"""
+        parsed = parse_segment_line(ITEM_FOCUS, text)
+        if parsed is None:
+            return None
+        return (parsed.focus_id, parsed.status, parsed.title, parsed.brief)
 
     def _focus_rows(self) -> list[tuple[int, str, str, int | None]]:
         """全部焦点：(focus_id, status, title, until_id)，按 focus_id 升序。
@@ -236,9 +266,9 @@ class GoalTool:
         return None
 
     def _parse_goal_title(self, text: str) -> str:
-        """从 target 行文本取标题（`target[status] 标题 | 简介` 的标题段）。"""
-        body = text.split("] ", 1)[-1]
-        return body.partition(" | ")[0]
+        """从 target 行文本取标题（走 parse_segment_line，与读方同口径）。"""
+        parsed = parse_segment_line(ITEM_GOAL, text)
+        return parsed.title if parsed is not None else ""
 
     def target_line(self) -> str:
         """主线目标一行：`target: target[active] …` 或 `target: (none)`。"""

@@ -20,7 +20,6 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Callable
 
 from g0_core.harness_types.record import (
@@ -332,8 +331,3 @@ def _full_text(record: Record) -> str:
         case TurnEnd(stop):
             return f"[seq={record.id}] turn end: {type(stop).__name__}"
     return f"[seq={record.id}] (unknown)"
-
-
-def _dumps(value: object) -> str:
-    """紧凑 JSON 序列化（引用列表落库用）。"""
-    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))

@@ -51,7 +51,7 @@ from g1_harness_storage.checkpoint.store import Store as CheckpointStore
 from g1_harness_storage.checkpoint.types import Origin
 from g1_harness_tools.assembly.gating import FLAG_COMPACTED, ToolsetSpec, resolve_turn_tools
 from g1_harness_tools.context.state import DeclaredSegment
-from g1_harness_tools.goal import GOAL_NAME, ITEM_FOCUS, ITEM_GOAL, ITEM_SWITCH, GoalTool
+from g1_harness_tools.goal import GOAL_NAME, ITEM_FOCUS, ITEM_GOAL, ITEM_SWITCH, GoalTool, parse_segment_line
 from g1_prompt import HISTORY_COMPACTED_NOTE, Prompt, goal_reminder
 from g1_state import View as StateView
 
@@ -225,10 +225,15 @@ def _load_declared_segments(storage: Any, agent_id: int, from_seq: int, to_seq: 
             # 切换/取消记录不占区间，只在重建时当作段边界。
             continue
         if row.item_type == ITEM_GOAL:
-            # 主线目标：单行，作为独立声明段（与焦点同序）。
-            if row.until_id is not None:
-                title_order.append(f"__goal__{row.text}")
-                latest_by_title[f"__goal__{row.text}"] = (row.until_id, row.text)
+            # 主线目标：按「状态」归组（active / done / cancelled 各成一段），
+            # 这样取消/完成的目标也作为封闭的历史片段交给压缩模型，而不是消失。
+            parsed = parse_segment_line(ITEM_GOAL, row.text)
+            if parsed is None or row.until_id is None:
+                continue
+            key = f"__goal__{parsed.status}"
+            if key not in latest_by_title:
+                title_order.append(key)
+            latest_by_title[key] = (row.until_id, row.text)
             continue
         if row.item_type == ITEM_FOCUS:
             if row.until_id is None:
@@ -262,7 +267,7 @@ def _load_declared_segments(storage: Any, agent_id: int, from_seq: int, to_seq: 
             pending_notes = []
         persistent = _focus_id_of(text)
         # 当前 active 的焦点一直延伸到本次压缩范围末尾（它的最新一行只记到声明时的 head）。
-        if "[active]" in text and end < to_seq:
+        if "[active]" in text and not title.startswith("__goal__") and end < to_seq:
             end = to_seq
         # switch 边界先于本段终点出现时，边界推进段起点。
         while next_bound is not None and next_bound < end:
@@ -279,6 +284,8 @@ def _load_declared_segments(storage: Any, agent_id: int, from_seq: int, to_seq: 
                     from_seq=prev.from_seq, to_seq=prev.to_seq, note=f"{prev.note} ; {text}"[:400], focus_id=prev.focus_id,
                 )
             else:
+                # 没有上一段可挂：记成待合并，挂到下一段；如果到最后都没有下一段，
+                # 就在收尾时补一段（见函数末尾），不能吞掉这段历史。
                 pending_notes.append(text)
             continue
         if start <= to_seq and from_seq <= end:
@@ -303,34 +310,39 @@ def _load_declared_segments(storage: Any, agent_id: int, from_seq: int, to_seq: 
                     from_seq=prev.from_seq, to_seq=prev.to_seq, note=f"{prev.note} ; {text}"[:400], focus_id=prev.focus_id,
                 )
             else:
+                # 没有上一段可挂：记成待合并，挂到下一段；如果到最后都没有下一段，
+                # 就在收尾时补一段（见函数末尾），不能吞掉这段历史。
                 pending_notes.append(text)
             continue
         if start <= to_seq and from_seq <= end:
             note = text if len(text) <= 200 else text[:200] + " […truncated]"
             declared.append(DeclaredSegment(from_seq=start, to_seq=end, note=note))
+    # 还有没挂出去的 note（整段都在同一 head 上、没有前一段）：补一段覆盖本次范围，
+    # 否则这段历史不会有任何段指向它（压缩模型看不到）。
+    if pending_notes:
+        note = " ; ".join(pending_notes)[:400]
+        if declared:
+            prev = declared[-1]
+            declared[-1] = DeclaredSegment(
+                from_seq=prev.from_seq, to_seq=prev.to_seq, note=f"{prev.note} ; {note}"[:400], focus_id=prev.focus_id,
+            )
+        elif from_seq <= to_seq:
+            declared.append(DeclaredSegment(from_seq=from_seq, to_seq=to_seq, note=note))
     return tuple(declared)
 
 
-# focus 行文本：`focus#3[active] 标题 | 简介`（持久 id 由 goal 工具写进文本）。
-_FOCUS_ROW = re.compile(r"^focus#(\d+)\[[a-z]+\] ?(.*)$")
-_FOCUS_TITLE = re.compile(r"^focus\[[a-z]+\] ?(.*)$")
-
-
+# 行文本的解析口径在 g1_harness_tools.goal.parse_segment_line（写方与读方共用一份），
+# 这里不再自己写正则，避免两处格式漂移。
 def _parse_focus_title(text: str) -> str | None:
     """从 focus 行文本取标题；非 focus 行返回 None（兼容无 id 的旧行）。"""
-    match = _FOCUS_ROW.match(text)
-    if match is not None:
-        return match.group(2).partition(" | ")[0]
-    legacy = _FOCUS_TITLE.match(text)
-    if legacy is None:
-        return None
-    return legacy.group(1).partition(" | ")[0]
+    parsed = parse_segment_line(ITEM_FOCUS, text)
+    return parsed.title if parsed is not None else None
 
 
 def _focus_id_of(text: str) -> int | None:
     """focus 行文本里的持久 id（`focus#3[…]`）；旧行没有 id 返回 None。"""
-    match = _FOCUS_ROW.match(text)
-    return int(match.group(1)) if match is not None else None
+    parsed = parse_segment_line(ITEM_FOCUS, text)
+    return parsed.focus_id if parsed is not None else None
 
 
 def _now_ms() -> int:

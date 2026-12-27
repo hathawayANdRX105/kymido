@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-12-23T00:11:06Z",
-  "updated_at": "2026-12-27T07:59:49Z",
+  "updated_at": "2026-12-27T08:57:55Z",
   "files": {
     ".agent/skill/python-pro/SKILL.md": {
       "role": "index",
@@ -149,15 +149,15 @@
     },
     "README.md": {
       "role": "index",
-      "sha256": "99a63c1934ce346a878726e073e08cc1cb75b4560e0297de51c65ea932e794ab",
-      "size": 7376,
-      "normalized_sha256": "99a63c1934ce346a878726e073e08cc1cb75b4560e0297de51c65ea932e794ab"
+      "sha256": "e7d0e597c19957e3ca110387a9c075228e19e912b5735e82d3ce5158e0b668a5",
+      "size": 6914,
+      "normalized_sha256": "e7d0e597c19957e3ca110387a9c075228e19e912b5735e82d3ce5158e0b668a5"
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "f363a17826f43b12a3588b44381f6d792771564653f9efc26824fedde0782b99",
-      "size": 195095,
-      "normalized_sha256": "f363a17826f43b12a3588b44381f6d792771564653f9efc26824fedde0782b99"
+      "sha256": "39f1b0059434db43085dd3b5ebc67963ee8b6202ebbd3bd388f883d7b3dd3a25",
+      "size": 195006,
+      "normalized_sha256": "39f1b0059434db43085dd3b5ebc67963ee8b6202ebbd3bd388f883d7b3dd3a25"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -5014,9 +5014,9 @@
     },
     "src/g1_harness_tools/goal.py": {
       "role": "index",
-      "sha256": "ff33c46e5c628c7845e0fa9a390c0d949fd70c5142dd80a2088b32d5fb468035",
-      "size": 28928,
-      "normalized_sha256": "ff33c46e5c628c7845e0fa9a390c0d949fd70c5142dd80a2088b32d5fb468035"
+      "sha256": "c577ae0051af7c0febb98e5462783f263412ae4965fbf13a3ceda27da63257ab",
+      "size": 30262,
+      "normalized_sha256": "c577ae0051af7c0febb98e5462783f263412ae4965fbf13a3ceda27da63257ab"
     },
     "src/g1_harness_tools/grep/grep.py": {
       "role": "index",
@@ -5056,9 +5056,9 @@
     },
     "src/g1_harness_tools/session_history.py": {
       "role": "index",
-      "sha256": "692a24f96c6e75e742ee750ca1f9cd068c4564a8cf0883ec5d236b08430d9bb9",
-      "size": 14839,
-      "normalized_sha256": "692a24f96c6e75e742ee750ca1f9cd068c4564a8cf0883ec5d236b08430d9bb9"
+      "sha256": "52483fbef70abc0cad6e2273070f62aedba4110051a10d6b94b060840cba585f",
+      "size": 14657,
+      "normalized_sha256": "52483fbef70abc0cad6e2273070f62aedba4110051a10d6b94b060840cba585f"
     },
     "src/g1_harness_tools/shell/bash.py": {
       "role": "index",
@@ -5242,9 +5242,9 @@
     },
     "src/g2_harness_runtime/agent_loop.py": {
       "role": "index",
-      "sha256": "d71b52eb75dacc29a84e3d5677ed336e38cf86182e4c96fd957fea01320be751",
-      "size": 46102,
-      "normalized_sha256": "d71b52eb75dacc29a84e3d5677ed336e38cf86182e4c96fd957fea01320be751"
+      "sha256": "91fcdaceb126db2f5d314dbc522a8eab80979027ce94a726ba47e3c3484b468e",
+      "size": 47305,
+      "normalized_sha256": "91fcdaceb126db2f5d314dbc522a8eab80979027ce94a726ba47e3c3484b468e"
     },
     "src/g2_harness_runtime/checkpointing.py": {
       "role": "index",
@@ -5698,9 +5698,9 @@
     },
     "tests/g2_harness_runtime/test_g2_harness_runtime_goal_loop.py": {
       "role": "index",
-      "sha256": "73273f24d2f32dc25a53901e193d7f483901032eb9c927f1cc93258b0cf4f92e",
-      "size": 12493,
-      "normalized_sha256": "73273f24d2f32dc25a53901e193d7f483901032eb9c927f1cc93258b0cf4f92e"
+      "sha256": "7d677c0f14c0cd7fb2fa98d344628a181bd695d604d0f74fde5ffe76390cfd1e",
+      "size": 13852,
+      "normalized_sha256": "7d677c0f14c0cd7fb2fa98d344628a181bd695d604d0f74fde5ffe76390cfd1e"
     },
     "tests/g2_harness_runtime/test_g2_harness_runtime_middleware.py": {
       "role": "index",

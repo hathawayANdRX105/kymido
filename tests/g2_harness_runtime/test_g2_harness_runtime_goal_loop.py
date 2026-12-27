@@ -7,7 +7,7 @@ import json
 
 from g0_core.harness_types.context_options import Options
 from g0_core.harness_types.model_contract import ModelCallError, Request, Response
-from g0_core.harness_types.record import Completed, Control, Observer, ToolResultPart
+from g0_core.harness_types.record import Assistant, Completed, Control, Input, Observer, Record, ToolResultPart
 from g0_core.harness_types.tool_contract import Call, Env, Parameters, Result, Risk
 from g1_harness_storage import Storage
 from g1_harness_tools.goal import focus_budget_reason
@@ -252,3 +252,28 @@ def test_goal_reminder_lists_recent_focuses_from_storage(tmp_path) -> None:
         assert "Recent focuses" in system and "[active] earlier work" in system
     finally:
         storage.close()
+
+
+def test_declared_projection_keeps_cancelled_and_done_segments(tmp_path) -> None:
+    """取消/完成之后，目标与焦点作为封闭段仍进入声明投影（不会因为不再是 active 就消失）。"""
+    from g1_harness_tools.goal import GoalTool as _Goal
+
+    def run_case(actions: list[tuple[str, dict[str, object]]]) -> str:
+        storage = Storage.open(str(tmp_path / f"{len(actions)}-{actions[-1][0]}.db"))
+        try:
+            storage.append_turn(1, [Record(id=1, parent_id=None, turn_id=1, part=Input("t"))])
+            env = Env(".")
+            tool = _Goal(storage, 1)
+            for index, (action, extra) in enumerate(actions):
+                assert tool.invoke(_call(f"c{index}", action=action, **extra), env).failed is False
+            declared = _load_declared_segments(storage, 1, 1, 10)
+            return " ".join(d.note for d in declared)
+        finally:
+            storage.close()
+
+    from g2_harness_runtime.agent_loop import _load_declared_segments
+
+    cancelled = run_case([("set", {"title": "T"}), ("focus_next", {"title": "F"}), ("cancel", {})])
+    assert "[cancelled]" in cancelled and "T" in cancelled and "F" in cancelled
+    done = run_case([("set", {"title": "T"}), ("focus_next", {"title": "F"}), ("done", {})])
+    assert "[done]" in done and "T" in done and "F" in done
