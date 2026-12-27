@@ -18,7 +18,7 @@
 	import { Input } from '$kit/input/index.js'
 	import * as Sidebar from '$kit/sidebar/index.js'
 	import { ActionIcon } from '$kit/action-icon/index.js'
-	import { HexMatrix } from '$kit/dot-matrix/index.js'
+	import { StateMatrix, type MatrixEffect } from '$kit/dot-matrix/index.js'
 	import { harnessSessionState } from './session_state.svelte.js'
 	import { formatSessionAge } from './view_model.js'
 	import SessionTreeLabel from './session_tree_label.svelte'
@@ -55,19 +55,27 @@
 	)
 	const timeText = $derived(formatSessionAge(session.last_active_at))
 
-	/// 状态 → 点阵变体：运行用 hex1 扫光，阻塞用 hex3 对角带，
-	/// 空闲全暗，结束（完成/失败/取消等）全亮。
-	const matrix = $derived.by(() => {
+	/// 会话状态 → 点阵状态（统一枚举 MatrixEffect，不再用 phase 那一套）：
+	///   running   — syncing（圆环+亮弧，和“思考”区分开）
+	///   blocked   — searching（雷达 3×3 块）
+	///   completed — done（打勾 + 波纹）
+	///   failed / final_missing / max_iters — error（红叉）
+	///   idle / cancelled / archived — idle 静态微光（不转）
+	/// 归档行不渲染点阵。
+	const matrix = $derived.by((): { effect: MatrixEffect; active: boolean } => {
 		switch (session.status) {
 			case 'running':
-				return { variant: 'hex1' as const, mode: 'active' as const }
+				return { effect: 'syncing', active: true }
 			case 'blocked':
-				return { variant: 'hex3' as const, mode: 'active' as const }
-			case 'idle':
-			case 'archived':
-				return { variant: 'hex1' as const, mode: 'idle' as const }
+				return { effect: 'searching', active: true }
+			case 'completed':
+				return { effect: 'done', active: true }
+			case 'failed':
+			case 'final_missing':
+			case 'max_iters':
+				return { effect: 'error', active: true }
 			default:
-				return { variant: 'hex1' as const, mode: 'ended' as const }
+				return { effect: 'idle', active: false }
 		}
 	})
 
@@ -157,21 +165,20 @@
 					if (suppressClick) event.preventDefault()
 				}}
 			>
-				<!-- 左列：状态点阵，垂直居中。 -->
-				<span class="ml-2 flex shrink-0 items-center justify-center text-sidebar-foreground">
-					<HexMatrix
-						variant={matrix.variant}
-						mode={matrix.mode}
-						size={24}
-						dotSize={3}
-						label={t(`harness.sessions.status.${session.status}`)}
-					/>
-				</span>
-
-				<!-- 中列：名称一行 + 标签行（可选）。 -->
+				<!-- 中列：名称一行 + 标签行（可选）。状态点阵内联在名称行首，与文字同行同高。 -->
 				<span class="flex min-w-0 flex-1 flex-col gap-0.5">
-					<!-- 名称行：单行省略；未置顶时时间贴在右侧。 -->
+					<!-- 名称行：状态点阵 + 单行省略标题；未置顶时时间贴在右侧。 -->
 					<span class="relative flex w-full min-w-0 items-center gap-1.5">
+						<span class="ml-1 flex shrink-0 items-center">
+							<StateMatrix
+								kind={matrix.effect}
+								active={matrix.active}
+								size={20}
+								speed={1.1}
+								label={t(`harness.sessions.status.${session.status}`)}
+							/>
+						</span>
+						<!-- 点阵内联在名称行首，随行的 items-center 与文字同行中。 -->
 						<span class="min-w-0 flex-1 truncate pr-8 text-[0.8125rem] leading-snug">
 							{displayTitle}
 						</span>

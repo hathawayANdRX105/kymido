@@ -29,9 +29,9 @@ function message(parts: ChatMessage['parts'], status: ChatMessage['status'] = 's
 }
 
 describe('点阵阶段映射', () => {
-	it('新消息还没有内容时等待模型（blocked）', () => {
+	it('新消息还没有内容时等待模型（searching）', () => {
 		const m = message([])
-		expect(chainPhaseOf(m)).toBe('blocked')
+		expect(chainPhaseOf(m)).toBe('searching')
 		expect(isAwaitingModel(m)).toBe(true)
 	})
 
@@ -41,35 +41,35 @@ describe('点阵阶段映射', () => {
 		expect(isAwaitingModel(m)).toBe(false)
 	})
 
-	it('新尝试提交旧思考后回到等待下一次输出（blocked）', () => {
+	it('新尝试提交旧思考后回到等待下一次输出（searching）', () => {
 		const m = message([reasoning('r1')])
-		expect(chainPhaseOf(m)).toBe('blocked')
+		expect(chainPhaseOf(m)).toBe('searching')
 		expect(isAwaitingModel(m)).toBe(true)
 	})
 
-	it('工具运行中 → tool；工具结束后等待下一次输出 → blocked', () => {
+	it('工具运行中 → coding；工具结束后等待下一次输出 → searching', () => {
 		const running = message([tool('t1', 'running')])
-		expect(chainPhaseOf(running)).toBe('tool')
+		expect(chainPhaseOf(running)).toBe('coding')
 		expect(isAwaitingModel(running)).toBe(false)
 
 		const done = message([tool('t1', 'completed')])
-		expect(chainPhaseOf(done)).toBe('blocked')
+		expect(chainPhaseOf(done)).toBe('searching')
 		expect(isAwaitingModel(done)).toBe(true)
 	})
 
-	it('当前尝试的正文 → running；提交后再等待新输出 → blocked', () => {
+	it('当前尝试的正文 → writing；提交后再等待新输出 → searching', () => {
 		const streaming = message([{ id: 'x1', type: 'text', text: '好的', attemptId: 1 }])
-		expect(chainPhaseOf(streaming)).toBe('running')
+		expect(chainPhaseOf(streaming)).toBe('writing')
 		expect(isAwaitingModel(streaming)).toBe(false)
 
 		const committed = message([{ id: 'x1', type: 'text', text: '好的' }])
-		expect(chainPhaseOf(committed)).toBe('blocked')
+		expect(chainPhaseOf(committed)).toBe('searching')
 		expect(isAwaitingModel(committed)).toBe(true)
 	})
 
 	it('回合结束后不再处于任何运行阶段', () => {
 		const m = message([reasoning('r1')], 'done')
-		expect(chainPhaseOf(m)).toBe('running')
+		expect(chainPhaseOf(m)).toBe('writing')
 		expect(isAwaitingModel(m)).toBe(false)
 	})
 

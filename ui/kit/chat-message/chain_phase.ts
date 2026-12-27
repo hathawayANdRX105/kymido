@@ -1,8 +1,9 @@
-// 工作记录头部的阶段：点阵的四种样式，以及摘要条目的活跃判断。
-//   running  — 正常运行（正在输出正文，或短暂等待）
-//   thinking — 思考中（当前尝试正在产出思考内容）
-//   tool     — 调用工具（工具有一次正在运行）
-//   blocked  — 堵塞（请求已发出，当前尝试还没有任何内容到达）
+// 工作记录头部的阶段：与点阵状态名对齐（dot-matrix 的 MatrixEffect）。
+//   searching — 等待（请求已发出，当前尝试还没有任何内容到达）
+//   thinking  — 思考中（当前尝试正在产出思考内容）
+//   coding    — 调用工具（有一次工具正在运行）
+//   writing   — 正文输出（正在流式输出正文）
+// 不再用 running / tool / blocked 这些旧名：running 会和会话状态“运行中”撞车。
 import type {
 	ChatMessage,
 	ChatReasoningPart,
@@ -10,7 +11,7 @@ import type {
 	ChatToolPart,
 } from './types.js'
 
-export type ChainPhase = 'running' | 'thinking' | 'tool' | 'blocked'
+export type ChainPhase = 'thinking' | 'coding' | 'writing' | 'searching'
 export type ChainPart = ChatReasoningPart | ChatToolPart | ChatTextPart
 
 /** 当前尝试是否还没有产出任何内容（等待模型首包）。 */
@@ -22,18 +23,18 @@ export function isAwaitingModel(message: ChatMessage): boolean {
 	return last.attemptId === undefined
 }
 
-/** 消息状态 → 四种阶段之一。非 streaming 时点阵不显示，固定返回 running。 */
+/** 消息状态 → 四种阶段之一。非 streaming 时点阵不显示，固定返回 writing。 */
 export function chainPhaseOf(message: ChatMessage): ChainPhase {
-	if (message.status !== 'streaming') return 'running'
+	if (message.status !== 'streaming') return 'writing'
 	const last = message.parts.at(-1)
-	if (!last) return 'blocked'
-	if (last.type === 'tool') return last.tool.status === 'running' ? 'tool' : 'blocked'
+	if (!last) return 'searching'
+	if (last.type === 'tool') return last.tool.status === 'running' ? 'coding' : 'searching'
 	if (last.type === 'reasoning') {
 		// 带 attemptId 说明是当前尝试正在产出的思考；已提交的思考之后是在等下一次输出。
-		return last.attemptId !== undefined ? 'thinking' : 'blocked'
+		return last.attemptId !== undefined ? 'thinking' : 'searching'
 	}
 	// text / final：当前尝试的内容算正常输出；已提交的正文之后是在等新输出。
-	return last.attemptId !== undefined ? 'running' : 'blocked'
+	return last.attemptId !== undefined ? 'writing' : 'searching'
 }
 
 /** 工作记录头部的统计数：思考块、工具调用、失败的工具调用。 */

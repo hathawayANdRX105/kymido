@@ -7,7 +7,7 @@
 		ChainOfThoughtContent,
 		ChainOfThoughtHeader,
 	} from '$kit/chain-of-thought/index.js'
-	import { ThinkingMatrix } from '$kit/dot-matrix/index.js'
+	import { StateMatrix, type MatrixEffect } from '$kit/dot-matrix/index.js'
 	import { Icon, type IconName } from '$ui/icon/index.js'
 	import { t, formatKey } from '$i18n/index.svelte.js'
 	import ChainEntry from './chain_entry.svelte'
@@ -83,8 +83,8 @@
 			: ''
 	})
 
-	// 点阵四种样式：running / thinking / tool / blocked。
-	// 等待模型输出超过阈值才切到 blocked，避免每个响应开头的短暂等待都闪一下。
+	// 点阵状态：直接跟 chainPhaseOf（thinking / coding / writing / searching）。
+	// 等待首包超过阈值才真亮 searching（雷达扫），因为大多数响应开头只有很短的空白。
 	const BLOCKED_DELAY_MS = 2000
 	const awaitingModel = $derived(isAwaitingModel(message))
 	let stalled = $state(false)
@@ -97,10 +97,11 @@
 		const timer = setTimeout(() => (stalled = true), BLOCKED_DELAY_MS)
 		return () => clearTimeout(timer)
 	})
-	const matrixPhase = $derived.by(() => {
+	const matrixEffect = $derived.by((): MatrixEffect => {
 		const phase = chainPhaseOf(message)
-		if (phase !== 'blocked') return phase
-		return stalled ? 'blocked' : 'running'
+		if (phase !== 'searching') return phase
+		// 还没到阈值：先当作 thinking 过渡（避免每个响应开头都闪一下 searching）。
+		return stalled ? 'searching' : 'thinking'
 	})
 
 	// 工作过程统计：思考块与工具调用各按到达顺序计数；失败的工具调用单独累计。
@@ -181,13 +182,7 @@
 					<!-- 行 1：点阵（仅运行中）+ 统计项（圆点间隔）+ 耗时 -->
 					<span class="flex min-w-0 items-center gap-2 leading-5">
 						{#if message.status === 'streaming'}
-							<ThinkingMatrix
-								phase={matrixPhase}
-								active={message.status === 'streaming'}
-								size={20}
-								dotSize={1.5}
-								speed={1.1}
-							/>
+							<StateMatrix kind={matrixEffect} size={20} speed={1.1} />
 						{/if}
 						{#each stats as stat, index (stat.key)}
 							{#if index > 0}
