@@ -59,6 +59,7 @@ jobs:
       - name: Signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.KYMIDO_KEYSTORE_BASE64 }}
+          KYMIDO_KEYSTORE_PASSWORD: ${{ secrets.KYMIDO_KEYSTORE_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/kymido.p12"
@@ -73,8 +74,6 @@ jobs:
             echo "KYMIDO_KEYSTORE=$RUNNER_TEMP/kymido-temp.p12" >> "$GITHUB_ENV"
             echo "KYMIDO_KEYSTORE_PASSWORD=temp-key" >> "$GITHUB_ENV"
           fi
-        env:
-          KYMIDO_KEYSTORE_PASSWORD: ${{ secrets.KYMIDO_KEYSTORE_PASSWORD }}
 
       # versionCode 用 run_number 单调递增：覆盖安装的前提。
       - name: Gradle build
