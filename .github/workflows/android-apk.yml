@@ -108,6 +108,62 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+
+  # 最小 Chaquopy 交叉验证：同套工具链只装 Application+TextView，判闪退发生在
+  # Chaquopy 基础层还是 kymido 宿主代码。装上后屏幕直接显示 Python OK / FAIL。
+  min:
+    name: Min Chaquopy test APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Android SDK packages
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKM" || SDKM="/usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0" 2>&1 | tail -2
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KYMIDO_KEYSTORE_BASE64 }}
+          KYMIDO_KEYSTORE_PASSWORD: ${{ secrets.KYMIDO_KEYSTORE_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/kymido.p12"
+          echo "KYMIDO_KEYSTORE=$RUNNER_TEMP/kymido.p12" >> "$GITHUB_ENV"
+          echo "KYMIDO_KEYSTORE_PASSWORD=$KYMIDO_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+
+      - name: Gradle build
+        working-directory: android-min
+        env:
+          KYMIDO_KEY_ALIAS: kymido
+        run: bash ./gradlew --no-daemon assembleRelease
+
+      - name: Verify signature
+        working-directory: android-min
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          test -f "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK" | head -4
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kymido-min-apk
+          path: android-min/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+
   # tag 推送时发布：资产是永久下载链接；只有带签名密钥的运行才值得发布。
   release:
     if: startsWith(github.ref, 'refs/tags/') && github.repository == 'hathawayANdRX105/kymido'
