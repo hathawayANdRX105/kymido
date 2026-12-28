@@ -11,7 +11,13 @@
 		part,
 		active,
 		onloaddetail,
-	}: { part: ChatReasoningPart; active: boolean; onloaddetail?: ChatDetailLoader } = $props()
+		rail = true,
+	}: {
+		part: ChatReasoningPart
+		active: boolean
+		onloaddetail?: ChatDetailLoader
+		rail?: boolean
+	} = $props()
 
 	// svelte-ignore state_referenced_locally
 	const entry = new EntryDetail(part.seq, onloaddetail)
@@ -22,7 +28,7 @@
 	}
 </script>
 
-<ChainOfThoughtStep icon="brain" status="complete" {onOpenChange}>
+<ChainOfThoughtStep icon="brain" status="complete" {onOpenChange} {rail} data-entry-kind="reasoning">
 	{#snippet detail()}
 		<ReasoningTicker text={part.text} {active} tokens={part.tokens} />
 	{/snippet}

@@ -17,7 +17,7 @@
 
 <!-- 不加 hover:text-foreground：移动端触屏 hover 粘滞，折叠展开瞬间会闪色。 -->
 <CollapsibleTrigger
-	class={cn('text-muted-foreground flex w-full items-center gap-2 text-sm', className)}
+	class={cn('text-muted-foreground flex min-h-10 w-full items-center gap-2 text-sm', className)}
 >
 	{#if icon}
 		{@render icon()}

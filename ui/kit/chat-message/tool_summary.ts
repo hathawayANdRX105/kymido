@@ -1,4 +1,5 @@
 // 工具调用的种类/内容与参数解析：摘要行统一为 `种类 · 内容`，完整输入留在展开区。
+import { parseToolArgs } from './chain_work.js'
 import type { ChatToolCall } from './types.js'
 
 function parseRecord(raw: string | undefined): Record<string, unknown> | null {
@@ -67,10 +68,31 @@ export function previewLines(text: string, limit: number): string {
 	return splitLines(text).slice(0, limit).join('\n')
 }
 
+/** 特殊工具的摘要正文：goal / help / context / session_history 按 action 参数拼一行。 */
+function specialToolContent(tool: ChatToolCall): string | null {
+	if (tool.name !== 'goal' && tool.name !== 'help' && tool.name !== 'context' && tool.name !== 'session_history') return null
+	if (tool.kind === 'completion') return ''
+	const args = parseToolArgs(tool.input)
+	if (!args) return null
+	const action = typeof args.action === 'string' && args.action ? args.action : ''
+	if (!action) return null
+	const parts: string[] = [action]
+	if (typeof args.title === 'string' && args.title.trim()) parts.push(args.title.trim())
+	else if (typeof args.brief === 'string' && args.brief.trim()) parts.push(args.brief.trim())
+	else if (typeof args.tool === 'string' && args.tool.trim()) parts.push(args.tool.trim())
+	else if (typeof args.section === 'string' && args.section.trim()) parts.push(args.section.trim())
+	else if (typeof args.pattern === 'string' && args.pattern.trim()) parts.push(args.pattern.trim())
+	else if (typeof args.seq === 'number') parts.push(`seq ${args.seq}`)
+	else if (typeof args.count === 'number') parts.push(`+${args.count}`)
+	return parts.join(' · ')
+}
+
 /** 摘要行右侧的内容：优先关键参数，其次工具标题；空对象参数不展示。 */
 export function toolContent(tool: ChatToolCall): string {
 	// 完成调用（goal action=done）是终止回执：摘要行只留种类，不显示参数内容。
 	if (tool.kind === 'completion') return ''
+	const special = specialToolContent(tool)
+	if (special !== null) return special
 	const detail = toolDetail(tool)
 	if (detail) return detail
 	const title = tool.title.trim()

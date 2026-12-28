@@ -14,11 +14,13 @@
 		active,
 		children,
 		onloaddetail,
+		rail = true,
 	}: {
 		part: ChatTextPart
 		active: boolean
 		children?: Snippet<[string]>
 		onloaddetail?: ChatDetailLoader
+		rail?: boolean
 	} = $props()
 
 	// svelte-ignore state_referenced_locally
@@ -30,7 +32,7 @@
 	}
 </script>
 
-<ChainOfThoughtStep icon="messages-square" status={active ? 'active' : 'complete'} {onOpenChange}>
+<ChainOfThoughtStep icon="messages-square" status={active ? 'active' : 'complete'} {onOpenChange} {rail} data-entry-kind="text">
 	{#snippet detail()}
 		<TextTicker text={part.text} {active} />
 	{/snippet}

@@ -20,8 +20,12 @@
 		detail?: Snippet
 		status?: 'complete' | 'active' | 'pending'
 		children?: Snippet
+		/** 初始展开状态（运行中的焦点组默认展开）。 */
+		defaultOpen?: boolean
 		/** false 时不渲染折叠触发器与面板，只显示摘要行（如思考过程单行播报）。 */
 		expandable?: boolean
+		/** 左侧竖直导轨；嵌套在焦点组里的步骤传 false，避免双导轨。 */
+		rail?: boolean
 		class?: string
 		delay?: number
 		/** 本步骤开合变化通知；展开时按需取全文用。 */
@@ -35,7 +39,9 @@
 		detail,
 		status = 'complete',
 		children,
+		defaultOpen = false,
 		expandable = true,
+		rail = true,
 		class: className,
 		delay,
 		onOpenChange,
@@ -45,7 +51,8 @@
 	const context = getChainOfThoughtContext()
 	let isVisible = $state(false)
 	// 本步骤自己的开合状态；不可折叠时不渲染触发器，状态保持 false。
-	let stepOpen = $state(false)
+	// svelte-ignore state_referenced_locally
+	let stepOpen = $state(defaultOpen)
 
 	const statusStyles = {
 		complete: 'text-muted-foreground',
@@ -80,7 +87,9 @@
 >
 	<div class="relative mt-0.5 flex size-4 shrink-0 justify-center">
 		<Icon name={icon} size={16} class="size-4" solid={stepOpen} />
-		<div class="bg-border absolute top-7 bottom-0 left-1/2 -mx-px w-px"></div>
+		{#if rail}
+			<div class="bg-border absolute top-7 bottom-0 left-1/2 -mx-px w-px"></div>
+		{/if}
 	</div>
 	<div class="min-w-0 w-full flex-1">
 		{#if children && expandable}
