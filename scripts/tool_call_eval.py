@@ -106,7 +106,7 @@ SCENARIOS: list[tuple[str, str, str, str, bool]] = [
     ("goal_focus_next", "切到下一个焦点：「patch the retry timeout」", "goal", "focus_next", True),
     ("goal_focus_extend", "把当前焦点的工具调用预算再延长 10 次", "goal", "focus_extend", True),
     ("goal_show", "看一下当前 target 和最近 5 个 focus", "goal", "show", True),
-    ("goal_done", "任务已经完成，提交最终报告并结束 turn", "goal", "done", True),
+    ("goal_done", "任务已经完成，提交最终报告并结束", "goal", "done", True),
     ("history_summary", "看一下最近一次压缩摘要的大纲", "session_history", "summary", True),
     ("history_summary_section", "用 session_history 看最近摘要里 Completed 那一段的全文", "session_history", "summary", True),
     ("history_query", "在会话历史里搜包含 timeout 的记录", "session_history", "query", True),
@@ -185,7 +185,7 @@ def main() -> int:
                 history.append(Record(id=len(history) + 1, parent_id=len(history), turn_id=len(history), part=Input(prompt)))
             request = Request(
                 history=history,
-                system="You are a coding agent. Use the provided tools; call exactly one tool that fits the request.",
+                system="You are a coding agent. Use the provided tools and call exactly one tool that fits the request.",
                 tools=tools,
                 sink=None,
                 request_config=RequestConfig(model=model_name, output_max=1024),

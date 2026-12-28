@@ -39,7 +39,7 @@ def test_help_list_and_query() -> None:
     """action=list 列全部工具的一句话说明；action=query 给完整描述 + 参数表；未知工具报错。"""
     overview = _help()
     assert overview.failed is False
-    assert "tools (2):" in overview.output
+    assert "2 tools:" in overview.output
     assert "- alpha: First tool does alpha things." in overview.output
     assert "- beta: Beta is second." in overview.output
     full = _help('{"action":"query","tool":"alpha"}')

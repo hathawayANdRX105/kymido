@@ -17,8 +17,8 @@ REWRITE_SYSTEM = "You are performing a context checkpoint compaction."
 
 _INSTRUCTION = (
     "Create a handoff summary for another model that will resume the task. "
-    "Cover: current progress and key decisions; important context and constraints; "
-    "what remains to be done; critical data or references. Be concise and structured."
+    "Cover current progress and key decisions, important context and constraints, "
+    "what remains to be done, and critical data or references. Be concise and structured."
 )
 
 

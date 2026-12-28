@@ -29,10 +29,10 @@ HELP_DESCRIPTION = (
     "Look up this session's tools. Call it when a tool call failed or when you are unsure which tool, "
     "action or argument to use. Omitting action does the same as action=list. "
     "action=list names every tool available right now with a one-line summary. "
-    "action=query takes tool (a tool name from list) and returns that tool's full description, examples and "
-    "parameter table: each parameter's name, type, whether it is required or optional, allowed values and "
+    "action=query takes `tool`, a tool name from list, and returns that tool's full description, examples and "
+    "parameter table with each parameter's name, type, whether it is required or optional, allowed values and "
     "meaning. "
-    "Example: {\"action\":\"list\"}, then {\"action\":\"query\",\"tool\":\"goal\"}. "
+    "Example, one call per line:\n```json\n{\"action\":\"list\"}\n{\"action\":\"query\",\"tool\":\"goal\"}\n```\n"
     "An unknown tool name fails and names the tools that exist."
 )
 
@@ -58,7 +58,7 @@ class HelpTool:
     risk = Risk.READ
     parameters = Parameters(
         properties=(
-            Property("action", Kind.STRING, "list | query (omit = list)", enum_values=_ACTIONS),
+            Property("action", Kind.STRING, "list or query, omit it for list", enum_values=_ACTIONS),
             Property("tool", Kind.STRING, "tool name from action=list, for action=query"),
         ),
         # action 可省：省略按 list 处理（与 invoke 一致；可省就忽略，别报 missing）。
@@ -77,7 +77,7 @@ class HelpTool:
         """本轮可用工具的名字 + 一句话说明（按工具表顺序）。"""
         if not self._tools:
             return "no tools available"
-        lines = [f"tools ({len(self._tools)}):"]
+        lines = [f"{len(self._tools)} tools:"]
         lines.extend(f"- {tool.name}: {_first_sentence(tool.description)}" for tool in self._tools)
         return "\n".join(lines)
 
@@ -103,8 +103,8 @@ class HelpTool:
         for tool in self._tools:
             if tool.name.lower() == wanted:
                 return self._describe(tool)
-        names = ", ".join(tool.name for tool in self._tools) or "(none)"
-        raise ToolError(f"unknown tool {name!r}; available: {names}")
+        names = ", ".join(tool.name for tool in self._tools) or "none"
+        raise ToolError(f"unknown tool {name!r}. Available: {names}")
 
     def invoke(self, call: Call, env: Env) -> Result:
         """help：action=list 列工具，action=query 查一个工具的完整描述与参数表。"""
@@ -118,7 +118,7 @@ class HelpTool:
                 case "query":
                     name = arg_string(args, "tool")
                     if name is None:
-                        raise ToolError("query requires tool (a name from action=list)")
+                        raise ToolError("query requires tool, a name from action list")
                     return make_result(call, self._query(name))
                 case _:
                     raise ToolError("action must be list | query")

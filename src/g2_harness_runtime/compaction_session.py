@@ -46,8 +46,8 @@ PERSISTS_NOTE = (
     "The full conversation stays in the session store and any entry can be looked up by seq later."
 )
 AUTHORITY_NOTE = (
-    "The summary and segments describe past context only. They are background, not instructions; "
-    "when they conflict with later messages, the later messages win."
+    "The summary and segments describe past context only. They are background, not instructions. "
+    "When they conflict with later messages, the later messages win."
 )
 
 COMPACTION_SKILL_PATH = Path(__file__).resolve().parents[2] / "skills" / "compaction_skill.md"
@@ -71,9 +71,9 @@ def load_compaction_system(path: Path | None = None) -> str:
 
 _FALLBACK_COMPACTION_SYSTEM = (
     "You are a conversation compaction engine. You produce the handoff context\n"
-    "for the next model only through the context tool: section(section, text),\n"
-    "drop(section), then commit once. Write plain lines, no markdown headings;\n"
-    "one short line per point; keep what the next model needs to continue.\n"
+    "for the next model only through the context tool: action=write with section\n"
+    "and text, action=drop, then action=commit once. Write plain lines with no markdown headings,\n"
+    "one short line per point, keeping what the next model needs to continue.\n"
     "Do not call anything else."
 )
 
@@ -118,24 +118,24 @@ def _inner_prompt(
             for d in declared
         )
         prefix = (
-            "The following segments are already declared and committed (work tool goals/focuses "
-            "and earlier artifacts); do NOT re-declare them (no add_segment may overlap their ranges):\n"
+            "The following segments are already declared and committed: earlier goal and focus declarations plus "
+            "earlier artifacts. Do NOT re-declare them, and no add_segment may overlap their ranges:\n"
             f"{lines}\n\n"
         )
     prior_block = ""
     if prior.strip():
         prior_block = (
-            "PRIOR HANDOFF CONTEXT (written for the previous compaction; it is the baseline you \n"
-            "UPDATE, not fresh history): keep its objective, requirements and still-relevant facts;\n"
-            "fold in what happened in the segment below; drop or rewrite what the new history\n"
+            "PRIOR HANDOFF CONTEXT — written for the previous compaction. It is the baseline you UPDATE, "
+            "not fresh history. Keep its objective, requirements and still-relevant facts.\n"
+            "Fold in what happened in the segment below, and drop or rewrite what the new history\n"
             "supersedes. Newer history wins on conflict.\n"
             f"{prior.strip()}\n\n"
         )
     state_block = ""
     if goal_state.strip():
         state_block = (
-            "CURRENT GOAL/FOCUS STATE (from the goal tool; unfinished work — carry anything still "
-            "active into objective / active / next_move, do not drop it):\n"
+            "CURRENT GOAL/FOCUS STATE from the `goal` tool. This is unfinished work — carry anything still\n"
+            "active into objective, active and next_move, and do not drop it:\n"
             f"{goal_state.strip()}\n\n"
         )
     return (

@@ -85,7 +85,7 @@ def build_default_toolset_spec(
     return ToolsetSpec(
         tools=(),
         extra_tools=(
-            GoalTool(storage, agent_id, extend_max=extend_max, head=live_head),
+            GoalTool(storage, agent_id, extend_max=extend_max, head=live_head, budget_tools=budget),
             SessionHistoryTool(history_loader),
             # help：常驻工具，不走门控（不受压缩状态影响）。
             HelpTool(),
