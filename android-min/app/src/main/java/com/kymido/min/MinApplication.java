@@ -1,33 +1,47 @@
 package com.kymido.min;
 
 import android.app.Application;
+import android.content.Context;
+import android.os.Process;
 import android.util.Log;
 
 import com.chaquo.python.Python;
 import com.chaquo.python.android.AndroidPlatform;
 
-/** 最小 Chaquopy 测试：只验证 Python 运行时在 vivo 上能否初始化。
- *
- * 结果判定：装上后打开，屏幕显示
- *   "Python OK" —— Chaquopy 正常，kymido 闪退是宿主代码问题
- *   "Python FAIL: <异常>" —— Chaquopy 本身在这台设备初始化失败
- * 文本都直接显示在 Activity 上，不依赖任何日志通道。
- */
+/** 每一步都实时上报到 MinActivity，卡住时屏幕停在哪一步就说明哪里出问题。 */
 public class MinApplication extends Application {
+
+    static void step(String s) {
+        MinActivity.update(s);
+        Log.d("kymido-min", s);
+    }
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(base);
+        step("attachBaseContext ✓");
+    }
 
     @Override
     public void onCreate() {
         super.onCreate();
-        if (!Python.isStarted()) {
+        step("Application onCreate ✓，起后台线程跑 Python.start…");
+
+        new Thread(() -> {
             try {
+                step("Python.isStarted() = " + Python.isStarted());
+                long t0 = android.os.SystemClock.elapsedRealtime();
                 Python.start(new AndroidPlatform(this));
-            } catch (Throwable error) {
-                // 让 MainActivity 读到失败原因
-                MinActivity.result = "Python FAIL: " + error;
-                return;
+                long ms = android.os.SystemClock.elapsedRealtime() - t0;
+                step("Python.start ✓ (" + ms + " ms)");
+                Python py = Python.getInstance();
+                Object r = py.getModule("builtins").getattr("repr", "1+1").call();
+                step("Python 计算 1+1 → " + r);
+                step("=== 全部通过：Chaquopy 在这台设备正常 ===");
+            } catch (Throwable e) {
+                step("Python 失败: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+                step("=== 结论：Chaquopy 与设备不兼容 ===");
             }
-        }
-        MinActivity.result = "Python OK";
-        Log.d("kymido-min", MinActivity.result);
+        }, "min-test").start();
     }
 }
