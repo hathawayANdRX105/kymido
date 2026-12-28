@@ -17,6 +17,16 @@ public class KymidoApplication extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        // 所有未捕获异常先落盘再交给系统默认处理：即使最终仍闪退，
+        // 下一次启动的错误页也能读到上一次的崩溃原因（MainActivity 渲染日志）。
+        final Thread.UncaughtExceptionHandler system =
+                Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
+            recordStartupError(error);
+            if (system != null) {
+                system.uncaughtException(thread, error);
+            }
+        });
         if (!Python.isStarted()) {
             try {
                 Python.start(new AndroidPlatform(this));

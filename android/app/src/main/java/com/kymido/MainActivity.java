@@ -35,17 +35,19 @@ public class MainActivity extends Activity {
             loadStarted = true;
         } else {
             // 端口由 Python 侧选定；在后台线程等就绪，再回 UI 线程加载（主线程不能阻塞）。
-            // 等不到时显示错误页而不是白屏：Python 端异常已由 KymidoService 落盘。
+            // 等不到时把启动日志直接渲染在页面上：应用私有目录用户读不到，
+            // 错误页自含日志内容，用户截图即可反馈。
             new Thread(() -> {
                 String url = null;
                 try {
                     url = ServerEndpoint.waitUntilReady() + "/";
                 } catch (IllegalStateException notReady) {
-                    runOnUiThread(() -> webView.loadData(
-                            "<html><body style='font-family:sans-serif;padding:2em'>"
-                                    + "<h3>kymido 启动失败</h3>"
-                                    + "<p>服务 30 秒内未就绪。异常已写入应用私有目录 "
-                                    + "files/startup_error.log。</p></body></html>", "text/html", "utf-8"));
+                    final String log = readStartupLog();
+                    runOnUiThread(() -> {
+                        loadStarted = true;
+                        webView.loadDataWithBaseURL(null, startupErrorHtml(log),
+                                "text/html", "utf-8", null);
+                    });
                     return;
                 }
                 final String ready = url;
@@ -55,6 +57,35 @@ public class MainActivity extends Activity {
                 });
             }, "kymido-wait").start();
         }
+    }
+
+    /** 读启动日志（可能不存在或为空，都是合法状态）。 */
+    private String readStartupLog() {
+        try {
+            java.io.File log = new java.io.File(getFilesDir(), "startup_error.log");
+            if (!log.isFile()) {
+                return "（无日志：Python 服务仍在启动中，或异常发生在更早阶段）";
+            }
+            byte[] bytes = new byte[(int) Math.min(log.length(), 65536)];
+            try (java.io.FileInputStream in = new java.io.FileInputStream(log)) {
+                int read = in.read(bytes);
+                return new String(bytes, 0, Math.max(read, 0));
+            }
+        } catch (Exception error) {
+            return "读取日志失败：" + error;
+        }
+    }
+
+    /** 错误页：日志全文展示，用户长按可全选复制。 */
+    private static String startupErrorHtml(String log) {
+        String escaped = log.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+        return "<html><head><meta name='viewport' content='width=device-width, initial-scale=1'>"
+                + "<style>body{font-family:monospace;padding:12px;font-size:12px;}"
+                + "h3{font-family:sans-serif;}pre{white-space:pre-wrap;word-break:break-all;"
+                + "background:#f4f4f4;padding:8px;border-radius:6px;}</style></head><body>"
+                + "<h3>kymido 启动失败</h3>"
+                + "<p>请截图此页面发给开发者（长按文字可复制）。</p>"
+                + "<pre>" + escaped + "</pre></body></html>";
     }
 
     @Override
