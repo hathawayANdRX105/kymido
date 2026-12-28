@@ -1,10 +1,9 @@
 plugins {
     id("com.android.application")
-    id("com.chaquo.python")
 }
 
-// 最小 Chaquopy 测试：只验证 Python 运行时初始化，不带任何 kymido 代码。
-// 一个 python 文件都不需要——只测 AndroidPlatform.start()。
+// v3：极简对照——无 Chaquopy、无 Python。只测「这个工具链打出的 APK 在 vivo 上
+// 能不能显示一个 TextView」。
 
 android {
     namespace = "com.kymido.min"
@@ -14,8 +13,8 @@ android {
         applicationId = "com.kymido.min"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.0.1"
+        versionCode = 3
+        versionName = "0.0.3"
         ndk {
             abiFilters += (System.getenv("KYMIDO_ABIS") ?: "arm64-v8a").split(Regex("""\s+"""))
         }
@@ -46,11 +45,5 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-}
-
-chaquopy {
-    defaultConfig {
-        version = "3.14"
     }
 }
