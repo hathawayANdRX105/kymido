@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-12-23T00:11:06Z",
-  "updated_at": "2026-12-28T18:47:48Z",
+  "updated_at": "2026-12-28T19:02:22Z",
   "files": {
     ".agent/skill/python-pro/SKILL.md": {
       "role": "index",
@@ -155,9 +155,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "5b4311c74d9029650f137541fbd49c995b623831f5998a94c48d2a903ffaec4f",
-      "size": 206068,
-      "normalized_sha256": "5b4311c74d9029650f137541fbd49c995b623831f5998a94c48d2a903ffaec4f"
+      "sha256": "d0fa8221a081e2d40fa8e63889883eaa8e6a1a100b9936cd97b343c423fd3808",
+      "size": 206124,
+      "normalized_sha256": "d0fa8221a081e2d40fa8e63889883eaa8e6a1a100b9936cd97b343c423fd3808"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -5542,9 +5542,9 @@
     },
     "tests/chain_host_test.svelte": {
       "role": "index",
-      "sha256": "6bf2b5d99c1338e834dadf119e9adfe4a0a81fee7a48e1667715f5051f0fb725",
-      "size": 480,
-      "normalized_sha256": "6bf2b5d99c1338e834dadf119e9adfe4a0a81fee7a48e1667715f5051f0fb725"
+      "sha256": "def481c90e153bfc5d5eea10345622f17c198f18f91ed36f1339bc2241ca6afc",
+      "size": 646,
+      "normalized_sha256": "def481c90e153bfc5d5eea10345622f17c198f18f91ed36f1339bc2241ca6afc"
     },
     "tests/fixtures/catalog-wire.json": {
       "role": "index",
@@ -7134,9 +7134,9 @@
     },
     "ui/kit/chat-message/chain_work_test.ts": {
       "role": "index",
-      "sha256": "37ea1f5baf350d7f59265a8e67cfe9fd797882be2de64697e881822cc85e0b9f",
-      "size": 10934,
-      "normalized_sha256": "37ea1f5baf350d7f59265a8e67cfe9fd797882be2de64697e881822cc85e0b9f"
+      "sha256": "c334c9053e03201a72f2257a590856e22e204723d066177d0be516863e6f6a66",
+      "size": 11577,
+      "normalized_sha256": "c334c9053e03201a72f2257a590856e22e204723d066177d0be516863e6f6a66"
     },
     "ui/kit/chat-message/chat_message.svelte": {
       "role": "index",
@@ -7194,9 +7194,9 @@
     },
     "ui/kit/chat-message/focus_group.svelte": {
       "role": "index",
-      "sha256": "cb95721d1ea1ec30793aa16f36b7256d8a8fc6ad0a273cc52ec1df4f79945bd5",
-      "size": 2327,
-      "normalized_sha256": "cb95721d1ea1ec30793aa16f36b7256d8a8fc6ad0a273cc52ec1df4f79945bd5"
+      "sha256": "96c508d76a9fa3d5fbc0b83713e6208d431ae4eef2a07b0f971f02a0ffb7f053",
+      "size": 2329,
+      "normalized_sha256": "96c508d76a9fa3d5fbc0b83713e6208d431ae4eef2a07b0f971f02a0ffb7f053"
     },
     "ui/kit/chat-message/goal_step.svelte": {
       "role": "index",

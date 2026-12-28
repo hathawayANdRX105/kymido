@@ -195,6 +195,21 @@ describe('独特工具图标与条目', () => {
 		expect(done.body).not.toContain('data-group-trailing')
 	})
 
+	it('展开的子条目不再另画竖线，只有焦点列这一条', () => {
+		const work = buildChainWork(
+			[
+				tool('g1', 'goal', '{"action":"focus_next","title":"搜索"}'),
+				tool('s1', 'grep', '{"pattern":"x"}', 'running', 'search'),
+			],
+			'streaming',
+		)
+		const live = render(ChainGroupHost, { props: { group: work.groups[0]!, streaming: true } })
+		// 子条目的图标列不画 in/out 段；只有焦点行自己的导轨。
+		expect(live.body.match(/data-chain-rail="out"/g)?.length ?? 0).toBe(1)
+		expect(live.body).not.toContain('data-chain-rail="both"')
+		expect(live.body).not.toContain('data-chain-rail="in"')
+	})
+
 	it('help / context / session_history 与 goal 状态条目各有自己的条目类型标记', () => {
 		const work = buildChainWork(
 			[
