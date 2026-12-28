@@ -31,8 +31,9 @@ public class KymidoApplication extends Application {
             try {
                 Python.start(new AndroidPlatform(this));
             } catch (Throwable error) {
+                // Python 运行时不可用时不再重抛：重抛会让进程死在 MainActivity 之前，
+                // 用户永远只能看到闪退。吞掉异常让界面起来，错误页会显示这里的日志。
                 recordStartupError(error);
-                throw error;
             }
         }
     }
