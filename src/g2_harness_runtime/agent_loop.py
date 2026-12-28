@@ -80,9 +80,9 @@ _LOGGER = logging.getLogger(__name__)
 # 连续工具调用失败达到这个次数 → 下一次请求带提醒（别重复瞎调，先看工具描述/参数）。
 MAX_CONSECUTIVE_TOOL_FAILURES = 3
 REMINDER_TOOL_FAILURES = (
-    "[system] The last 3 tool calls failed in a row. Do not repeat the same call: re-read the tool's "
-    "description with help(action=\"query\", tool=\"<name>\") (full description, examples and parameter "
-    "table), check which arguments are required, and omit optional arguments instead of passing empty strings."
+    "The last 3 tool calls failed in a row. Do not repeat the same call: re-read the tool's full description "
+    "with `help(action=\"query\", tool=\"<name>\")`, then check which arguments are required and omit "
+    "optional ones instead of passing empty strings."
 )
 
 
@@ -263,7 +263,7 @@ def _load_declared_segments(storage: Any, agent_id: int, from_seq: int, to_seq: 
     for title in title_order:
         end, text = latest_by_title[title]
         if pending_notes:
-            text = " ; ".join([*pending_notes, text])[:400]
+            text = " — ".join([*pending_notes, text])[:400]
             pending_notes = []
         persistent = _focus_id_of(text)
         # 当前 active 的焦点一直延伸到本次压缩范围末尾（它的最新一行只记到声明时的 head）。
@@ -281,7 +281,7 @@ def _load_declared_segments(storage: Any, agent_id: int, from_seq: int, to_seq: 
             if declared:
                 prev = declared[-1]
                 declared[-1] = DeclaredSegment(
-                    from_seq=prev.from_seq, to_seq=prev.to_seq, note=f"{prev.note} ; {text}"[:400], focus_id=prev.focus_id,
+                    from_seq=prev.from_seq, to_seq=prev.to_seq, note=f"{prev.note} — {text}"[:400], focus_id=prev.focus_id,
                 )
             else:
                 # 没有上一段可挂：记成待合并，挂到下一段；如果到最后都没有下一段，
@@ -307,7 +307,7 @@ def _load_declared_segments(storage: Any, agent_id: int, from_seq: int, to_seq: 
             if declared:
                 prev = declared[-1]
                 declared[-1] = DeclaredSegment(
-                    from_seq=prev.from_seq, to_seq=prev.to_seq, note=f"{prev.note} ; {text}"[:400], focus_id=prev.focus_id,
+                    from_seq=prev.from_seq, to_seq=prev.to_seq, note=f"{prev.note} — {text}"[:400], focus_id=prev.focus_id,
                 )
             else:
                 # 没有上一段可挂：记成待合并，挂到下一段；如果到最后都没有下一段，
@@ -320,11 +320,11 @@ def _load_declared_segments(storage: Any, agent_id: int, from_seq: int, to_seq: 
     # 还有没挂出去的 note（整段都在同一 head 上、没有前一段）：补一段覆盖本次范围，
     # 否则这段历史不会有任何段指向它（压缩模型看不到）。
     if pending_notes:
-        note = " ; ".join(pending_notes)[:400]
+        note = " — ".join(pending_notes)[:400]
         if declared:
             prev = declared[-1]
             declared[-1] = DeclaredSegment(
-                from_seq=prev.from_seq, to_seq=prev.to_seq, note=f"{prev.note} ; {note}"[:400], focus_id=prev.focus_id,
+                from_seq=prev.from_seq, to_seq=prev.to_seq, note=f"{prev.note} — {note}"[:400], focus_id=prev.focus_id,
             )
         elif from_seq <= to_seq:
             declared.append(DeclaredSegment(from_seq=from_seq, to_seq=to_seq, note=note))

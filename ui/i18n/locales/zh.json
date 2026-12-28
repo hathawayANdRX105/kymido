@@ -327,7 +327,9 @@
       "create": {
         "title": "新建会话",
         "pick_dir": "选择工作目录",
-        "loading_dirs": "正在加载目录…"
+        "loading_dirs": "正在加载目录…",
+        "recent_dirs": "最近使用",
+        "no_subdirs": "没有子目录"
       }
     },
     "models": {

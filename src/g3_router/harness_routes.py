@@ -305,6 +305,35 @@ async def handle_directories(request: web.Request) -> web.StreamResponse:
     return web.json_response(views.directories(listing))
 
 
+# ── 最近使用的目录 ─────────────────────────────────────
+
+
+async def handle_recent_dirs(request: web.Request) -> web.StreamResponse:
+    """GET /api/harness/recent-dirs：最近使用的目录，最近使用优先。"""
+    runtime = _runtime(request)
+    return web.json_response({"dirs": runtime.host.list_recent_dirs()})
+
+
+async def handle_recent_dir_remember(request: web.Request) -> web.StreamResponse:
+    """POST /api/harness/recent-dirs/remember：把目录抬到列表顶部。"""
+    runtime = _runtime(request)
+    body = await _json(request)
+    if not (isinstance(body, dict) and isinstance(body.get("path"), str) and body["path"]):
+        raise BadRequest()
+    runtime.host.remember_recent_dir(body["path"])
+    return web.json_response({"dirs": runtime.host.list_recent_dirs()})
+
+
+async def handle_recent_dir_forget(request: web.Request) -> web.StreamResponse:
+    """POST /api/harness/recent-dirs/forget：从列表删掉一个目录（长按删除）。"""
+    runtime = _runtime(request)
+    body = await _json(request)
+    if not (isinstance(body, dict) and isinstance(body.get("path"), str) and body["path"]):
+        raise BadRequest()
+    runtime.host.forget_recent_dir(body["path"])
+    return web.json_response({"dirs": runtime.host.list_recent_dirs()})
+
+
 # ── 对话 ─────────────────────────────────────────────────
 
 
@@ -359,6 +388,9 @@ ROUTES: tuple[RouteSpec, ...] = (
     RouteSpec("GET", "/api/harness/workspaces", _wrap(handle_workspaces), Access.USER),
     RouteSpec("POST", "/api/harness/workspaces", _wrap(handle_workspace_create), Access.USER),
     RouteSpec("POST", "/api/harness/dirs", _wrap(handle_directories), Access.USER),
+    RouteSpec("GET", "/api/harness/recent-dirs", _wrap(handle_recent_dirs), Access.USER),
+    RouteSpec("POST", "/api/harness/recent-dirs/remember", _wrap(handle_recent_dir_remember), Access.USER),
+    RouteSpec("POST", "/api/harness/recent-dirs/forget", _wrap(handle_recent_dir_forget), Access.USER),
     RouteSpec("POST", "/api/harness/prompt", _wrap(handle_prompt), Access.USER),
     RouteSpec("POST", "/api/harness/cancel", _wrap(handle_cancel), Access.USER),
 )

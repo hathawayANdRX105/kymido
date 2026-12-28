@@ -327,7 +327,9 @@
       "create": {
         "title": "Create session",
         "pick_dir": "Select working directory",
-        "loading_dirs": "Loading directories…"
+        "loading_dirs": "Loading directories…",
+        "recent_dirs": "Recently used",
+        "no_subdirs": "No subdirectories"
       }
     },
     "models": {

@@ -93,7 +93,7 @@ def test_read_oversized_line_errors(tmp_path: Path) -> None:
     (tmp_path / "large.txt").write_text("x" * (stream.MAX_OUTPUT_BYTES + 1), encoding="utf-8")
     res = call_read(Env(str(tmp_path)), '{"path":"large.txt"}')
     assert res.failed
-    assert res.output == "a requested line is too large to fit within the 256 KiB read response; choose another range"
+    assert res.output == "a requested line is too large to fit within the 256 KiB read response. Choose another range."
 
 
 def test_read_large_file_index_and_reuse(tmp_path: Path) -> None:

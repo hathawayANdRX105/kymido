@@ -85,7 +85,7 @@ def build_default_toolset_spec(
     return ToolsetSpec(
         tools=(),
         extra_tools=(
-            GoalTool(storage, agent_id, extend_max=extend_max, head=live_head),
+            GoalTool(storage, agent_id, extend_max=extend_max, head=live_head, budget_tools=budget),
             SessionHistoryTool(history_loader),
             # help：常驻工具，不走门控（不受压缩状态影响）。
             HelpTool(),
@@ -246,6 +246,18 @@ class Scheduler:
     def ensure_workspace(self, path: str, title: str | None = None) -> WorkspaceInfo:
         """登记/复用工作区。"""
         return self.storage.ensure_workspace(path, title)
+
+    def remember_recent_dir(self, path: str) -> None:
+        """把目录抬到最近使用列表顶部（超出上限的老条目顺带剪掉）。"""
+        self.storage.remember_recent_dir(path)
+
+    def list_recent_dirs(self) -> list[str]:
+        """最近使用的目录路径，最近使用优先。"""
+        return self.storage.list_recent_dirs()
+
+    def forget_recent_dir(self, path: str) -> bool:
+        """从最近使用列表删掉一个目录。"""
+        return self.storage.forget_recent_dir(path)
 
     # ---- 注册与恢复 ----
     def register(self, agent: Agent) -> None:

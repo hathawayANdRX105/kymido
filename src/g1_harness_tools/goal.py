@@ -47,20 +47,27 @@ from g1_harness_tools.common.results import make_result
 GOAL_NAME = "goal"
 
 GOAL_DESCRIPTION = (
-    "Track what this session is working on: one long-term target and the current sub-task focus. "
-    "Call it when the work starts and whenever the work moves to a different sub-task. "
-    "Use action=set with title (and optional brief) to set the target; it is rejected while a target is already active, "
-    "so finish the turn with action=done or give it up with action=cancel first. "
-    "action=update changes the target's title and/or brief, and action=cancel cancels the active target. "
-    "action=done finishes the turn now; it is the only completion call: put the final report in the same response's text and call "
-    "no other tool there; it closes the target and the active focus. "
-    "action=focus_next with title (and optional brief) moves to the next focus and supersedes the previous active one. "
-    "Each focus has a budget of tool calls; when it runs out, move on with focus_next, or call action=focus_extend once "
-    "per focus (count 0..__EXTEND_MAX__ extra tool calls, omitted means the maximum). "
-    "action=show lists the target and the most recent focuses (limit defaults to 20, offset counts back from the "
-    "newest; the output states the total). "
-    "Example: {\"action\":\"set\",\"title\":\"fix the login timeout\"}, then "
-    "{\"action\":\"focus_next\",\"title\":\"read the auth client\"}, and {\"action\":\"done\"} with the final report."
+    "Track what this session is working on: one long-term target and the current sub-task focus. The target "
+    "is the whole job, and each focus is one part of it. "
+    "Begin with `action=set` and a `title`, plus an optional `brief`. Setting is refused while a target is "
+    "still open: close it first with `action=done`, or give it up with `action=cancel`. "
+    "`action=update` rewrites the target's title and brief. "
+    "`action=show` lists the target and the most recent focuses. `limit` defaults to 20, `offset` counts back "
+    "from the newest, and the output states the total. "
+    "`action=focus_next` and `action=focus_extend` both move the work along. `focus_next` closes the current "
+    "focus and opens the next one, taking a `title` and an optional `brief`. `focus_extend` keeps the same "
+    "focus and adds `count` extra tool calls, up to __EXTEND_MAX__, and each focus may extend only once. "
+    "A focus starts with a budget of __BUDGET__ tool calls, counted from when it opens: every tool call other "
+    "than `goal` counts toward it. When the budget runs out, tool calls are refused until you move on with "
+    "`focus_next`, or extend the current focus once with `focus_extend`. "
+    "`action=done` is the only completion call. Write the final report in the text of the same response that "
+    "makes the call, and call no other tool there. It closes the target and the focus. "
+    "Example, one call per line:\n```json\n"
+    "{\"action\":\"set\",\"title\":\"fix the login timeout\"}\n"
+    "{\"action\":\"focus_next\",\"title\":\"read the auth client\"}\n"
+    "{\"action\":\"done\"}\n"
+    "```\n"
+    "The `done` call and the final report go in the same response."
 )
 
 ITEM_GOAL = "goal"
@@ -153,30 +160,31 @@ class GoalTool:
                 "set | update | cancel | done | show | focus_next | focus_extend",
                 enum_values=("set", "update", "cancel", "done", "show", "focus_next", "focus_extend"),
             ),
-            Property("title", Kind.STRING, "target title (set / update) or next focus title (focus_next)"),
-            Property("brief", Kind.STRING, "one-line brief (set / update / focus_next)"),
-            Property("count", Kind.INTEGER, "extra tool calls for the current focus, for action focus_extend (0..__EXTEND_MAX__, one-time)"),
-            Property("limit", Kind.INTEGER, "how many recent focuses to show, for action show (default 20)"),
-            Property("offset", Kind.INTEGER, "how many of the NEWEST focuses to skip (counts back from the newest), for action show"),
+            Property("title", Kind.STRING, "target title for set and update, next focus title for focus_next"),
+            Property("brief", Kind.STRING, "one-line brief for set, update and focus_next"),
+            Property("count", Kind.INTEGER, "extra tool calls added to the current focus, for action focus_extend, 0..__EXTEND_MAX__, one per focus"),
+            Property("limit", Kind.INTEGER, "how many recent focuses to show, for action show, default 20"),
+            Property("offset", Kind.INTEGER, "how many of the NEWEST focuses to skip, counting back from the newest, for action show"),
         ),
         required=("action",),
     )
 
-    def __init__(self, storage: Any, agent_id: int, extend_max: int = 20, head: Any = None) -> None:
+    def __init__(self, storage: Any, agent_id: int, extend_max: int = 20, head: Any = None, budget_tools: int = 30) -> None:
         """storage 提供焦点编号分配、切换记录与焦点行落库（segments 表）。
 
         extend_max 是一次 extend 可加的次数上限（0..extend_max），与
-        Options.focus_extend_tools 同值。`head` 是活 head 的回调（返回当前会话
-        最后一条记录的 seq）：运行中 turn 的记录还没落盘，storage 的 head 是上
-        一个 turn 的；给了回调就用它（scheduler 传 agent.records 的活 head）。
+        Options.focus_extend_tools 同值；budget_tools 是一个 focus 的工具调用预算，与
+        Options.focus_budget_tools 同值，只用于描述里的数值。
+        `head` 是活 head 的回调（返回当前会话最后一条记录的 seq）：运行中 turn 的记录还没落盘，
+        storage 的 head 是上一个 turn 的；给了回调就用它（scheduler 传 agent.records 的活 head）。
         """
         self._storage = storage
         self._agent_id = agent_id
         self._extend_max = extend_max
         self._head_fn = head
-        # 描述与参数说明里的 extend 上限跟着配置走（Options.focus_extend_tools）：
+        # 描述与参数说明里的预算/extend 上限跟着配置走：
         # 文本里有 JSON 花括号，不能用 str.format，用占位替换。
-        self.description = GOAL_DESCRIPTION.replace("__EXTEND_MAX__", str(extend_max))
+        self.description = GOAL_DESCRIPTION.replace("__EXTEND_MAX__", str(extend_max)).replace("__BUDGET__", str(budget_tools))
         self.parameters = Parameters(
             properties=tuple(
                 Property(prop.name, prop.kind, prop.description.replace("__EXTEND_MAX__", str(extend_max)), prop.items, prop.enum_values)
@@ -271,12 +279,21 @@ class GoalTool:
         return parsed.title if parsed is not None else ""
 
     def target_line(self) -> str:
-        """主线目标一行：`target: target[active] …` 或 `target: (none)`。"""
+        """主线目标一行：`target: active, 标题 | 简介` 或 `target: none`。
+
+        存储行是 `target[active] …`，展示时拆开写（提醒/压缩 prompt 都用它）。
+        """
         goal_line: str | None = None
         for _segment_id, _ordinal, item_type, text, _until in self._load_rows():
             if item_type == ITEM_GOAL:
                 goal_line = text
-        return "target: (none)" if goal_line is None else f"target: {goal_line}"
+        if goal_line is None:
+            return "target: none"
+        parsed = parse_segment_line(ITEM_GOAL, goal_line)
+        if parsed is None:
+            return f"target: {goal_line}"
+        brief = f" | {parsed.brief}" if parsed.brief else ""
+        return f"target: {parsed.status}, {parsed.title}{brief}"
 
     def _supersede_active_focus(self, head: int) -> str | None:
         """把当前 active 焦点封口（superseded，封到 head），返回旧标题；没有返回 None。
@@ -294,13 +311,13 @@ class GoalTool:
     def _action_set(self, args: dict[str, Any]) -> str:
         """set：设主线目标；已有 active 目标时拒绝（先 done 或 cancel）。"""
         if self._active_goal() is not None:
-            raise ToolError("a target is already active; finish the turn with done or cancel it first")
+            raise ToolError("a target is already active. Close it with done, or cancel it first")
         title = arg_string(args, "title")
         if not title:
             raise ToolError("set requires title")
         row = _render_row(ITEM_GOAL, STATUS_ACTIVE, title, arg_string(args, "brief") or "")
         segment_id = self._append_rows([(ITEM_GOAL, row, None)])
-        return f"target set: {title} (segment {segment_id})"
+        return f"target set: {title}, segment {segment_id}"
 
     def _action_update(self, args: dict[str, Any]) -> str:
         """update：改主线目标的标题/简介，只覆盖给出的字段。"""
@@ -310,7 +327,7 @@ class GoalTool:
             raise ToolError("update requires title and/or brief")
         active = self._active_goal()
         if active is None:
-            raise ToolError("no active target to update; call set first")
+            raise ToolError("no active target to update. Call set first")
         text, _until = active
         old_title = self._parse_goal_title(text)
         old_brief = text.partition(" | ")[2]
@@ -341,7 +358,7 @@ class GoalTool:
             batch.append((ITEM_SWITCH, f"cancel: {focus_title} because target cancelled", head))
             parts.append(f"focus cancelled: {focus_title}")
         self._append_rows(batch)
-        return "; ".join(parts)
+        return " and ".join(parts)
 
     def _action_done(self) -> str:
         """done：完成协议——结束 turn 并收尾主线目标与当前 active 焦点（唯一完成调用）。"""
@@ -359,8 +376,8 @@ class GoalTool:
             self._append_rows([(ITEM_FOCUS, _render_row(ITEM_FOCUS, STATUS_DONE, focus_title, "", fid), head)])
             parts.append(f"focus done: {focus_title}")
         if not parts:
-            return "done: no active target or focus; turn complete"
-        return "done: " + "; ".join(parts)
+            return "done: no active target or focus, nothing to close"
+        return "done: " + " and ".join(parts)
 
     def _action_focus_next(self, args: dict[str, Any]) -> str:
         """focus_next：切到下一个焦点（旧 active 自动 superseded，写 switch 记录）。
@@ -379,7 +396,7 @@ class GoalTool:
         if old is not None:
             batch.append((ITEM_SWITCH, f"switch: {old} -> {title} because focus next", head))
         segment_id = self._append_rows(batch)
-        return f"focus set: {title}" + (f" (previous focus {old} superseded)" if old else "") + f" (segment {segment_id})"
+        return f"focus set: {title}" + (f", previous focus {old} superseded" if old else "") + f", segment {segment_id}"
 
     def _action_focus_extend(self, args: dict[str, Any]) -> str:
         """focus_extend：一次性延长当前 active 焦点预算（每焦点仅一次，count 0..extend_max）。"""
@@ -396,10 +413,10 @@ class GoalTool:
         # 是否已有 extend）；预算计数在 focus_progress 里按 goal 调用 seq 算。
         _start, _total, used = self._extend_used()
         if used:
-            raise ToolError(f"focus {title} was already extended once; call focus_next for the next focus")
+            raise ToolError(f"focus {title} was already extended once. Call focus_next for the next focus")
         head = self._head()
         self._append_rows([(ITEM_EXTEND, f"extend: {title} +{count}", head)])
-        return f"focus extended: {title} +{count} tool calls (one-time use)"
+        return f"focus extended: {title} +{count} tool calls, once per focus"
 
     def _extend_used(self) -> tuple[int, int, bool]:
         """当前焦点是否已 extend：(起点 head, 已加额度, 是否用过)。
@@ -425,11 +442,11 @@ class GoalTool:
         return [(fid, status, title) for fid, status, title, _until in self._focus_rows() if status != STATUS_CANCELLED]
 
     def recent_focus_lines(self, limit: int = 10) -> list[str]:
-        """最近 limit 个焦点（id 升序尾部）的一行式文本：`focus#3 [active] title`。"""
+        """最近 limit 个焦点（id 升序尾部）的一行式文本：`focus#3 active: 标题`。"""
         visible = self._visible_focus_rows()
         if limit <= 0:
             return []
-        return [f"focus#{fid} [{status}] {title}" for fid, status, title in visible[-limit:]]
+        return [f"focus#{fid} {status}: {title}" for fid, status, title in visible[-limit:]]
 
     def _action_show(self, args: dict[str, Any]) -> str:
         """show：主线目标 + 最近 limit 条焦点（默认 20）；offset 从最新一条往回跳。"""
@@ -449,7 +466,7 @@ class GoalTool:
         lines: list[str] = [self.target_line()]
         visible = self._visible_focus_rows()
         if not visible:
-            lines.append("focus: (none)")
+            lines.append("focus: none")
             return "\n".join(lines)
         total = len(visible)
         offset = max(0, offset)
@@ -462,13 +479,13 @@ class GoalTool:
             window = visible[start:end] if end > 0 else []
             if window:
                 lines.append(
-                    f"focus: {total} total (showing {start + 1}-{end} of {total}; limit {limit}, offset {offset})"
+                    f"focus: {total} total, showing {start + 1}-{end} of {total}, limit {limit}, offset {offset}"
                 )
             else:
-                lines.append(f"focus: {total} total (limit {limit}, offset {offset}; empty)")
+                lines.append(f"focus: {total} total, empty page, limit {limit}, offset {offset}")
         for fid, status, title in window:
             marker = "*" if status == STATUS_ACTIVE else " "
-            lines.append(f"{marker} focus#{fid} [{status}] {title}")
+            lines.append(f"{marker} focus#{fid} {status}: {title}")
         return "\n".join(lines)
 
     # ---- Tool 契约 ----
@@ -608,12 +625,11 @@ def focus_budget_reason(
     if used <= total:
         return None
     warn = (
-        f"focus budget exhausted: focus ({title}) has used {used} tool calls "
-        f"(budget {total}). Split the work and move on: call goal(action=\"focus_next\", title=...) "
-        "for the next focus."
+        f"focus budget exhausted: focus {title} has used {used} tool calls against a budget of {total}. "
+        "Split the work and move on: call `goal(action=\"focus_next\", title=...)` for the next focus."
     )
     if extended:
-        warn += " The one-time focus_extend was already used: you MUST move to the next focus now."
+        warn += " The one-time `focus_extend` was already used, so you must move to the next focus now."
     else:
-        warn += f" Or call goal(action=\"focus_extend\", count=...) ONCE for up to {extend_max} more tool calls."
+        warn += f" Or call `goal(action=\"focus_extend\", count=...)` once for up to {extend_max} more tool calls."
     return warn

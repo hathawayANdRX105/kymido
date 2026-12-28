@@ -161,9 +161,9 @@ def test_goal_reminder_only_when_goal_not_recently_used(tmp_path) -> None:
         ])
         reason = agent.run(model, [_EchoTool()], "hi", Observer(), Control(), Env("."))
         assert isinstance(reason, Completed)
-        assert "[note] Work tracking (goal tool)" in model.requests[0].system
+        assert "Work tracking with the `goal` tool" in model.requests[0].system
         # 第二次请求前刚调过 goal（set）→ 不再提醒。
-        assert "[note] Work tracking (goal tool)" not in model.requests[1].system
+        assert "Work tracking with the `goal` tool" not in model.requests[1].system
     finally:
         storage.close()
 
@@ -249,7 +249,7 @@ def test_goal_reminder_lists_recent_focuses_from_storage(tmp_path) -> None:
         reason = agent.run(model, [_EchoTool()], "hi", Observer(), Control(), env)
         assert isinstance(reason, Completed)
         system = model.requests[0].system
-        assert "Recent focuses" in system and "[active] earlier work" in system
+        assert "Recent focuses" in system and "focus#1 active: earlier work" in system
     finally:
         storage.close()
 

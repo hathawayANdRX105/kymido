@@ -181,7 +181,7 @@ class _PageBuilder:
         if self.returned == 0 and requested > 0:
             raise FileError(
                 "OutputTooLarge",
-                "a requested line is too large to fit within the 256 KiB read response; choose another range",
+                "a requested line is too large to fit within the 256 KiB read response. Choose another range.",
             )
         next_line = self.request.offset + self.returned if self.returned < requested else None
         return Page("".join(self.parts), self.returned, next_line, total_lines, digest)

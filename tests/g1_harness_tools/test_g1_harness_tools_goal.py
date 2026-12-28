@@ -78,7 +78,7 @@ def test_update_target_changes_title_or_brief(storage: Storage) -> None:
     result = tool.invoke(_call("update", title="renamed"), env)
     assert not result.failed and "target updated" in result.output
     listing = tool.invoke(_call("show"), env).output
-    assert "target[active] renamed | first brief" in listing
+    assert "target: active, renamed | first brief" in listing
     assert tool.invoke(_call("update"), env).failed
 
 
@@ -160,26 +160,26 @@ def test_show_lists_target_and_recent_focuses_with_total(storage: Storage) -> No
     _seed_history(storage, 12, 4)
     tool = GoalTool(storage, 12)
     env = Env(cwd=".")
-    assert "target: (none)" in tool.invoke(_call("show"), env).output
-    assert "focus: (none)" in tool.invoke(_call("show"), env).output
+    assert "target: none" in tool.invoke(_call("show"), env).output
+    assert "focus: none" in tool.invoke(_call("show"), env).output
     assert tool.invoke(_call("set", title="main"), env).failed is False
     for name in ("a", "b", "c", "d"):
         assert tool.invoke(_call("focus_next", title=name), env).failed is False
     full = tool.invoke(_call("show"), env).output
-    assert "target: target[active] main" in full
-    assert "focus: 4 total (showing 1-4 of 4; limit 20, offset 0)" in full
-    assert "focus#1 [superseded] a" in full and "* focus#4 [active] d" in full
+    assert "target: active, main" in full
+    assert "focus: 4 total, showing 1-4 of 4, limit 20, offset 0" in full
+    assert "focus#1 superseded: a" in full and "* focus#4 active: d" in full
     recent1 = tool.invoke(_call("show", limit=1), env).output
-    assert "focus: 4 total (showing 4-4 of 4; limit 1, offset 0)" in recent1
-    assert "* focus#4 [active] d" in recent1 and "focus#1" not in recent1
+    assert "focus: 4 total, showing 4-4 of 4, limit 1, offset 0" in recent1
+    assert "* focus#4 active: d" in recent1 and "focus#1" not in recent1
     older = tool.invoke(_call("show", limit=1, offset=1), env).output
-    assert "focus: 4 total (showing 3-3 of 4; limit 1, offset 1)" in older
-    assert "focus#3 [superseded] c" in older
+    assert "focus: 4 total, showing 3-3 of 4, limit 1, offset 1" in older
+    assert "focus#3 superseded: c" in older
     empty = tool.invoke(_call("show", limit=5, offset=5), env).output
     assert "focus: 4 total" in empty and "empty" in empty
     assert tool.invoke(_call("show", limit=-1), env).failed
     assert tool.invoke(_call("show", offset=-1), env).failed
-    assert tool.recent_focus_lines(2) == ["focus#3 [superseded] c", "focus#4 [active] d"]
+    assert tool.recent_focus_lines(2) == ["focus#3 superseded: c", "focus#4 active: d"]
 
 
 def test_declared_projection_covers_focus_segments(storage: Storage) -> None:

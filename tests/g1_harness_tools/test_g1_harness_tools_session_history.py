@@ -73,7 +73,7 @@ def test_list_paginates_with_total_count() -> None:
     tool = _tool()
     page = tool.invoke(_call("list", limit=2, offset=1), None)  # type: ignore[arg-type]
     assert page.failed is False
-    assert "history: 6 total (offset 1, limit 2; showing 2-3)" in page.output
+    assert "history: 6 total, showing 2-3, offset 1, limit 2" in page.output
     assert "[seq=2] tool read(" in page.output
     assert "[seq=3] result ⇒ ok · 2 lines" in page.output
     assert "[seq=1]" not in page.output and "[seq=4]" not in page.output
@@ -109,7 +109,7 @@ def test_query_paginates_with_total() -> None:
     page = tool.invoke(_call("query", pattern="e", limit=1, offset=1), None)  # type: ignore[arg-type]
     assert page.failed is False
     header = page.output.splitlines()[0]
-    assert "total" in header and "offset 1, limit 1; showing 2-2" in header
+    assert "total" in header and "showing 2-2, offset 1, limit 1" in header
     assert len(page.output.splitlines()) == 2
 
 

@@ -20,10 +20,11 @@ from .execute import Executable, run_process
 
 DESCRIPTION = (
     "Run PowerShell 7 commands for builds, tests, package operations and other command-line work in the session working directory. "
-    "Required command contains the complete script, for example {\"command\":\"Get-ChildItem -LiteralPath .\"}. "
+    "Required command contains the complete script. Example, one call per line:\n```json\n{\"command\":\"Get-ChildItem -LiteralPath .\"}\n```\n" 
     "Use $env:NAME for environment variables, single quotes for literal strings and -LiteralPath when a path contains wildcard characters. "
     "Each call starts a fresh noninteractive process without loading a profile, so directory changes and variables do not persist between calls. "
-    "Commands may read or modify paths outside the working directory. Calls time out after 3 minutes by default; pass timeout (milliseconds) to change it up to 10 minutes, and each output stream is limited to 32 KiB. "
+    "Commands may read or modify paths outside the working directory. Calls time out after 3 minutes by default, "
+    "and pass `timeout` in milliseconds to change it up to 10 minutes. Each output stream is limited to 32 KiB. "
     "PowerShell errors stop the script, the last native command's exit code becomes the process exit code, and stderr is included in the result."
 )
 
@@ -33,7 +34,8 @@ PARAMETERS = Parameters(
         Property(
             "timeout",
             Kind.INTEGER,
-            "Optional timeout in milliseconds before the command is stopped; defaults to 180000 (3 minutes), maximum 600000 (10 minutes). Raise it for long builds or test runs.",
+            "Optional timeout in milliseconds before the command is stopped, defaults to 180000 for 3 minutes, "
+            "maximum 600000 for 10 minutes. Raise it for long builds or test runs.",
         ),
     ),
     required=("command",),

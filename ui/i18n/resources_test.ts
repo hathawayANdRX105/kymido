@@ -29,6 +29,8 @@ describe.each(['en', 'zh'] as const)('当前页面的资源 (%s)', (locale) => {
 				['relay.presets.title', 'Presets', '预设'],
 				['harness.models.title', 'Select model', '选择模型'],
 				['harness.sessions.title', 'Sessions', '会话'],
+				['harness.sessions.create.recent_dirs', 'Recently used', '最近使用'],
+				['harness.sessions.create.no_subdirs', 'No subdirectories', '没有子目录'],
 				['relay.nav.group.presets', 'Presets', '预设'],
 			],
 			locale,

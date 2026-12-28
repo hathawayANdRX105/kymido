@@ -29,27 +29,28 @@ from .state import SECTIONS
 CONTEXT_NAME = "context"
 
 CONTEXT_DESCRIPTION = (
-    "Compose the structured handoff context during a compaction; this is the only writable tool of the internal "
+    "Compose the structured handoff context during a compaction. This is the only writable tool of the internal "
     "compaction session. Write the context section by section, then finalize it with commit. "
-    "action=write takes section and text and writes or rewrites one section (a later write overwrites the whole "
-    "section). "
+    "action=write takes `section` and `text` and writes or rewrites one section. A later write overwrites the "
+    "whole section. "
     "action=drop deletes a written section. "
-    "action=show returns the composed content so far: pass section for that section's text, or compiled=true for the "
-    "final compiled text the next model will see; without either it lists every written section. "
-    "action=commit finalizes; it requires the objective section and a clean round. "
+    "action=show returns the composed content so far. Pass `section` for that section's text, or `compiled=true` "
+    "for the final compiled text the next model will see, and without either it lists every written section. "
+    "action=commit finalizes. It requires the objective section to be written first, and it fails if any "
+    "action in this round failed. Fix the failures, then commit again. "
     "Write plain text for the next model: one short line per point, no prose paragraphs, no markdown headings, "
-    "tables or code fences (the section name is already the label). "
+    "tables or code fences — the section name is already the label. "
     "Put in what the next model needs to continue the work: the task, constraints, decisions, what is done, in "
     "progress or blocked, the next steps, important files and facts that cannot easily be looked up. "
-    "Do not narrate the conversation turn by turn and do not restate the compaction process. "
-    "The sections are objective (the task in one or two sentences), requirements (constraints, preferences, scope), "
-    "decisions (what was decided and why), completed / active / blocked (work state), next_move (ordered next "
-    "actions), relevant_files (path: why, at most 15), and important_context (facts the next model needs and cannot "
-    "easily look up). "
-    "Cite [seq=N] (a real anchor in the rendered history; ranges like [seq=10-15] are allowed) or [focus=K] (a "
-    "declared focus id) when a point needs a lookup handle; they are validated on write (a wrong one fails with the "
-    "exact bad id) and stripped from the final context. "
-    "Section enum: " + ", ".join(SECTIONS) + "."
+    "Do not narrate the exchange message by message and do not restate the compaction process. "
+    "The sections are: objective, the task in one or two sentences. requirements for constraints, preferences "
+    "and scope. decisions for what was decided and why. completed, active and blocked for work state. "
+    "next_move for ordered next actions. relevant_files for path and why, at most 15. important_context for "
+    "facts the next model needs and cannot easily look up. "
+    "Cite `[seq=N]` or `[focus=K]` when a point needs a lookup handle. `[seq=N]` is a real anchor in the "
+    "rendered history and ranges like `[seq=10-15]` are allowed, while `[focus=K]` is a declared focus id. "
+    "Both are validated on write: a wrong one fails with the exact bad id, and they are stripped from the "
+    "final context."
 )
 
 ACTIONS = ("write", "drop", "show", "commit")
@@ -67,7 +68,7 @@ class CompactionTool:
     parameters = Parameters(
         properties=(
             Property("action", Kind.STRING, "write | drop | show | commit", enum_values=ACTIONS),
-            Property("section", Kind.STRING, "section name, for actions section / drop / show (optional for show)", enum_values=SECTIONS),
+            Property("section", Kind.STRING, "section name for action section, drop and show, optional for show", enum_values=SECTIONS),
             Property("text", Kind.STRING, "terse markdown bullets for that section, for action=write"),
             Property("compiled", Kind.BOOLEAN, "true = show the compiled final text, for action=show"),
         ),

@@ -166,8 +166,8 @@ _SESSION_SUMMARIZE_INSTRUCTION = (
 )
 _SESSION_REWRITE_INSTRUCTION = (
     "Create a handoff summary for another model that will resume the task. "
-    "Cover: current progress and key decisions; important context and constraints; "
-    "what remains to be done; critical data or references."
+    "Cover current progress and key decisions, important context and constraints, "
+    "what remains to be done, and critical data or references."
 )
 
 
