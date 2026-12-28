@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from g0_core.harness_types.record import Input, Record
-from g1_prompt import DEFAULT_TEXT, Prompt, PromptRenderError
+from g1_prompt import Prompt, PromptRenderError, default_text
 from g1_state import View
 
 
@@ -19,9 +19,9 @@ def test_static_prompt_renders_text() -> None:
 
 
 def test_default_prompt_is_default_text() -> None:
-    """默认 Prompt 使用 DEFAULT_TEXT。"""
-    assert Prompt.default().render(_view([])) == DEFAULT_TEXT
-    assert Prompt().text == DEFAULT_TEXT
+    """默认 Prompt 的文本取自 prompts/system/core.md。"""
+    assert Prompt.default().render(_view([])) == default_text()
+    assert Prompt().text == default_text()
 
 
 def test_dynamic_prompt_reads_view() -> None:

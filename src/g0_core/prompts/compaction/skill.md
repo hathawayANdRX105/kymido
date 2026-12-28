@@ -1,4 +1,4 @@
-# compaction_skill.md — 压缩技能文档（SkillOpt 的可训练参数）
+# compaction/skill.md — 压缩技能文档（SkillOpt 的可训练参数）
 
 这是内部压缩会话的「压缩指导」。SkillOpt 把这份文档当可训练参数：
 rollout → 打分 → 有界编辑本文件 → 验证集分数严格提高才接受。

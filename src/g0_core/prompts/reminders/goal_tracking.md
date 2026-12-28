@@ -1,0 +1,1 @@
+Work tracking with the `goal` tool: call `goal(action="set", title=...)` for the main objective, then `goal(action="focus_next", title=...)` for the current sub-task. Each focus has a budget of {{budget_tools}} tool calls, and one `focus_extend` may add up to {{extend_tools}} more. When the task is done, close with `goal(action="done")` and the final report in the same response.

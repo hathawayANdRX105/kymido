@@ -52,18 +52,14 @@ from g1_harness_storage.checkpoint.types import Origin
 from g1_harness_tools.assembly.gating import FLAG_COMPACTED, ToolsetSpec, resolve_turn_tools
 from g1_harness_tools.context.state import DeclaredSegment
 from g1_harness_tools.goal import GOAL_NAME, ITEM_FOCUS, ITEM_GOAL, ITEM_SWITCH, GoalTool, parse_segment_line
-from g1_prompt import HISTORY_COMPACTED_NOTE, Prompt, goal_reminder
+from g1_prompt import Prompt, history_compacted_note, goal_reminder
 from g1_state import View as StateView
 
 from . import checkpointing, compaction_session
 from .checkpointing import Frame as CheckpointFrame
 from .completion import (
-    COMPLETE_ACCEPTED,
     MAX_PROTOCOL_CORRECTIONS,
     MAX_TRANSIENT_RETRIES,
-    REMINDER_BATCH_REJECTED,
-    REMINDER_EMPTY_ARGUMENTS,
-    REMINDER_FINAL_MISSING,
     ResponseVerdict,
     completion_arguments_ok,
     first_completion_call,
@@ -71,19 +67,21 @@ from .completion import (
     is_completion_call,
     prepare_tools,
 )
+from .reminders import (
+    complete_accepted,
+    reminder_batch_rejected,
+    reminder_empty_arguments,
+    reminder_final_missing,
+    reminder_tool_failures,
+)
 from .tool_dispatch import dispatch, record_tool_result
 from g2_harness_runtime.middleware.contract import CallContext
 from g2_harness_runtime.middleware.pipeline import default_stages
 
 _LOGGER = logging.getLogger(__name__)
 
-# 连续工具调用失败达到这个次数 → 下一次请求带提醒（别重复瞎调，先看工具描述/参数）。
+# 连续工具调用失败达到这个次数 → 下一次请求带提醒；提醒文本由 reminders 模块取。
 MAX_CONSECUTIVE_TOOL_FAILURES = 3
-REMINDER_TOOL_FAILURES = (
-    "The last 3 tool calls failed in a row. Do not repeat the same call: re-read the tool's full description "
-    "with `help(action=\"query\", tool=\"<name>\")`, then check which arguments are required and omit "
-    "optional ones instead of passing empty strings."
-)
 
 
 class AgentError(Exception):
@@ -742,8 +740,9 @@ class Agent:
         try:
             system_prompt = self.prompt.render(self._state_view(ctx.turn_id))
             # 压缩后的一次性事实：动态渲染未追加时在这里补（对静态 Prompt 也生效）。
-            if HISTORY_COMPACTED_NOTE not in system_prompt and last_summary(self.records) is not None:
-                system_prompt = f"{system_prompt}\n\n{HISTORY_COMPACTED_NOTE}"
+            note = history_compacted_note()
+            if note not in system_prompt and last_summary(self.records) is not None:
+                system_prompt = f"{system_prompt}\n\n{note}"
             # goal/focus 条件提醒（每 turn 现拼，不写 records）：有 goal 工具、且还没声明过
             # goal 或距上次 goal 调用已过 interval 个工具调用时补一行。
             if any(tool.name == GOAL_NAME for tool in ctx.sent_tools):
@@ -860,7 +859,7 @@ class Agent:
             record_tool_result(self.append, ctx.turn_id, observer, result.call_id, result.output, result.failed)
         # 连续 3 次工具调用失败：下一次请求带一条 reminder（别瞎调，先看工具描述/help）。
         if ctx.tool_failures >= MAX_CONSECUTIVE_TOOL_FAILURES:
-            ctx.reminder = REMINDER_TOOL_FAILURES
+            ctx.reminder = reminder_tool_failures()
         ctx.response = None
         return _Transition.TOOL_RESULT
 
@@ -872,9 +871,9 @@ class Agent:
 
         if completion is not None:
             if len(response.tool_calls) != 1:
-                return self._reject_batch(ctx, observer, REMINDER_BATCH_REJECTED)
+                return self._reject_batch(ctx, observer, reminder_batch_rejected())
             if not completion_arguments_ok(response.tool_calls[completion]):
-                return self._reject_batch(ctx, observer, REMINDER_EMPTY_ARGUMENTS)
+                return self._reject_batch(ctx, observer, reminder_empty_arguments())
             if has_visible_text(response.text):
                 ctx.candidate = None
                 self._commit(ctx, observer, final=True)
@@ -885,17 +884,17 @@ class Agent:
                 self._promote_candidate(ctx, observer)
                 ctx.terminal = Completed()
                 return ResponseVerdict.ACCEPTED
-            return self._reject_batch(ctx, observer, REMINDER_FINAL_MISSING)
+            return self._reject_batch(ctx, observer, reminder_final_missing())
 
         if not response.tool_calls:
             if not has_visible_text(response.text):
                 self._commit(ctx, observer, final=False)
-                self._correct(ctx, REMINDER_FINAL_MISSING)
+                self._correct(ctx, reminder_final_missing())
                 return ResponseVerdict.CORRECTED
             self._release_candidate(ctx, observer)
             self._commit(ctx, observer, final=False)
             self._hold_candidate(ctx)
-            self._correct(ctx, REMINDER_FINAL_MISSING)
+            self._correct(ctx, reminder_final_missing())
             return ResponseVerdict.HELD
 
         self._release_candidate(ctx, observer)
@@ -985,7 +984,7 @@ class Agent:
                     if is_completion_call(call):
                         if observer.on_tool is not None:
                             observer.on_tool(("call", call))
-                        message = COMPLETE_ACCEPTED
+                        message = complete_accepted()
                         failed = False
                         if call.name == GOAL_NAME:
                             # goal(action="done")：执行 goal 工具把 active goal/focus 标 done。

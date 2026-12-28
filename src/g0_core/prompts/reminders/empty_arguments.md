@@ -1,0 +1,1 @@
+`goal(action="done")` takes nothing but `action`: pass exactly {"action":"done"} and call it alone.

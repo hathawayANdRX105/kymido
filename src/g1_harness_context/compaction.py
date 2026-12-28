@@ -16,6 +16,8 @@ S3~S5 只追加检查点记录（Summary），不删除任何历史。
 
 from __future__ import annotations
 
+from g0_core import prompt_registry
+
 from collections.abc import Callable, Sequence
 
 from g0_core.harness_types.context_options import Options, Stage, Thresholds, ViewPlan
@@ -129,7 +131,7 @@ def _maybe_summarize(model: Model, history: Sequence[Record], options: Options, 
         if cut is None or cut <= from_index:
             return None
         max_rounds = max(options.max_session_rounds, _session_floor(cut - from_index))
-        return session_runner(model, history, from_index, cut, history[cut - 1].id, _SESSION_SUMMARIZE_INSTRUCTION, control, max_rounds=max_rounds)
+        return session_runner(model, history, from_index, cut, history[cut - 1].id, prompt_registry.text("compaction/session_summarize"), control, max_rounds=max_rounds)
     try:
         return summarize(model, history, options.keep_tail_turns, control)
     except ModelCallError as exc:
@@ -150,7 +152,7 @@ def _maybe_rewrite(model: Model, history: Sequence[Record], options: Options, co
         if from_index >= len(history):
             return None
         max_rounds = max(options.max_session_rounds, _session_floor(len(history) - from_index))
-        return session_runner(model, history, from_index, len(history), history[-1].id, _SESSION_REWRITE_INSTRUCTION, control, max_rounds=max_rounds)
+        return session_runner(model, history, from_index, len(history), history[-1].id, prompt_registry.text("compaction/session_rewrite"), control, max_rounds=max_rounds)
     try:
         return rewrite(model, history, control)
     except ModelCallError as exc:
@@ -159,16 +161,6 @@ def _maybe_rewrite(model: Model, history: Sequence[Record], options: Options, co
         return None
 
 
-_SESSION_SUMMARIZE_INSTRUCTION = (
-    "Summarize the conversation segment for another model that will continue the task. "
-    "Keep the user's requests, key decisions, relevant file paths, errors and fixes, and remaining work. "
-    "Preserve concrete identifiers, names, numbers and values verbatim."
-)
-_SESSION_REWRITE_INSTRUCTION = (
-    "Create a handoff summary for another model that will resume the task. "
-    "Cover current progress and key decisions, important context and constraints, "
-    "what remains to be done, and critical data or references."
-)
 
 
 StageHandler = Callable[..., "Summary | None"]
@@ -217,7 +209,7 @@ def compact_in_turn(
         max_rounds = max(options.max_session_rounds, _session_floor(cut - from_index))
         summary = session_runner(
             model, history, from_index, cut, history[cut - 1].id,
-            _SESSION_SUMMARIZE_INSTRUCTION, control, max_rounds=max_rounds,
+            prompt_registry.text("compaction/session_summarize"), control, max_rounds=max_rounds,
         )
     else:
         summary = _single_shot(model, history, from_index, cut, control)
@@ -247,10 +239,11 @@ def _single_shot(model: Model, history: Sequence[Record], from_index: int, cut: 
     rendered = stage0_checkpoint.render_for_summary(history, from_index, cut)
     if not rendered.strip():
         return None
-    prompt = f"{_SESSION_SUMMARIZE_INSTRUCTION}\n\nConversation segment:\n{rendered}"
+    instruction = prompt_registry.text("compaction/session_summarize")
+    prompt = f"{instruction}\n\nConversation segment:\n{rendered}"
     single = [Record(id=1, parent_id=None, turn_id=0, part=Input(prompt))]
     try:
-        response = model.request(Request(history=single, system="You are a conversation summarization engine.", tools=(), sink=None, request_config=control.model_config))
+        response = model.request(Request(history=single, system=prompt_registry.text("compaction/stage3_system"), tools=(), sink=None, request_config=control.model_config))
     except ModelCallError as exc:
         if exc.kind == "Cancelled":
             raise

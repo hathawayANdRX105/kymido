@@ -41,15 +41,12 @@ from g0_core.harness_types.tool_contract import (
 from g1_harness_storage import Storage
 from g1_harness_storage.checkpoint.store import Query, Store as CheckpointStore
 from g1_harness_storage.checkpoint.types import Config as CheckpointConfig
-from g1_prompt import Prompt, PromptRenderError
+from g1_prompt import Prompt, PromptRenderError, default_text
 from g1_state import View as StateView
 from g2_harness_runtime import checkpointing
 from g2_harness_runtime.agent_loop import Agent, AgentError, _replace_record
-from g2_harness_runtime.completion import (
-    MAX_TRANSIENT_RETRIES,
-    REMINDER_FINAL_MISSING,
-    SYSTEM_PROMPT,
-)
+from g2_harness_runtime.completion import MAX_TRANSIENT_RETRIES
+from g2_harness_runtime.reminders import reminder_final_missing
 
 
 # ---- 辅助替身 ----
@@ -417,7 +414,7 @@ def test_protocol_empty_complete_rejected_then_accepted() -> None:
     assert recorder.finals == 1
     failed_receipts = [r for r in agent.records if isinstance(r.part, ToolResultPart) and r.part.result.failed]
     assert len(failed_receipts) == 1
-    assert failed_receipts[0].part.result.output == REMINDER_FINAL_MISSING
+    assert failed_receipts[0].part.result.output == reminder_final_missing()
 
 
 def test_protocol_three_empty_completes_end_final_missing() -> None:
@@ -674,7 +671,7 @@ def test_run_turn_saves_checkpoint_frame(tmp_path: Path) -> None:
         assert view is not None
         assert view.record_id == 5 and view.record_count == 5
         assert view.next_id == 6 and view.next_turn_id == 2
-        assert checkpointing.prompt_of(entry) == SYSTEM_PROMPT
+        assert checkpointing.prompt_of(entry) == default_text()
     finally:
         storage.close()
 

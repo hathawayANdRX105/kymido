@@ -7,34 +7,26 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
+from g0_core import prompt_registry
 from g0_core.harness_types.record import Record, ToolCallPart
 from g1_state import View
 
 # 本文件不 import g1_harness_tools（g1 层内互相不依赖）：goal 工具名用字面量。
 _GOAL_TOOL = "goal"
 
-DEFAULT_TEXT = (
-    "You are a helpful coding agent. "
-    "The `goal` tool opens and closes the work: begin once with `goal(action=\"set\", title=...)` for the "
-    "session's target, move through the sub-tasks with `goal(action=\"focus_next\", title=...)`, and close with "
-    "`goal(action=\"done\")`. "
-    "Each focus has a budget of tool calls. When the budget runs out, call "
-    "`goal(action=\"focus_next\", title=...)` for the next sub-task, or extend the current focus once with "
-    "`goal(action=\"focus_extend\", count=...)`. "
-    "Write the final report in the same response that calls `goal(action=\"done\")` — the report and the call "
-    "go together. Do not send the report earlier on its own, and do not call `done` and reply after it. That "
-    "response carries exactly one tool call, `goal(action=\"done\")`, and you do this each time — even for a "
-    "plain conversational reply with no task. Text alone never closes the work. "
-    "If you already wrote the report in an earlier response, call `goal(action=\"done\")` with no extra text."
-)
+# 系统提示文本在 src/g0_core/prompts/（key=文件路径，见 g0_core.prompt_registry）；
+# 下面三个是取用函数，调用时才读缓存，所以 prompt 文本改完 reload 就生效。
 
-# 最近一次压缩后追加的一行（一次性事实，不加 system prompt 分支）。
-HISTORY_COMPACTED_NOTE = (
-    "Older history has been compacted. The full conversation stays in the session store, so use the "
-    "`session_history` tool to look entries up by `seq` when needed."
-)
+def default_text() -> str:
+    """默认系统提示（prompts/system/core.md）。"""
+    return prompt_registry.text("system/core")
+
+
+def history_compacted_note() -> str:
+    """最近一次压缩后追加的一次性事实（prompts/system/compacted.md）。"""
+    return prompt_registry.text("system/compacted")
 
 
 def goal_reminder(
@@ -65,13 +57,7 @@ def goal_reminder(
             tool_calls_since += 1
     if goal_calls > 0 and tool_calls_since < interval:
         return None
-    text = (
-        "Work tracking with the `goal` tool: call `goal(action=\"set\", title=...)` for the main objective, then "
-        "`goal(action=\"focus_next\", title=...)` for the current sub-task. "
-        f"Each focus has a budget of {budget_tools} tool calls, and one `focus_extend` may add up to "
-        f"{extend_tools} more. "
-        "When the task is done, close with `goal(action=\"done\")` and the final report in the same response."
-    )
+    text = prompt_registry.render("reminders/goal_tracking", budget_tools=budget_tools, extend_tools=extend_tools)
     if target_line:
         text += f"\n{target_line}"
     if recent_focuses:
@@ -86,7 +72,7 @@ def render_with_compaction_note(text: str, view: View) -> str:
     """
     if view.last_summary() is None:
         return text
-    return f"{text}\n\n{HISTORY_COMPACTED_NOTE}"
+    return f"{text}\n\n{history_compacted_note()}"
 
 
 class PromptRenderError(Exception):
@@ -95,23 +81,32 @@ class PromptRenderError(Exception):
 
 @dataclass(frozen=True, slots=True)
 class Prompt:
-    """系统提示来源：`render_fn` 为 None 时使用静态文本，否则每次请求前按视图渲染。"""
+    """系统提示来源：`render_fn` 为 None 时用 `text_fn`，否则每次请求前按视图渲染。
 
-    text: str = DEFAULT_TEXT
+    默认文本走 `text_fn`（缺省取 `system/core.md`）而不是直接存字符串——
+    存字符串会在模块加载时钉死，prompt 文本的 reload 对它无效。
+    """
+
+    text_fn: Callable[[], str] = field(default_factory=lambda: default_text)
     render_fn: Callable[[View], str] | None = None
 
     @classmethod
     def of(cls, text: str) -> Prompt:
-        """静态文本构造。"""
-        return cls(text=text)
+        """静态文本构造（自定义固定提示，不跟注册表）。"""
+        return cls(text_fn=lambda: text)
 
     @classmethod
     def default(cls) -> Prompt:
         """现行默认系统提示。"""
         return cls()
 
+    @property
+    def text(self) -> str:
+        """当前默认文本（取用时读，供测试与 checkpoint 投影对比）。"""
+        return self.text_fn()
+
     def render(self, view: View) -> str:
         """渲染系统提示；渲染函数抛出的异常原样向调用方传播。"""
         if self.render_fn is None:
-            return self.text
+            return self.text_fn()
         return self.render_fn(view)

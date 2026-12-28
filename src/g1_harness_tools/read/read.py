@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 
+from g0_core import prompt_registry
 from g0_core.harness_types.tool_contract import (
     Call,
     Env,
@@ -19,19 +20,6 @@ from ..common.results import make_result
 from . import file_version, line_range, stream
 from .file_version import FileError
 
-TOOL_DESCRIPTION = (
-    "Read a text file or selected lines. Use grep to find an unknown path or line, then read "
-    "the surrounding text. Example: {\"path\":\"src/config.py\"} reads the whole file. "
-    "{\"path\":\"src/config.py\",\"offset\":24,\"limit\":8} reads lines 24 through 31. "
-    "Results include original line numbers and file_hash for write.expected_hash. If next_offset "
-    "appears, continue from it. For a bounded request, subtract returned lines from the requested "
-    "count. To continue through EOF, use TOTAL-next_offset+1 from the read result as limit. "
-    "Omit both range fields "
-    "to read the whole file. With offset set, limit defaults to 1. A limit requires "
-    "offset, and a count extending past EOF reads through EOF. Empty files are readable. If the file "
-    "is binary, over 512 MiB, or has a line too large to return, use bash with a targeted command. "
-    "If the file changes before an edit, read it again."
-)
 
 PARAMETERS = Parameters(
     properties=(
@@ -58,7 +46,10 @@ PARAMETERS = Parameters(
 class ReadTool:
     """read 工具实现：输出文件版本（file_hash）与带行号的文本块。"""
     name = "read"
-    description = TOOL_DESCRIPTION
+    @property
+    def description(self) -> str:
+        """工具描述（prompts/tools/read.md，取用时读缓存，reload 生效）。"""
+        return prompt_registry.text("tools/read")
     risk = Risk.READ
     parameters = PARAMETERS
 

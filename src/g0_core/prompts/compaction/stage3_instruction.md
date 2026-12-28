@@ -1,0 +1,1 @@
+Summarize the conversation segment above for another model that will continue the task. Keep the user's requests, key decisions, relevant file paths, errors and fixes, and remaining work. Preserve concrete identifiers, names, numbers and values verbatim. Be concise and factual.

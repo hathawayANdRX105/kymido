@@ -19,22 +19,13 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from g0_core import prompt_registry
 from g0_core.harness_types.tool_contract import Call, Env, Kind, Parameters, Property, Result, Risk, Tool, ToolError
 from g1_harness_tools.common.args import ArgsError, arg_string, parse_args
 from g1_harness_tools.common.results import make_result
 
 HELP_NAME = "help"
 
-HELP_DESCRIPTION = (
-    "Look up this session's tools. Call it when a tool call failed or when you are unsure which tool, "
-    "action or argument to use. Omitting action does the same as action=list. "
-    "action=list names every tool available right now with a one-line summary. "
-    "action=query takes `tool`, a tool name from list, and returns that tool's full description, examples and "
-    "parameter table with each parameter's name, type, whether it is required or optional, allowed values and "
-    "meaning. "
-    "Example, one call per line:\n```json\n{\"action\":\"list\"}\n{\"action\":\"query\",\"tool\":\"goal\"}\n```\n"
-    "An unknown tool name fails and names the tools that exist."
-)
 
 LIST = "list"
 QUERY = "query"
@@ -54,7 +45,10 @@ class HelpTool:
     """列出可用工具（list）与查询单个工具的用法（query）；常驻，不走门控。"""
 
     name = HELP_NAME
-    description = HELP_DESCRIPTION
+    @property
+    def description(self) -> str:
+        """工具描述（prompts/tools/help.md，取用时读缓存，reload 生效）。"""
+        return prompt_registry.text("tools/help")
     risk = Risk.READ
     parameters = Parameters(
         properties=(

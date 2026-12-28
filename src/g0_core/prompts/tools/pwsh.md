@@ -1,0 +1,5 @@
+Run PowerShell 7 commands for builds, tests, package operations and other command-line work in the session working directory. Required command contains the complete script. Example, one call per line:
+```json
+{"command":"Get-ChildItem -LiteralPath ."}
+```
+Use $env:NAME for environment variables, single quotes for literal strings and -LiteralPath when a path contains wildcard characters. Each call starts a fresh noninteractive process without loading a profile, so directory changes and variables do not persist between calls. Commands may read or modify paths outside the working directory. Calls time out after 3 minutes by default, and pass `timeout` in milliseconds to change it up to 10 minutes. Each output stream is limited to 32 KiB. PowerShell errors stop the script, the last native command's exit code becomes the process exit code, and stderr is included in the result.

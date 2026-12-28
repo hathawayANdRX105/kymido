@@ -40,35 +40,15 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from g0_core import prompt_registry
 from g0_core.harness_types.tool_contract import Call, Env, Kind, Parameters, Property, Result, Risk, ToolError
 from g1_harness_tools.common.args import ArgsError, arg_integer, arg_string, parse_args
 from g1_harness_tools.common.results import make_result
 
 GOAL_NAME = "goal"
 
-GOAL_DESCRIPTION = (
-    "Track what this session is working on: one long-term target and the current sub-task focus. The target "
-    "is the whole job, and each focus is one part of it. "
-    "Begin with `action=set` and a `title`, plus an optional `brief`. Setting is refused while a target is "
-    "still open: close it first with `action=done`, or give it up with `action=cancel`. "
-    "`action=update` rewrites the target's title and brief. "
-    "`action=show` lists the target and the most recent focuses. `limit` defaults to 20, `offset` counts back "
-    "from the newest, and the output states the total. "
-    "`action=focus_next` and `action=focus_extend` both move the work along. `focus_next` closes the current "
-    "focus and opens the next one, taking a `title` and an optional `brief`. `focus_extend` keeps the same "
-    "focus and adds `count` extra tool calls, up to __EXTEND_MAX__, and each focus may extend only once. "
-    "A focus starts with a budget of __BUDGET__ tool calls, counted from when it opens: every tool call other "
-    "than `goal` counts toward it. When the budget runs out, tool calls are refused until you move on with "
-    "`focus_next`, or extend the current focus once with `focus_extend`. "
-    "`action=done` is the only completion call. Write the final report in the text of the same response that "
-    "makes the call, and call no other tool there. It closes the target and the focus. "
-    "Example, one call per line:\n```json\n"
-    "{\"action\":\"set\",\"title\":\"fix the login timeout\"}\n"
-    "{\"action\":\"focus_next\",\"title\":\"read the auth client\"}\n"
-    "{\"action\":\"done\"}\n"
-    "```\n"
-    "The `done` call and the final report go in the same response."
-)
+# 描述文本在 prompts/tools/goal.md（模板变量 {{budget}} / {{extend_max}} 由 __init__ 渲染）；
+# 参数说明与 schema 绑定，留在下面的 Parameters 里。
 
 ITEM_GOAL = "goal"
 ITEM_FOCUS = "focus"
@@ -150,7 +130,6 @@ class GoalTool:
     """任务状态工具：target 的 set/update/cancel/done/show + focus 的 focus_next / focus_extend。"""
 
     name = GOAL_NAME
-    description = GOAL_DESCRIPTION
     risk = Risk.WRITE
     parameters = Parameters(
         properties=(
@@ -182,9 +161,11 @@ class GoalTool:
         self._agent_id = agent_id
         self._extend_max = extend_max
         self._head_fn = head
-        # 描述与参数说明里的预算/extend 上限跟着配置走：
-        # 文本里有 JSON 花括号，不能用 str.format，用占位替换。
-        self.description = GOAL_DESCRIPTION.replace("__EXTEND_MAX__", str(extend_max)).replace("__BUDGET__", str(budget_tools))
+        # 描述里的预算/extend 上限跟着配置走（{{变量}} 由注册表渲染）。
+        self._description = prompt_registry.render(
+            "tools/goal", budget=budget_tools, extend_max=extend_max
+        )
+        # 参数说明里的占位符同理：文本里有 JSON 花括号，用占位替换不用 str.format。
         self.parameters = Parameters(
             properties=tuple(
                 Property(prop.name, prop.kind, prop.description.replace("__EXTEND_MAX__", str(extend_max)), prop.items, prop.enum_values)
@@ -192,6 +173,11 @@ class GoalTool:
             ),
             required=self.parameters.required,
         )
+
+    @property
+    def description(self) -> str:
+        """工具描述（prompts/tools/goal.md，预算数值已渲染进模板）。"""
+        return self._description
 
     # ---- 落库辅助 ----
     def _head(self) -> int:

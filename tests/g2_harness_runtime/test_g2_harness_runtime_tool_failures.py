@@ -7,9 +7,9 @@ from g0_core.harness_types.record import Completed, Control, Observer
 from g0_core.harness_types.tool_contract import Call, Env, Parameters, Result, Risk
 from g2_harness_runtime.agent_loop import (
     MAX_CONSECUTIVE_TOOL_FAILURES,
-    REMINDER_TOOL_FAILURES,
     Agent,
 )
+from g2_harness_runtime.reminders import reminder_tool_failures
 from g2_harness_runtime.completion import GOAL_COMPLETE_ACTION
 
 
@@ -68,7 +68,7 @@ def _complete() -> Call:
 
 
 def test_three_consecutive_tool_failures_add_reminder() -> None:
-    """连续 3 次失败后，下一次请求带 REMINDER_TOOL_FAILURES；成功一次清零后不再带。"""
+    """连续 3 次失败后，下一次请求带工具失败提醒；成功一次清零后不再带。"""
     assert MAX_CONSECUTIVE_TOOL_FAILURES == 3
     script = _ScriptModel([
         Response("", tool_calls=(_probe("c1", 1),)),
@@ -84,7 +84,7 @@ def test_three_consecutive_tool_failures_add_reminder() -> None:
     assert script.requests[0].reminder is None
     assert script.requests[1].reminder is None
     assert script.requests[2].reminder is None
-    assert script.requests[3].reminder == REMINDER_TOOL_FAILURES
+    assert script.requests[3].reminder == reminder_tool_failures()
     # 第 4 步成功 → 计数清零 → 第 5 次请求不再带提醒。
     assert script.requests[4].reminder is None
 

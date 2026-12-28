@@ -23,26 +23,11 @@ from g0_core.harness_types.tool_contract import (
     Risk,
     Tool,
 )
-from g1_prompt import DEFAULT_TEXT
-
-SYSTEM_PROMPT = DEFAULT_TEXT
 
 MAX_PROTOCOL_CORRECTIONS = 3
 MAX_TRANSIENT_RETRIES = 3
 
-REMINDER_FINAL_MISSING = (
-    "The final report is missing. Write the report and call `goal(action=\"done\")` in the same response, "
-    "or call it now if you already wrote the report. Text alone never finishes the work, even for a plain "
-    "reply with no task."
-)
-REMINDER_BATCH_REJECTED = (
-    "`goal(action=\"done\")` must be the only tool call in its response, and the final report goes in the same "
-    "response's text. The mixed batch was rejected without side effects. Call it alone when the task is fully done."
-)
-REMINDER_EMPTY_ARGUMENTS = (
-    "`goal(action=\"done\")` takes nothing but `action`: pass exactly {\"action\":\"done\"} and call it alone."
-)
-COMPLETE_ACCEPTED = "goal done accepted: the final report was received and the work is complete."
+# 协议纠正提醒的文本不在这里：见 reminders.py（取用 prompts/reminders/*.md）。
 
 # goal 工具的完成动作名（action 参数的值）。
 GOAL_COMPLETE_ACTION = "done"

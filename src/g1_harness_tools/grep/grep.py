@@ -29,6 +29,7 @@ import subprocess
 import time
 from dataclasses import dataclass
 
+from g0_core import prompt_registry
 from g0_core.harness_types.tool_contract import (
     Call,
     Env,
@@ -43,26 +44,6 @@ from ..common.args import arg_boolean, arg_integer, arg_string
 from ..common.paths import OutsideCwd, resolve_in_cwd
 from ..common.results import make_result
 
-TOOL_DESCRIPTION = (
-    "Search file contents to locate symbols, references, imports, configuration keys, errors, or TODOs. Use "
-    "read to inspect a known file. "
-    "Every call MUST include `pattern` as a regex, `path` as a file or directory inside the session cwd, and "
-    "`glob` as the candidate-file filter. "
-    "Directories are searched recursively, and `glob` filters files rather than directory traversal, so "
-    "narrow path first. "
-    "Example, one call per line:\n```json\n{\"pattern\":\"TODO\",\"path\":\"src/tool\",\"glob\":\"*.py\"}\n```\n"
-    "Optional: `fixed_strings=true` matches literal text, `context=N` adds surrounding lines, and `limit=N` "
-    "caps returned output lines with context, default 200. Matching is case-insensitive by default, and "
-    "`case_insensitive=false` gives exact case. Directory traversal skips hidden and ignore-excluded entries "
-    "by default. `include_hidden_and_ignored=true` includes both within the same path and glob, without "
-    "lifting binary, size or fixed directory exclusions. "
-    "Example, one call per line:\n```json\n{\"pattern\":\"timeout\",\"path\":\"src/.config\",\"glob\":\"*.toml\",\"include_hidden_and_ignored\":true}\n```\n"
-    "Each search has a 3-minute cooperative budget, 100,000 traversal entries, 10,000 files, and 64 MiB total "
-    "input. One blocking filesystem or regex operation may overrun the budget. Limits produce incomplete or "
-    "truncated results, not proof of no matches. "
-    "Before retrying, narrow path/glob and check hidden/ignore filtering, and enable inclusion only in that "
-    "narrowed scope when needed."
-)
 
 PARAMETERS = Parameters(
     properties=(
@@ -558,7 +539,10 @@ def _run_python(root: str, base: str, opts: _Options, deadline: float) -> _Outpu
 class GrepTool:
     """grep 工具实现：rg 快路径优先，回退纯 Python 走查。"""
     name = "grep"
-    description = TOOL_DESCRIPTION
+    @property
+    def description(self) -> str:
+        """工具描述（prompts/tools/grep.md，取用时读缓存，reload 生效）。"""
+        return prompt_registry.text("tools/grep")
     risk = Risk.READ
     parameters = PARAMETERS
 

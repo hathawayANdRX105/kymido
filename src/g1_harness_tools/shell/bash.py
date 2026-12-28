@@ -12,18 +12,11 @@ from g0_core.harness_types.tool_contract import (
     Risk,
 )
 
+from g0_core import prompt_registry
 from ..common.args import arg_string
 from ..common.results import make_result
 from .execute import Executable, HostOs, Interpreter, run_process
 
-DESCRIPTION = (
-    "Run terminal commands for builds, tests, package operations and other command-line work in the session working directory. "
-    "Required command contains the complete script. Example, one call per line:\n```json\n{\"command\":\"printf '%s\\n' hello\"}\n```\n" 
-    "Quote paths with spaces and use commands installed on the execution host. Each call starts a fresh process, so directory changes and variables do not persist between calls. "
-    "Commands may read or modify paths outside the working directory. Calls time out after 3 minutes by default, "
-    "and pass `timeout` in milliseconds to change it up to 10 minutes. Each output stream is limited to 32 KiB. "
-    "A nonzero exit code marks the result failed, and stderr is returned separately in the output."
-)
 
 PARAMETERS = Parameters(
     properties=(
@@ -54,7 +47,7 @@ _PLATFORM_HINTS = {
 def describe_bash(os_kind: HostOs, posix: bool) -> str:
     """拼接当前主机和实际 shell 的使用提示。"""
     language = _LANGUAGE_POSIX if posix else _LANGUAGE_BASH
-    return f"{DESCRIPTION} {language} {_PLATFORM_HINTS[os_kind]}"
+    return f"{prompt_registry.text('tools/bash')} {language} {_PLATFORM_HINTS[os_kind]}"
 
 
 class BashTool:
@@ -65,7 +58,7 @@ class BashTool:
 
     def __init__(self, shell: Executable) -> None:
         self.shell = shell
-        self.description = DESCRIPTION
+        self.description = prompt_registry.text("tools/bash")
 
     def with_host(self, os_kind: HostOs) -> BashTool:
         """返回带当前主机描述的 BashTool 副本。"""

@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+from g0_core import prompt_registry
+
 from collections.abc import Sequence
 
 from g0_core.harness_types.model_contract import Model, ModelCallError, Request
@@ -13,19 +15,20 @@ from g0_core.harness_types.record import Control, Input, Record, Summary
 
 from . import stage0_checkpoint as checkpoint
 
-SUMMARIZE_SYSTEM = "You are a conversation summarization engine."
+def _summarize_system() -> str:
+    """压缩系统提示（prompts/compaction/stage3_system.md）。"""
+    return prompt_registry.text("compaction/stage3_system")
+
+
+def _instruction() -> str:
+    """压缩指令（prompts/compaction/stage3_instruction.md）。"""
+    return prompt_registry.text("compaction/stage3_instruction")
 
 
 def is_summary(record: Record) -> bool:
     """该记录是否是压缩检查点（Summary）。"""
     return isinstance(record.part, Summary)
 
-_INSTRUCTION = (
-    "Summarize the conversation segment above for another model that will continue the task. "
-    "Keep the user's requests, key decisions, relevant file paths, errors and fixes, and remaining work. "
-    "Preserve concrete identifiers, names, numbers and values verbatim. "
-    "Be concise and factual."
-)
 
 
 def summarize(
@@ -50,16 +53,16 @@ def summarize(
     previous = checkpoint.last_summary(history)
     previous_in_range = any(is_summary(record) for record in history[from_index:cut])
     if previous is not None and not previous_in_range:
-        prompt = f"{_INSTRUCTION}\n\nPrevious summary:\n{previous.text}\n\nConversation segment:\n{rendered}"
+        prompt = f"{_instruction()}\n\nPrevious summary:\n{previous.text}\n\nConversation segment:\n{rendered}"
     else:
-        prompt = f"{_INSTRUCTION}\n\nConversation segment:\n{rendered}"
+        prompt = f"{_instruction()}\n\nConversation segment:\n{rendered}"
 
     single = [Record(id=1, parent_id=None, turn_id=0, part=Input(prompt))]
     try:
         response = model.request(
             Request(
                 history=single,
-                system=SUMMARIZE_SYSTEM,
+                system=_summarize_system(),
                 tools=(),
                 sink=None,
                 request_config=control.model_config,
