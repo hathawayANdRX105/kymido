@@ -1,6 +1,6 @@
 <script lang="ts">
 	// 工具步骤：摘要行 `种类 · 内容`，展开后查看完整参数与输出。
-	import { ChainOfThoughtStep } from '$kit/chain-of-thought/index.js'
+	import { ChainOfThoughtStep, type ChainRail } from '$kit/chain-of-thought/index.js'
 	import { cubicOut } from 'svelte/easing'
 	import { blur } from 'svelte/transition'
 	import { t } from '$i18n/index.svelte.js'
@@ -15,8 +15,8 @@
 		part,
 		active,
 		onloaddetail,
-		rail = true,
-	}: { part: ChatToolPart; active: boolean; onloaddetail?: ChatDetailLoader; rail?: boolean } = $props()
+		rail = 'none',
+	}: { part: ChatToolPart; active: boolean; onloaddetail?: ChatDetailLoader; rail?: ChainRail } = $props()
 
 	const content = $derived(toolContent(part.tool))
 

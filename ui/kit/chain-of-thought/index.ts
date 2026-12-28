@@ -13,6 +13,7 @@ export {
 	getChainOfThoughtContext,
 	setChainOfThoughtContext,
 } from './chain_of_thought_context.svelte.js'
+export { chainRailAt, railHasIn, railHasOut, type ChainRail } from './rail.js'
 
 export {
 	ChainOfThought,

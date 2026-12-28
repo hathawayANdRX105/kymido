@@ -2,6 +2,7 @@
 	// 思考链条目分发：按片段类型与工具名选择专属条目组件（独特图标 + 专属面板）。
 	// 新增条目只需要在这里登记一个分支并新建一个带自己图标/面板的组件。
 	import type { Snippet } from 'svelte'
+	import type { ChainRail } from '$kit/chain-of-thought/index.js'
 	import type { ChatReasoningPart, ChatTextPart, ChatDetailLoader, ChatToolPart } from './types.js'
 	import ReasoningStep from './reasoning_step.svelte'
 	import TextStep from './text_step.svelte'
@@ -16,7 +17,7 @@
 		active,
 		children,
 		onloaddetail,
-		rail = true,
+		rail = 'none',
 	}: {
 		part: ChatReasoningPart | ChatToolPart | ChatTextPart
 		active: boolean
@@ -24,8 +25,8 @@
 		children?: Snippet<[string]>
 		/** 展开被截断的历史内容时按 seq 取全文的入口。 */
 		onloaddetail?: ChatDetailLoader
-		/** 嵌套在焦点组里的条目传 false 去掉第二根竖直导轨；平铺条目默认保留。 */
-		rail?: boolean
+		/** 本条目在所在列表里的竖直导轨段（chainRailAt 计算）；单项为 none。 */
+		rail?: ChainRail
 	} = $props()
 </script>
 

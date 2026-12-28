@@ -1,7 +1,7 @@
 <script lang="ts">
 	// 任务状态 / 工具面工具条目的公共外框：独特图标 + 摘要行 + 完整参数/输出面板。
 	// 各条目的特有面板由包装组件决定是否换成专用面板，这里保留统一的展开内容。
-	import { ChainOfThoughtStep } from '$kit/chain-of-thought/index.js'
+	import { ChainOfThoughtStep, type ChainRail } from '$kit/chain-of-thought/index.js'
 	import { cubicOut } from 'svelte/easing'
 	import { blur } from 'svelte/transition'
 	import { t } from '$i18n/index.svelte.js'
@@ -19,7 +19,7 @@
 		label,
 		entryKind,
 		onloaddetail,
-		rail = true,
+		rail = 'none',
 	}: {
 		part: ChatToolPart
 		active: boolean
@@ -27,7 +27,7 @@
 		label: string
 		entryKind: string
 		onloaddetail?: ChatDetailLoader
-		rail?: boolean
+		rail?: ChainRail
 	} = $props()
 
 	const content = $derived(toolContent(part.tool))

@@ -1,9 +1,10 @@
 <script lang="ts">
-	// 一个焦点组：可折叠的焦点条目 + 其下的思考、工具、正文条目。
-	// 折叠时 focus 图标是 outline，展开后 ChainOfThoughtStep 自动切到 solid。
+	// 一个焦点组：可折叠的焦点条目（图标 keyframe，展开时 solid）+ 其下的思考、工具、正文条目。
+	// 焦点之间用竖直导轨连接：rail 传入本组在列表里的段（首项 out、中间 both、末项 in），
+	// 图标列贯通整组高度（含展开内容），所以折叠/展开都不会断线。
 	import type { Snippet } from 'svelte'
 	import { t } from '$i18n/index.svelte.js'
-	import { ChainOfThoughtStep } from '$kit/chain-of-thought/index.js'
+	import { ChainOfThoughtStep, chainRailAt, type ChainRail } from '$kit/chain-of-thought/index.js'
 	import { ActivityIcon } from './activity/index.js'
 	import ChainEntry from './chain_entry.svelte'
 	import { activityOfGroup, type ChainFocusGroup } from './chain_work.js'
@@ -12,11 +13,13 @@
 	let {
 		group,
 		streaming,
+		rail = 'none',
 		children: renderText,
 		onloaddetail,
 	}: {
 		group: ChainFocusGroup
 		streaming: boolean
+		rail?: ChainRail
 		children?: Snippet<[string]>
 		onloaddetail?: ChatDetailLoader
 	} = $props()
@@ -31,10 +34,11 @@
 
 <div data-chain-group={group.kind} data-group-status={group.status}>
 	<ChainOfThoughtStep
-		icon="focus"
+		icon="keyframe"
 		label={title}
 		status={group.status === 'active' ? 'active' : 'complete'}
 		{defaultOpen}
+		{rail}
 		expandable={group.parts.length > 0}
 		summaryMinHeight={40}
 	>
@@ -49,13 +53,13 @@
 				<ActivityIcon kind={activity} size={14} active />
 			{/if}
 		{/snippet}
-		<div class="space-y-3 pt-2">
-			{#each group.parts as part (part.id)}
+		<div class="space-y-0">
+			{#each group.parts as part, index (part.id)}
 				<ChainEntry
 					{part}
 					active={streaming && group.status === 'active' && part === group.parts.at(-1)}
 					{onloaddetail}
-					rail={false}
+					rail={chainRailAt(index, group.parts.length)}
 					children={renderText}
 				/>
 			{/each}

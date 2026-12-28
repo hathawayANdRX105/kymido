@@ -4,6 +4,7 @@ import AssistantMessage from './assistant_message.svelte'
 import ChainGroupHost from '../../../tests/chain_host_test.svelte'
 import ActivityIcon from './activity/activity_icon.svelte'
 import { GLYPH_LOADERS } from '$ui/icon/common/glyphs.js'
+import { chainRailAt, railHasIn, railHasOut } from '$kit/chain-of-thought/rail.js'
 import { toolIconOf } from './tool_icons.js'
 import {
 	activityOfPart,
@@ -108,6 +109,21 @@ describe('按 goal / focus 分组工作记录', () => {
 	})
 })
 
+describe('竖直导轨分段', () => {
+	it('首项只向下、末项只向上、中间双向，单项不画线', () => {
+		expect(chainRailAt(0, 1)).toBe('none')
+		expect(chainRailAt(0, 2)).toBe('out')
+		expect(chainRailAt(1, 2)).toBe('in')
+		expect(chainRailAt(0, 3)).toBe('out')
+		expect(chainRailAt(1, 3)).toBe('both')
+		expect(chainRailAt(2, 3)).toBe('in')
+		expect(railHasIn('out')).toBe(false)
+		expect(railHasIn('both')).toBe(true)
+		expect(railHasOut('in')).toBe(false)
+		expect(railHasOut('both')).toBe(true)
+	})
+})
+
 describe('活动指示映射', () => {
 	it('搜索→雷达，正文→书写，读写/执行→尖括号', () => {
 		expect(activityOfPart(tool('s', 'grep', '{}', 'running', 'search'))).toBe('searching')
@@ -119,16 +135,16 @@ describe('活动指示映射', () => {
 })
 
 describe('独特工具图标与条目', () => {
-	it('goal/focus/help/context/history 图标都登记在 pulsoicon 字形加载表', () => {
-		for (const name of ['goal', 'focus', 'circle-help', 'context', 'history']) {
+	it('goal/keyframe/help-square-rounded/bright-star/report-search 图标都登记在 pulsoicon 字形加载表', () => {
+		for (const name of ['goal', 'keyframe', 'help-square-rounded', 'bright-star', 'report-search']) {
 			expect(GLYPH_LOADERS[name], name).toBeTypeOf('function')
 		}
 		const base = { id: 't', kind: 'other' as const, title: '', status: 'completed' as const }
-		expect(toolIconOf({ ...base, name: 'goal', input: '{"action":"focus_extend"}' })).toBe('focus')
+		expect(toolIconOf({ ...base, name: 'goal', input: '{"action":"focus_extend"}' })).toBe('keyframe')
 		expect(toolIconOf({ ...base, name: 'goal', input: '{"action":"done"}' })).toBe('goal')
-		expect(toolIconOf({ ...base, name: 'help' })).toBe('circle-help')
-		expect(toolIconOf({ ...base, name: 'context' })).toBe('context')
-		expect(toolIconOf({ ...base, name: 'session_history' })).toBe('history')
+		expect(toolIconOf({ ...base, name: 'help' })).toBe('help-square-rounded')
+		expect(toolIconOf({ ...base, name: 'context' })).toBe('bright-star')
+		expect(toolIconOf({ ...base, name: 'session_history' })).toBe('report-search')
 		expect(toolIconOf({ ...base, name: 'grep', kind: 'search' })).toBe('search')
 	})
 

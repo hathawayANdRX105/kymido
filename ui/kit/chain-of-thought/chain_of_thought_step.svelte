@@ -1,5 +1,5 @@
 <script lang="ts">
-	// 思考链步骤：左侧图标 + 竖直导轨；右侧标题行可折叠展开内容。
+	// 思考链步骤：左侧图标列（竖直导轨穿过图标）+ 右侧摘要行与可折叠内容。
 	// 折叠本体复用 kit Collapsible（bits-ui 原语），继续使用它提供的键盘交互与
 	// aria-expanded/aria-controls；内容在内层用 Svelte slide 双向过渡。
 	import type { Snippet } from 'svelte'
@@ -10,6 +10,7 @@
 	import { cn } from '$helper/utils.js'
 	import * as Collapsible from '$kit/collapsible/index.js'
 	import { getChainOfThoughtContext } from './chain_of_thought_context.svelte.js'
+	import { railHasIn, railHasOut, type ChainRail } from './rail.js'
 
 	interface ChainOfThoughtStepProps extends HTMLAttributes<HTMLDivElement> {
 		icon?: IconName
@@ -24,8 +25,8 @@
 		defaultOpen?: boolean
 		/** false 时不渲染折叠触发器与面板，只显示摘要行（如思考过程单行播报）。 */
 		expandable?: boolean
-		/** 左侧竖直导轨；嵌套在焦点组里的步骤传 false，避免双导轨。 */
-		rail?: boolean
+		/** 左侧竖直导轨段：相邻步骤用 in/out/both 连成一条线；单条传 none。 */
+		rail?: ChainRail
 		/** 摘要行最小高度（px）；设置后图标按该行垂直居中。 */
 		summaryMinHeight?: number
 		class?: string
@@ -43,7 +44,7 @@
 		children,
 		defaultOpen = false,
 		expandable = true,
-		rail = true,
+		rail = 'none',
 		summaryMinHeight = 0,
 		class: className,
 		delay,
@@ -76,9 +77,26 @@
 
 	const reduceMotion =
 		typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
-	// 默认摘要行是 20px 行高（图标上移 2px）；设了最小高度时按该高度居中。
+	// 图标在摘要行里垂直居中：默认 20px 行高（上移 2px），设了最小高度时按该高度居中。
 	const iconTop = $derived(summaryMinHeight > 0 ? Math.max(0, (summaryMinHeight - 16) / 2) : 2)
 </script>
+
+<!-- 摘要行内容：可折叠时作为触发器内容，不可折叠时直接展示，两处保持同一排版。 -->
+{#snippet summary()}
+	<span class="flex min-w-0 flex-1 items-center gap-2">
+		{#if label}
+			<div class={cn('min-w-0 truncate', detail ? 'shrink-0' : 'flex-1')} title={label}>
+				{label}
+			</div>
+		{/if}
+		{#if detail}
+			{@render detail()}
+		{/if}
+	</span>
+	{#if trailing}
+		{@render trailing()}
+	{/if}
+{/snippet}
 
 <div
 	data-chain-step
@@ -90,13 +108,30 @@
 	)}
 	{...restProps}
 >
-	<div class="relative flex size-4 shrink-0 justify-center" style:margin-top="{iconTop}px">
-		<Icon name={icon} size={16} class="size-4" solid={stepOpen} />
-		{#if rail}
-			<div class="bg-border absolute top-7 bottom-0 left-1/2 -mx-px w-px"></div>
+	<!-- 图标列贯通整步高度（含展开内容）：in 段从行顶连到图标上沿，out 段从图标下沿连到行底。
+	     两段不穿过图标，图标本身就是线上的节点。 -->
+	<div class="relative flex w-4 shrink-0 justify-center self-stretch">
+		{#if railHasIn(rail)}
+			<span
+				aria-hidden="true"
+				data-chain-rail="in"
+				class="bg-border absolute top-0 left-1/2 -mx-px w-px"
+				style:height="{iconTop}px"
+			></span>
 		{/if}
+		{#if railHasOut(rail)}
+			<span
+				aria-hidden="true"
+				data-chain-rail="out"
+				class="bg-border absolute bottom-0 left-1/2 -mx-px w-px"
+				style:top="{iconTop + 16}px"
+			></span>
+		{/if}
+		<span class="relative flex size-4 shrink-0 justify-center" style:margin-top="{iconTop}px">
+			<Icon name={icon} size={16} class="size-4" solid={stepOpen} />
+		</span>
 	</div>
-	<div class="min-w-0 w-full flex-1">
+	<div class="min-w-0 w-full flex-1 pb-2">
 		{#if children && expandable}
 			<Collapsible.Root
 				open={stepOpen}
@@ -113,19 +148,7 @@
 					class="flex w-full min-w-0 max-w-full cursor-pointer items-center gap-2 text-left"
 					style={summaryMinHeight > 0 ? `min-height: ${summaryMinHeight}px` : undefined}
 				>
-					<span class="flex min-w-0 flex-1 items-center gap-2">
-						{#if label}
-							<div class={cn('min-w-0 truncate', detail ? 'shrink-0' : 'flex-1')} title={label}>
-								{label}
-							</div>
-						{/if}
-						{#if detail}
-							{@render detail()}
-						{/if}
-					</span>
-					{#if trailing}
-						{@render trailing()}
-					{/if}
+					{@render summary()}
 				</Collapsible.Trigger>
 				<!-- forceMount 保留 bits-ui 控制的面板节点；内层按 stepOpen 由 Svelte 负责进出场。 -->
 				<Collapsible.Content forceMount class="min-w-0 max-w-full overflow-hidden">
@@ -144,19 +167,7 @@
 				class="flex min-w-0 max-w-full items-center gap-2"
 				style:min-height={summaryMinHeight > 0 ? `${summaryMinHeight}px` : undefined}
 			>
-				<span class="flex min-w-0 flex-1 items-center gap-2">
-					{#if label}
-						<div class={cn('min-w-0 truncate', detail ? 'shrink-0' : 'flex-1')} title={label}>
-							{label}
-						</div>
-					{/if}
-					{#if detail}
-						{@render detail()}
-					{/if}
-				</span>
-				{#if trailing}
-					{@render trailing()}
-				{/if}
+				{@render summary()}
 			</div>
 		{/if}
 	</div>

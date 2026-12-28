@@ -3,7 +3,7 @@
 	// 摘要行单行播报；展开后查看完整正文（Markdown 渲染入口由消息页传入）。
 	// 历史 assistant 正文现在是全文；若条目只带预览（旧记录），展开时按 seq 向后端取全文。
 	import type { Snippet } from 'svelte'
-	import { ChainOfThoughtStep } from '$kit/chain-of-thought/index.js'
+	import { ChainOfThoughtStep, type ChainRail } from '$kit/chain-of-thought/index.js'
 	import DetailBox from './detail_box.svelte'
 	import { EntryDetail } from './entry_detail.svelte.js'
 	import TextTicker from './text_ticker.svelte'
@@ -14,13 +14,13 @@
 		active,
 		children,
 		onloaddetail,
-		rail = true,
+		rail = 'none',
 	}: {
 		part: ChatTextPart
 		active: boolean
 		children?: Snippet<[string]>
 		onloaddetail?: ChatDetailLoader
-		rail?: boolean
+		rail?: ChainRail
 	} = $props()
 
 	// svelte-ignore state_referenced_locally

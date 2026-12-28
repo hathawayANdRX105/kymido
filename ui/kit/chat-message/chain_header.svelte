@@ -1,23 +1,17 @@
 <script lang="ts">
-	// 工作记录头部：
-	//   运行中——点阵 + 耗时；第二行显示当前 focus（最新进度就是 focus）。
-	//   完成后——第一行 goal 目标独占一行；第二行才是思考/工具/失败次数 + 耗时。
-	import { formatKey, t } from '$i18n/index.svelte.js'
+	// 工作记录头部：整块是折叠触发器，内部按行组合子组件，所有文字列与列表标题共用一条左对齐线。
+	//   运行中——行 1 点阵 +（无焦点时的兜底标签）+ 耗时；行 2 当前 focus（ChainHeaderProgress）。
+	//   完成后——行 1 goal 目标独占一行（ChainHeaderGoal）；行 2 统计 + 耗时（ChainHeaderStats）。
+	// goal 只在这里出现一次，展开列表里不再重复。
+	import { t } from '$i18n/index.svelte.js'
 	import { ChainOfThoughtHeader } from '$kit/chain-of-thought/index.js'
 	import { ThinkingMatrix } from '$kit/dot-matrix/index.js'
-	import { Icon, type IconName } from '$ui/icon/index.js'
-	import { ActivityIcon } from './activity/index.js'
-	import BlurLine from './blur_line.svelte'
-	import ChainSummary from './chain_summary.svelte'
-	import RollingNumber from './rolling_number.svelte'
-	import { chainPhaseOf, isChainPartActive, type ChainPart } from './chain_phase.js'
-	import {
-		activeFocus,
-		activityOfPart,
-		chainWorkCounts,
-		latestFocus,
-		type ChainWork,
-	} from './chain_work.js'
+	import ChainHeaderGoal from './chain_header_goal.svelte'
+	import ChainHeaderProgress from './chain_header_progress.svelte'
+	import ChainHeaderRow from './chain_header_row.svelte'
+	import ChainHeaderStats from './chain_header_stats.svelte'
+	import { chainPhaseOf, type ChainPart } from './chain_phase.js'
+	import { activeFocus, chainWorkCounts, latestFocus, type ChainWork } from './chain_work.js'
 	import type { ChatMessage } from './types.js'
 
 	let {
@@ -37,129 +31,50 @@
 	const streaming = $derived(message.status === 'streaming')
 	const counts = $derived(chainWorkCounts(work))
 	const focus = $derived(activeFocus(work) ?? latestFocus(work))
-	const activity = $derived(focus ? activityOfPart(focus.parts.at(-1)) : activityOfPart(latestPart ?? undefined))
 	const matrixPhase = $derived.by(() => {
 		const phase = chainPhaseOf(message)
 		if (phase !== 'blocked') return phase
 		return stalled ? 'blocked' : 'running'
 	})
-
-	type StatItem = { key: string; icon: IconName; value: number; label: string; tone?: string }
-	const stats = $derived.by(() => {
-		const items: StatItem[] = []
-		if (counts.reasoning > 0) {
-			items.push({
-				key: 'reasoning',
-				icon: 'brain',
-				value: counts.reasoning,
-				label: formatKey('kit.chat.think_count', { n: counts.reasoning }),
-			})
-		}
-		if (counts.tools > 0) {
-			items.push({
-				key: 'tool',
-				icon: 'wrench',
-				value: counts.tools,
-				label: formatKey('kit.chat.tool_count', { n: counts.tools }),
-			})
-		}
-		if (counts.failedTools > 0) {
-			items.push({
-				key: 'tool-failed',
-				icon: 'alert-circle',
-				value: counts.failedTools,
-				label: formatKey('kit.chat.tool_failed_count', { n: counts.failedTools }),
-				tone: 'text-destructive',
-			})
-		}
-		return items
-	})
-
-	const focusTitle = $derived(
-		focus ? (focus.kind === 'focus' ? focus.title || t('kit.chat.untitled_focus') : t('kit.chat.intro')) : '',
-	)
-	const showFallback = $derived(
-		!streaming && stats.length === 0 && !elapsedLabel && !work.goal,
-	)
+	const showFallback = $derived(!streaming && counts.reasoning + counts.tools === 0 && !elapsedLabel && !work.goal)
 	const showStreamingLabel = $derived(streaming && !focus && !latestPart && !work.goal)
 </script>
 
 <ChainOfThoughtHeader>
 	<span class="flex min-w-0 flex-1 flex-col gap-1 text-left text-sm">
 		{#if streaming}
-			<span class="flex min-w-0 items-center gap-2 leading-5">
-				<ThinkingMatrix
-					phase={matrixPhase}
-					active={streaming}
-					size={20}
-					dotSize={1.5}
-					speed={1.1}
-				/>
+			<ChainHeaderRow>
+				{#snippet leading()}
+					<ThinkingMatrix
+						phase={matrixPhase}
+						active={streaming}
+						size={20}
+						dotSize={1.5}
+						speed={1.1}
+					/>
+				{/snippet}
 				{#if showStreamingLabel}
 					<span class="shrink-0">{t('kit.chat.chain')}</span>
 				{/if}
-				{#if elapsedLabel}
-					<span class="ml-auto shrink-0 whitespace-nowrap tabular-nums">{elapsedLabel}</span>
-				{/if}
-			</span>
-			<span class="block min-w-0 leading-5" data-chain-progress>
-				{#if focus}
-					<span class="flex min-w-0 items-center gap-2">
-						{#if activity}
-							<ActivityIcon kind={activity} size={14} active />
-						{/if}
-						<Icon name="focus" size={14} class="size-3.5 shrink-0 text-muted-foreground/80" />
-						<span class="min-w-0 flex-1">
-							<BlurLine text={focusTitle} keyValue={focus.id} />
-						</span>
-						{#if focus.brief}
-							<span class="min-w-0 max-w-[45%] shrink-0 truncate text-muted-foreground" title={focus.brief}>
-								· {focus.brief}
-							</span>
-						{/if}
-					</span>
-				{:else if work.goal}
-					<span class="flex min-w-0 items-center gap-2">
-						<Icon name="goal" size={14} class="size-3.5 shrink-0 text-muted-foreground/80" />
-						<span class="min-w-0 flex-1">
-							<BlurLine text={work.goal.title || t('kit.chat.goal_label')} keyValue={work.goal.title} />
-						</span>
-					</span>
-				{:else if latestPart}
-					{#key latestPart.id}
-						<ChainSummary part={latestPart} active={isChainPartActive(message, latestPart)} />
-					{/key}
-				{/if}
-			</span>
-		{:else}
-			{#if work.goal}
-				<span class="flex min-w-0 items-center gap-2 leading-5" data-chain-goal title={work.goal.brief || work.goal.title}>
-					<Icon name="goal" size={16} class="size-4 shrink-0" />
-					<span class="min-w-0 flex-1 break-words">{work.goal.title || t('kit.chat.goal_label')}</span>
-				</span>
-			{:else if showFallback}
-				<span class="block leading-5">{t('kit.chat.chain')}</span>
-			{/if}
-			{#if stats.length > 0 || elapsedLabel}
-				<span class="flex min-w-0 items-center gap-2 leading-5" data-chain-secondary>
-					{#each stats as stat, index (stat.key)}
-						{#if index > 0}
-							<span class="shrink-0" aria-hidden="true">·</span>
-						{/if}
-						<span class="flex shrink-0 items-center gap-1" data-chain-stats>
-							<Icon
-								name={stat.icon}
-								size={16}
-								class="size-4 {stat.tone ?? 'text-muted-foreground/80'}"
-							/>
-							<RollingNumber value={stat.value} label={stat.label} class={stat.tone} />
-						</span>
-					{/each}
+				{#snippet trailing()}
 					{#if elapsedLabel}
-						<span class="ml-auto shrink-0 whitespace-nowrap tabular-nums">{elapsedLabel}</span>
+						<span class="whitespace-nowrap tabular-nums">{elapsedLabel}</span>
 					{/if}
-				</span>
+				{/snippet}
+			</ChainHeaderRow>
+			<span class="block min-w-0" data-chain-progress>
+				<ChainHeaderProgress {message} {focus} goal={work.goal} {latestPart} />
+			</span>
+		{:else if work.goal}
+			<ChainHeaderGoal goal={work.goal} />
+			<ChainHeaderStats {work} {elapsedLabel} />
+		{:else}
+			{#if showFallback}
+				<ChainHeaderRow gutter>
+					<span>{t('kit.chat.chain')}</span>
+				</ChainHeaderRow>
 			{/if}
+			<ChainHeaderStats {work} {elapsedLabel} />
 		{/if}
 	</span>
 </ChainOfThoughtHeader>
