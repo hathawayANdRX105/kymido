@@ -43,21 +43,18 @@ _LOGGER = logging.getLogger(__name__)
 DEFAULT_MAX_ROUNDS = 12
 
 def load_compaction_system(path: Path | None = None) -> str:
-    """压缩内部会话的 system 提示。
+    """内部压缩会话的 system 提示：prompts/compaction/session_system.md。
 
-    首选 SkillOpt 的可训练参数：prompts/compaction/skill.md（改这份 = 改压缩
-    指导，不回代码里写死）；key 缺失或为空时退回内置最小提示，保证压缩链路还能跑。
-    可选 `path` 覆盖（测试用外部文件）。
+    这份文档只在手动开启内部会话（compaction_session_enabled）时使用；
+    生产默认的单发压缩用 stage3/stage5 的 system。key 缺失或为空时退回内置
+    最小提示，保证压缩链路还能跑。可选 `path` 覆盖（外部文件实验）。
     """
     fallback = prompt_registry.text("compaction/fallback_system")
     try:
-        text = prompt_registry.text("compaction/skill") if path is None else path.read_text(encoding="utf-8").strip()
+        text = prompt_registry.text("compaction/session_system") if path is None else path.read_text(encoding="utf-8").strip()
     except (KeyError, OSError):
         return fallback
     return text.strip() or fallback
-
-# 兼容旧名（测试/调用方可能引用 COMPACTION_SYSTEM）：启动时读一次技能文档。
-COMPACTION_SYSTEM = load_compaction_system()
 
 
 @dataclass(frozen=True, slots=True)

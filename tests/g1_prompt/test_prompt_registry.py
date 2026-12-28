@@ -31,7 +31,7 @@ REQUIRED_KEYS = {
     "tools/write",
     "tools/bash",
     "tools/pwsh",
-    "compaction/skill",
+    "compaction/session_system",
     "compaction/fallback_system",
     "compaction/persists_note",
     "compaction/authority_note",

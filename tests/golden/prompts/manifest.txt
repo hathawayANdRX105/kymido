@@ -6,7 +6,7 @@ compaction/persists_note
 compaction/prior_block
 compaction/session_rewrite
 compaction/session_summarize
-compaction/skill
+compaction/session_system
 compaction/stage3_instruction
 compaction/stage3_system
 compaction/stage5_instruction
