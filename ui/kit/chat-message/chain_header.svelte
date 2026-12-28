@@ -1,7 +1,7 @@
 <script lang="ts">
 	// 工作记录头部：
 	//   运行中——点阵 + 耗时；第二行显示当前 focus（最新进度就是 focus）。
-	//   完成后——goal 标题 + 思考/工具/失败次数 + 耗时（统计只在完成后出现）。
+	//   完成后——第一行 goal 目标独占一行；第二行才是思考/工具/失败次数 + 耗时。
 	import { formatKey, t } from '$i18n/index.svelte.js'
 	import { ChainOfThoughtHeader } from '$kit/chain-of-thought/index.js'
 	import { ThinkingMatrix } from '$kit/dot-matrix/index.js'
@@ -86,8 +86,8 @@
 
 <ChainOfThoughtHeader>
 	<span class="flex min-w-0 flex-1 flex-col gap-1 text-left text-sm">
-		<span class="flex min-w-0 items-center gap-2 leading-5">
-			{#if streaming}
+		{#if streaming}
+			<span class="flex min-w-0 items-center gap-2 leading-5">
 				<ThinkingMatrix
 					phase={matrixPhase}
 					active={streaming}
@@ -98,36 +98,11 @@
 				{#if showStreamingLabel}
 					<span class="shrink-0">{t('kit.chat.chain')}</span>
 				{/if}
-			{:else}
-				{#if work.goal}
-					<span class="flex min-w-0 items-center gap-1" data-chain-goal title={work.goal.brief || work.goal.title}>
-						<Icon name="goal" size={16} class="size-4 shrink-0" />
-						<span class="min-w-0 truncate">{work.goal.title || t('kit.chat.goal_label')}</span>
-					</span>
+				{#if elapsedLabel}
+					<span class="ml-auto shrink-0 whitespace-nowrap tabular-nums">{elapsedLabel}</span>
 				{/if}
-				{#each stats as stat, index (stat.key)}
-					{#if index > 0 || work.goal}
-						<span class="shrink-0" aria-hidden="true">·</span>
-					{/if}
-					<span class="flex shrink-0 items-center gap-1" data-chain-stats>
-						<Icon
-							name={stat.icon}
-							size={16}
-							class="size-4 {stat.tone ?? 'text-muted-foreground/80'}"
-						/>
-						<RollingNumber value={stat.value} label={stat.label} class={stat.tone} />
-					</span>
-				{/each}
-				{#if showFallback}
-					<span class="shrink-0">{t('kit.chat.chain')}</span>
-				{/if}
-			{/if}
-			{#if elapsedLabel}
-				<span class="ml-auto shrink-0 whitespace-nowrap tabular-nums">{elapsedLabel}</span>
-			{/if}
-		</span>
-		{#if streaming}
-			<span class="block min-w-0 truncate leading-5" data-chain-progress>
+			</span>
+			<span class="block min-w-0 leading-5" data-chain-progress>
 				{#if focus}
 					<span class="flex min-w-0 items-center gap-2">
 						{#if activity}
@@ -156,6 +131,35 @@
 					{/key}
 				{/if}
 			</span>
+		{:else}
+			{#if work.goal}
+				<span class="flex min-w-0 items-center gap-2 leading-5" data-chain-goal title={work.goal.brief || work.goal.title}>
+					<Icon name="goal" size={16} class="size-4 shrink-0" />
+					<span class="min-w-0 flex-1 break-words">{work.goal.title || t('kit.chat.goal_label')}</span>
+				</span>
+			{:else if showFallback}
+				<span class="block leading-5">{t('kit.chat.chain')}</span>
+			{/if}
+			{#if stats.length > 0 || elapsedLabel}
+				<span class="flex min-w-0 items-center gap-2 leading-5" data-chain-secondary>
+					{#each stats as stat, index (stat.key)}
+						{#if index > 0}
+							<span class="shrink-0" aria-hidden="true">·</span>
+						{/if}
+						<span class="flex shrink-0 items-center gap-1" data-chain-stats>
+							<Icon
+								name={stat.icon}
+								size={16}
+								class="size-4 {stat.tone ?? 'text-muted-foreground/80'}"
+							/>
+							<RollingNumber value={stat.value} label={stat.label} class={stat.tone} />
+						</span>
+					{/each}
+					{#if elapsedLabel}
+						<span class="ml-auto shrink-0 whitespace-nowrap tabular-nums">{elapsedLabel}</span>
+					{/if}
+				</span>
+			{/if}
 		{/if}
 	</span>
 </ChainOfThoughtHeader>

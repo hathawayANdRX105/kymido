@@ -26,6 +26,8 @@
 		expandable?: boolean
 		/** 左侧竖直导轨；嵌套在焦点组里的步骤传 false，避免双导轨。 */
 		rail?: boolean
+		/** 摘要行最小高度（px）；设置后图标按该行垂直居中。 */
+		summaryMinHeight?: number
 		class?: string
 		delay?: number
 		/** 本步骤开合变化通知；展开时按需取全文用。 */
@@ -42,6 +44,7 @@
 		defaultOpen = false,
 		expandable = true,
 		rail = true,
+		summaryMinHeight = 0,
 		class: className,
 		delay,
 		onOpenChange,
@@ -73,6 +76,8 @@
 
 	const reduceMotion =
 		typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
+	// 默认摘要行是 20px 行高（图标上移 2px）；设了最小高度时按该高度居中。
+	const iconTop = $derived(summaryMinHeight > 0 ? Math.max(0, (summaryMinHeight - 16) / 2) : 2)
 </script>
 
 <div
@@ -85,7 +90,7 @@
 	)}
 	{...restProps}
 >
-	<div class="relative mt-0.5 flex size-4 shrink-0 justify-center">
+	<div class="relative flex size-4 shrink-0 justify-center" style:margin-top="{iconTop}px">
 		<Icon name={icon} size={16} class="size-4" solid={stepOpen} />
 		{#if rail}
 			<div class="bg-border absolute top-7 bottom-0 left-1/2 -mx-px w-px"></div>
@@ -106,6 +111,7 @@
 				     的摘要行布局。 -->
 				<Collapsible.Trigger
 					class="flex w-full min-w-0 max-w-full cursor-pointer items-center gap-2 text-left"
+					style={summaryMinHeight > 0 ? `min-height: ${summaryMinHeight}px` : undefined}
 				>
 					<span class="flex min-w-0 flex-1 items-center gap-2">
 						{#if label}
@@ -134,7 +140,10 @@
 				</Collapsible.Content>
 			</Collapsible.Root>
 		{:else}
-			<div class="flex min-w-0 max-w-full items-center gap-2">
+			<div
+				class="flex min-w-0 max-w-full items-center gap-2"
+				style:min-height={summaryMinHeight > 0 ? `${summaryMinHeight}px` : undefined}
+			>
 				<span class="flex min-w-0 flex-1 items-center gap-2">
 					{#if label}
 						<div class={cn('min-w-0 truncate', detail ? 'shrink-0' : 'flex-1')} title={label}>

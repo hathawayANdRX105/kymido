@@ -176,6 +176,7 @@ describe('独特工具图标与条目', () => {
 		const done = render(ChainGroupHost, { props: { group: doneWork.groups[0]!, streaming: false } })
 		expect(done.body).toContain('搜索')
 		expect(done.body).not.toContain('data-entry-kind')
+		expect(done.body).not.toContain('data-group-trailing')
 	})
 
 	it('help / context / session_history 与 goal 状态条目各有自己的条目类型标记', () => {
@@ -201,6 +202,34 @@ describe('活动指示动画图标', () => {
 		expect(render(ActivityIcon, { props: { kind: 'searching' } }).body).toContain('searching-radar')
 		expect(render(ActivityIcon, { props: { kind: 'writing' } }).body).toContain('writing-lines')
 		expect(render(ActivityIcon, { props: { kind: 'coding' } }).body).toContain('coding-brackets')
+	})
+})
+
+describe('完成后头部布局', () => {
+	it('goal 独占第一行，统计与耗时在第二行', () => {
+		const message: ChatMessage = {
+			id: 'a3',
+			role: 'assistant',
+			text: '',
+			status: 'done',
+			elapsedMs: 38_000,
+			parts: [
+				tool('g0', 'goal', '{"action":"set","title":"修登录超时"}'),
+				reasoning('r1'),
+				tool('t1', 'read', '{"path":"a.ts"}', 'completed', 'read'),
+			],
+		}
+		const { body } = render(AssistantMessage, { props: { message } })
+		const goalStart = body.indexOf('data-chain-goal')
+		const secondaryStart = body.indexOf('data-chain-secondary')
+		expect(goalStart).toBeGreaterThan(-1)
+		expect(secondaryStart).toBeGreaterThan(goalStart)
+		const goalRow = body.slice(goalStart, secondaryStart)
+		expect(goalRow).toContain('修登录超时')
+		expect(goalRow).not.toContain('data-chain-stats')
+		const secondaryRow = body.slice(secondaryStart)
+		expect(secondaryRow).toContain('data-chain-stats')
+		expect(secondaryRow).toContain('38')
 	})
 })
 
