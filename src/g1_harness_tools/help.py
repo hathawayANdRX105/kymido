@@ -19,8 +19,8 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from g0_core.harness_types.prompt_contract import PromptCatalog
 from g0_core.harness_types.tool_contract import Call, Env, Kind, Parameters, Property, Result, Risk, Tool, ToolError
-from g1_prompt import registry as prompt_registry
 from g1_harness_tools.common.args import ArgsError, arg_string, parse_args
 from g1_harness_tools.common.results import make_result
 
@@ -45,10 +45,6 @@ class HelpTool:
     """列出可用工具（list）与查询单个工具的用法（query）；常驻，不走门控。"""
 
     name = HELP_NAME
-    @property
-    def description(self) -> str:
-        """工具描述（prompts/tools/help.md，取用时读缓存，reload 生效）。"""
-        return prompt_registry.text("tools/help")
     risk = Risk.READ
     parameters = Parameters(
         properties=(
@@ -59,9 +55,15 @@ class HelpTool:
         required=(),
     )
 
-    def __init__(self) -> None:
-        """初始为空工具表；bind 之后才知道本轮能用什么。"""
+    def __init__(self, *, prompts: PromptCatalog) -> None:
+        """初始为空工具表（bind 后才知道本轮能用什么）；`prompts` 是注入的提示目录。"""
         self._tools: tuple[Tool, ...] = ()
+        self._prompts = prompts
+
+    @property
+    def description(self) -> str:
+        """工具描述（构造注入的 catalog，prompts/tools/help.md，取用时读、reload 生效）。"""
+        return self._prompts.text("tools/help")
 
     def bind(self, tools: Sequence[Tool]) -> None:
         """agent loop 每 turn 组好 sent_tools 后调用：help 以这一轮真正可用的工具为准。"""

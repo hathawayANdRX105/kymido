@@ -11,14 +11,14 @@ from collections.abc import Sequence
 
 from g0_core.harness_types.model_contract import Model, ModelCallError, Request
 from g0_core.harness_types.record import Control, Input, Record, Summary
-from g1_prompt import registry as prompt_registry
+from g0_core.harness_types.prompt_contract import PromptCatalog
 
 from . import stage0_checkpoint as checkpoint
 
 
 
 
-def rewrite(model: Model, history: Sequence[Record], control: Control) -> Summary | None:
+def rewrite(model: Model, history: Sequence[Record], control: Control, *, prompts: PromptCatalog) -> Summary | None:
     """把可见历史整体重写入一份检查点；没有可见内容或调用失败返回 None。"""
     from_index = checkpoint.visible_start(history)
     to_index = len(history)
@@ -26,14 +26,14 @@ def rewrite(model: Model, history: Sequence[Record], control: Control) -> Summar
         return None
 
     rendered = checkpoint.render_for_summary(history, from_index, to_index)
-    prompt = f"{prompt_registry.text('compaction/stage5_instruction')}\n\nConversation:\n{rendered}"
+    prompt = f"{prompts.text('compaction/stage5_instruction')}\n\nConversation:\n{rendered}"
 
     single = [Record(id=1, parent_id=None, turn_id=0, part=Input(prompt))]
     try:
         response = model.request(
             Request(
                 history=single,
-                system=prompt_registry.text("compaction/stage5_system"),
+                system=prompts.text("compaction/stage5_system"),
                 tools=(),
                 sink=None,
                 request_config=control.model_config,

@@ -6,7 +6,7 @@ import pytest
 
 from g0_core.harness_types.record import Input, Record
 from g1_prompt import Prompt, PromptRenderError, default_text
-from g1_state import View
+from g0_core.harness_types.state import View
 
 
 def _view(records: list[Record]) -> View:

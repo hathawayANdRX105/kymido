@@ -9,6 +9,7 @@ from g0_core.harness_types.tool_contract import Call, Result
 from g1_harness_storage import Storage
 from g1_harness_tools.assembly.gating import FLAG_COMPACTED, ToolGate
 from g1_harness_tools.session_history import SESSION_HISTORY_NAME, SessionHistoryTool, entry_one_line
+from g1_prompt import registry as prompt_registry
 
 SUMMARY_TEXT = "Objective\nfix the login bug\n\nCompleted\n- read notes.md\n- ran the test\n\nNext Move\n1. patch it"
 
@@ -36,7 +37,7 @@ def _history() -> list[Record]:
 
 def _tool(history: list[Record] | None = None) -> SessionHistoryTool:
     """构造工具实例（历史来自内存记录）。"""
-    return SessionHistoryTool(lambda: history if history is not None else _history())
+    return SessionHistoryTool(lambda: history if history is not None else _history(), prompts=prompt_registry)
 
 
 def test_overview_outlines_the_latest_summary_text() -> None:
@@ -157,7 +158,7 @@ def test_session_history_against_real_storage(tmp_path) -> None:
             Record(id=3, parent_id=2, turn_id=2, part=Input("in two")),
         ]
         storage.append_turn(7, records)
-        tool = SessionHistoryTool(lambda: storage.load_history(7))
+        tool = SessionHistoryTool(lambda: storage.load_history(7), prompts=prompt_registry)
         result = tool.invoke(_call("read", seq=2), None)  # type: ignore[arg-type]
         assert result.failed is False
         assert "[seq=2] assistant" in result.output

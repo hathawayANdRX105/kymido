@@ -11,11 +11,10 @@ kymido 是一个手机上的 harness 项目。你在手机上打开网页，就�
 | 层 | 模块 | 职责 |
 |----|------|------|
 | g0 | `src/g0_core/` | 基础设施与共享契约：`core.py`（错误码）、`config.py`、`db.py`、`dto.py`、`catalog_types.py`、`json_values.py`、`timestamps.py`、`secrets.py`、`row_values.py`、`text.py`、`migration.py`、`harness_types/`（Model/Tool/Record/Context/ModelFactory）与 `http/`（路由、鉴权中间件、错误信封、应用装配） |
-| g1 | `src/g1_state/` | 会话记录的只读投影（Reducer / View） |
-| g1 | `src/g1_prompt/` | 系统提示契约（默认文本、动态渲染）与面向模型的英文提示：`registry.py` 注册表 + `prompts/`（system / reminders / tools / compaction 四组 .md，i18n 模式，key=文件路径） |
+| g1 | `src/g1_prompt/` | 系统提示契约（默认文本、动态渲染）与面向模型的英文提示：`registry.py` 注册表 + `prompts/`（system / reminders / tools / compaction 四组 .md，i18n 模式，key=文件路径）+ `PromptCatalog` 的实现（g0 契约，由消费方注入） |
 | g1 | `src/g1_harness_context/` | 上下文压缩五阶段（S0–S5） |
 | g1 | `src/g1_harness_storage/` | 会话存储（SQLite，schema v12，含 checkpoint / 分支 / 分叉 / 归档 / 声明分段 / 内部转录 / 结构化上下文 section） |
-| g1 | `src/g1_harness_tools/` | 内置工具：`read` / `write` / `grep` / `shell`、`goal` / `context` / `session_history` / `help`（描述取自 `g1_prompt` 注册表）；`PlatformProfile` / `UsagePreset` / 工具集构建 |
+| g1 | `src/g1_harness_tools/` | 内置工具：`read` / `write` / `grep` / `shell`、`goal` / `context` / `session_history` / `help`（描述由 `PromptCatalog` 构造注入，工具内不持有文本）；`PlatformProfile` / `UsagePreset` / 工具集构建 |
 | g1 | `src/g1_model_request/` | 模型请求：请求编码、SSE 解析、协议 codec、选路 `routing.py`、协议转发 `forward.py`、上游端点 `upstream.py` |
 | g2 | `src/g2_harness_runtime/` | Agent 状态机、完成协议、工具调度与拦截 pipeline、checkpointing、Scheduler、Host Runtime、workspace |
 | g2 | `src/g2_model/` | 模型管理面：渠道、公开模型、routing 校验、目录投影、探活、用量、monitor |
@@ -27,8 +26,8 @@ kymido 是一个手机上的 harness 项目。你在手机上打开网页，就�
 
 依赖规则：
 
-- `g0_core` 是最底层框架与共享契约，不反向依赖业务包。
-- `g1_*` 只依赖 `g0_*`。
+- `g0_core` 是最底层框架与共享契约，不反向依赖业务包。记录流的只读投影（`View` / `Reducer`）也在 `g0_core.harness_types.state`——它是 g1/g2 的共享词汇表，不单开模块。
+- `g1_*` 只依赖 `g0_*`。文本与状态这类共享物都以 g0 契约表达（`PromptCatalog`、`state`），由消费方组装时注入。**已知例外**：`g1_model_request.history_messages` 直接 import `g1_harness_context` 的 4 个压缩辅助函数（`view_plan` 等）——待改成 `Request` 带组装好的视图函数（g2 注入），单独处理。
 - `g2_*` 可依赖 `g1_*` / `g0_*`，不依赖 `g3_*` 或 `mobile`。
 - `g3_*` 可依赖 `g2_*` / `g1_*` / `g0_*`，不依赖 `mobile`。
 - `mobile` 依赖其余模块并负责全部装配。

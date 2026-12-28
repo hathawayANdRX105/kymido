@@ -33,8 +33,8 @@ from g0_core.harness_types.record import (
     ToolResultPart,
     TurnEnd,
 )
+from g0_core.harness_types.prompt_contract import PromptCatalog
 from g0_core.harness_types.tool_contract import Call, Env, Kind, Parameters, Property, Result, Risk, ToolError
-from g1_prompt import registry as prompt_registry
 from g1_harness_tools.common.args import ArgsError, arg_integer, arg_string, parse_args
 from g1_harness_tools.common.results import make_result
 
@@ -190,10 +190,6 @@ class SessionHistoryTool:
     """按 seq 查回历史的只读查询工具（ToolGate 条件解锁）。"""
 
     name = SESSION_HISTORY_NAME
-    @property
-    def description(self) -> str:
-        """工具描述（prompts/tools/session_history.md，取用时读缓存，reload 生效）。"""
-        return prompt_registry.text("tools/session_history")
     risk = Risk.READ
     parameters = Parameters(
         properties=(
@@ -207,9 +203,15 @@ class SessionHistoryTool:
         required=("action",),
     )
 
-    def __init__(self, history: Callable[[], list[Record]]) -> None:
-        """`history()` 返回当前活动路径的记录（含 Summary 检查点）。"""
+    def __init__(self, history: Callable[[], list[Record]], *, prompts: PromptCatalog) -> None:
+        """`history()` 返回当前活动路径的记录（含 Summary 检查点）；`prompts` 为构造时注入的提示目录。"""
         self._history = history
+        self._prompts = prompts
+
+    @property
+    def description(self) -> str:
+        """工具描述（构造注入的 catalog，prompts/tools/session_history.md，取用时读、reload 生效）。"""
+        return self._prompts.text("tools/session_history")
 
     # ---- action ----
     def _action_summary(self, args: dict[str, object]) -> str:

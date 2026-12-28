@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import threading
 
+from g0_core.harness_types.prompt_contract import PromptCatalog
 from g0_core.harness_types.tool_contract import (
     Call,
     Env,
@@ -14,7 +15,6 @@ from g0_core.harness_types.tool_contract import (
     Result,
     Risk,
 )
-from g1_prompt import registry as prompt_registry
 
 from ..read import file_version, line_range, stream as read_stream
 from ..read.line_range import RangeError
@@ -59,12 +59,17 @@ STREAM_THRESHOLD = 4 * 1024 * 1024
 class WriteTool:
     """write 工具实现：hash 校验的全文/行块替换 + 原子落盘。"""
     name = "write"
-    @property
-    def description(self) -> str:
-        """工具描述（prompts/tools/write.md，取用时读缓存，reload 生效）。"""
-        return prompt_registry.text("tools/write")
     risk = Risk.WRITE
     parameters = PARAMETERS
+
+    def __init__(self, *, prompts: PromptCatalog) -> None:
+        """`prompts` 是构造时注入的提示目录（消费端装配时传入，见 PromptCatalog）。"""
+        self._prompts = prompts
+
+    @property
+    def description(self) -> str:
+        """工具描述（构造注入的 catalog，prompts/tools/write.md，取用时读、reload 生效）。"""
+        return self._prompts.text("tools/write")
 
     def invoke(self, call: Call, env: Env) -> Result:
         """执行 write 并把参数/文件/边界错误转成 failed 结果。"""
@@ -275,4 +280,4 @@ def _unlink_quiet(path: str) -> None:
         pass
 
 
-tool = WriteTool()
+# 单例已删除：描述由消费端注入的 PromptCatalog 提供（见 assembly.builder）。

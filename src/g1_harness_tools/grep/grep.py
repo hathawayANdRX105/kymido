@@ -38,10 +38,11 @@ from g0_core.harness_types.tool_contract import (
     Result,
     Risk,
 )
-from g1_prompt import registry as prompt_registry
+from g0_core.harness_types.prompt_contract import PromptCatalog
 
 from ..common.args import arg_boolean, arg_integer, arg_string
 from ..common.paths import OutsideCwd, resolve_in_cwd
+from g0_core.harness_types.prompt_contract import PromptCatalog
 from ..common.results import make_result
 
 
@@ -539,12 +540,17 @@ def _run_python(root: str, base: str, opts: _Options, deadline: float) -> _Outpu
 class GrepTool:
     """grep 工具实现：rg 快路径优先，回退纯 Python 走查。"""
     name = "grep"
-    @property
-    def description(self) -> str:
-        """工具描述（prompts/tools/grep.md，取用时读缓存，reload 生效）。"""
-        return prompt_registry.text("tools/grep")
     risk = Risk.READ
     parameters = PARAMETERS
+
+    def __init__(self, *, prompts: PromptCatalog) -> None:
+        """`prompts` 是构造时注入的提示目录（消费端装配时传入，见 PromptCatalog）。"""
+        self._prompts = prompts
+
+    @property
+    def description(self) -> str:
+        """工具描述（构造注入的 catalog，prompts/tools/grep.md，取用时读、reload 生效）。"""
+        return self._prompts.text("tools/grep")
 
     def invoke(self, call: Call, env: Env) -> Result:
         """执行 grep 并把参数/边界错误转成 failed 结果。"""
@@ -651,4 +657,4 @@ def _parse_call(call: Call) -> dict[str, object]:
     return value
 
 
-tool = GrepTool()
+# 单例已删除：描述由消费端注入的 PromptCatalog 提供（见 assembly.builder）。

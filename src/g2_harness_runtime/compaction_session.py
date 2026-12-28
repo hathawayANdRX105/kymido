@@ -175,7 +175,7 @@ def run(
     # [focus=K] 校验口径：声明段里出现过的焦点 id（goal 行 focus_id=None）。
     focus_ids = tuple(sorted({d.focus_id for d in declared if d.focus_id is not None}))
     session_tools = CompactionSessionTools(state, history[from_index:to_index], compactable_until, declared, focus_ids)
-    tools = build_inner_tools(session_tools)
+    tools = build_inner_tools(session_tools, prompts=prompt_registry)
     tool_by_name: dict[str, Tool] = {tool.name: tool for tool in tools}
 
     # 上一份检查点的定稿（若有）：跨压缩续写的基线（prior handoff context）。

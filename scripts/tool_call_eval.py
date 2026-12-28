@@ -33,10 +33,11 @@ from g1_harness_tools.context.state import CompactionSessionTools, CompactionSta
 from g1_harness_tools.context.tools import build_inner_tools  # noqa: E402
 from g1_harness_tools.goal import GoalTool  # noqa: E402
 from g1_harness_tools.help import HelpTool  # noqa: E402
-from g1_harness_tools.read.read import tool as read_tool  # noqa: E402
+from g1_harness_tools.read.read import ReadTool  # noqa: E402
 from g1_harness_tools.session_history import SessionHistoryTool  # noqa: E402
 from g1_model_request.history_messages import build_tools  # noqa: E402
 from g1_model_request.openai_model import OpenAiConfig, OpenAiModel  # noqa: E402
+from g1_prompt import registry as prompt_registry  # noqa: E402
 from g2_harness_runtime.tool_dispatch import clean_arguments, validate_arguments  # noqa: E402
 
 
@@ -85,17 +86,17 @@ def _fixture(seed_goal: bool = True):
     storage.append_turn(1, records)
     summary_text = "Objective\nfix the login timeout\n\nCompleted\n- read src/auth/client.py\n\nNext Move\n1. patch the timeout"
     history = records + [Record(id=4, parent_id=3, turn_id=2, part=Summary(until=3, text=summary_text))]
-    goal = GoalTool(storage, 1, extend_max=20)
+    goal = GoalTool(storage, 1, extend_max=20, prompts=prompt_registry)
     if seed_goal:
         goal.invoke(Call(id="seed1", name="goal", arguments='{"action":"set","title":"fix the login timeout"}'), Env("."))
         goal.invoke(Call(id="seed2", name="goal", arguments='{"action":"focus_next","title":"read the auth client"}'), Env("."))
     session_tools = CompactionSessionTools(CompactionState(), history, 4)
-    (context_tool,) = build_inner_tools(session_tools)
+    (context_tool,) = build_inner_tools(session_tools, prompts=prompt_registry)
     session_tools.state.sections["objective"] = __import__(
         "g1_harness_tools.context.state", fromlist=["SectionDraft"]
     ).SectionDraft(section="objective", text="fix the login timeout")
-    help_tool = HelpTool()
-    tools: tuple[Tool, ...] = (goal, SessionHistoryTool(lambda: history), context_tool, help_tool, read_tool)
+    help_tool = HelpTool(prompts=prompt_registry)
+    tools: tuple[Tool, ...] = (goal, SessionHistoryTool(lambda: history, prompts=prompt_registry), context_tool, help_tool, ReadTool(prompts=prompt_registry))
     help_tool.bind(tools)
     return storage, tools, session_tools
 

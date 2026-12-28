@@ -38,6 +38,7 @@ from g1_harness_storage import Storage  # noqa: E402
 from g1_harness_tools.session_history import SessionHistoryTool  # noqa: E402
 from g2_harness_runtime.agent_loop import Agent, _load_declared_segments  # noqa: E402
 from g2_harness_runtime.middleware.contract import CallContext  # noqa: E402
+from g1_prompt import registry as prompt_registry
 
 
 # ---- 最小 OpenAI 兼容 client（stdlib urllib，接 g0_core 的 Model 协议） ----
@@ -166,7 +167,7 @@ def main() -> int:
         from g1_harness_tools.goal import GOAL_NAME, GoalTool
         from g2_harness_runtime.tool_dispatch import dispatch
 
-        goal = GoalTool(storage, 1)
+        goal = GoalTool(storage, 1, prompts=prompt_registry)
         env = Env(cwd=".")
         print("== goal 声明（经 dispatch，记录进会话库）==")
 
@@ -238,13 +239,13 @@ def main() -> int:
         original_rewrite = _STAGE_HANDLERS[Stage.AUTO_COMPACT]
         original_summarize = _STAGE_HANDLERS[Stage.MICROCOMPACT]
 
-        def hook_summarize(model_arg, history, options, control, session_runner=None):
+        def hook_summarize(model_arg, history, options, control, session_runner=None, prompts=None):
             print("  [stage] S3 microcompact -> 内部会话")
-            return original_summarize(model_arg, history, options, control, session_runner)
+            return original_summarize(model_arg, history, options, control, session_runner, prompts)
 
-        def hook_rewrite(model_arg, history, options, control, session_runner=None):
+        def hook_rewrite(model_arg, history, options, control, session_runner=None, prompts=None):
             print("  [stage] S5 auto compact -> 内部会话")
-            return original_rewrite(model_arg, history, options, control, session_runner)
+            return original_rewrite(model_arg, history, options, control, session_runner, prompts)
 
         _STAGE_HANDLERS[Stage.MICROCOMPACT] = hook_summarize
         _STAGE_HANDLERS[Stage.AUTO_COMPACT] = hook_rewrite
@@ -260,6 +261,7 @@ def main() -> int:
                 control=Control(),
                 append=agent.append,
                 session_runner=agent._compaction_session_runner(),
+                prompts=prompt_registry,
             )
         finally:
             cs.run = original_run  # type: ignore[assignment]
@@ -298,7 +300,7 @@ def main() -> int:
             print(f"  focus#{d.focus_id} [{d.from_seq}, {d.to_seq}) {d.note[:70]}")
 
         print("== session_history overview（最新摘要原文的大纲）==")
-        history_tool = SessionHistoryTool(lambda: list(agent.records))
+        history_tool = SessionHistoryTool(lambda: list(agent.records), prompts=prompt_registry)
         overview = history_tool.invoke(Call(id="sh1", name="session_history", arguments='{"action": "summary"}'), env)
         print(overview.output)
         assert not overview.failed, "session_history overview 失败"

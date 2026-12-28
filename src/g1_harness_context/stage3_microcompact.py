@@ -11,19 +11,9 @@ from collections.abc import Sequence
 
 from g0_core.harness_types.model_contract import Model, ModelCallError, Request
 from g0_core.harness_types.record import Control, Input, Record, Summary
-from g1_prompt import registry as prompt_registry
+from g0_core.harness_types.prompt_contract import PromptCatalog
 
 from . import stage0_checkpoint as checkpoint
-
-def _summarize_system() -> str:
-    """压缩系统提示（prompts/compaction/stage3_system.md）。"""
-    return prompt_registry.text("compaction/stage3_system")
-
-
-def _instruction() -> str:
-    """压缩指令（prompts/compaction/stage3_instruction.md）。"""
-    return prompt_registry.text("compaction/stage3_instruction")
-
 
 def is_summary(record: Record) -> bool:
     """该记录是否是压缩检查点（Summary）。"""
@@ -36,6 +26,8 @@ def summarize(
     history: Sequence[Record],
     keep_tail_turns: int,
     control: Control,
+    *,
+    prompts: PromptCatalog,
 ) -> Summary | None:
     """对较早片段做摘要；没有可压缩内容或摘要失败返回 None。
 
@@ -53,16 +45,18 @@ def summarize(
     previous = checkpoint.last_summary(history)
     previous_in_range = any(is_summary(record) for record in history[from_index:cut])
     if previous is not None and not previous_in_range:
-        prompt = f"{_instruction()}\n\nPrevious summary:\n{previous.text}\n\nConversation segment:\n{rendered}"
+        instruction = prompts.text("compaction/stage3_instruction")
+        prompt = f"{instruction}\n\nPrevious summary:\n{previous.text}\n\nConversation segment:\n{rendered}"
     else:
-        prompt = f"{_instruction()}\n\nConversation segment:\n{rendered}"
+        instruction = prompts.text("compaction/stage3_instruction")
+        prompt = f"{instruction}\n\nConversation segment:\n{rendered}"
 
     single = [Record(id=1, parent_id=None, turn_id=0, part=Input(prompt))]
     try:
         response = model.request(
             Request(
                 history=single,
-                system=_summarize_system(),
+                system=prompts.text("compaction/stage3_system"),
                 tools=(),
                 sink=None,
                 request_config=control.model_config,

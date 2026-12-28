@@ -18,6 +18,7 @@ from g1_harness_tools.context.tools import build_inner_tools
 from g1_harness_tools.context.tool import CONTEXT_NAME, INNER_TOOL_NAMES
 from g2_harness_runtime import compaction_session
 from g1_harness_context.stage0_checkpoint import render_for_summary_anchored
+from g1_prompt import registry as prompt_registry
 
 
 class _ScriptModel:
@@ -56,7 +57,7 @@ def _history() -> list[Record]:
 def _tool(declared: tuple[DeclaredSegment, ...] = ()) -> object:
     """一个挂在 6 条历史上界的 context 工具。"""
     focus_ids = tuple(sorted({d.focus_id for d in declared if d.focus_id is not None}))
-    (tool,) = build_inner_tools(CompactionSessionTools(CompactionState(), _history(), 6, declared, focus_ids))
+    (tool,) = build_inner_tools(CompactionSessionTools(CompactionState(), _history(), 6, declared, focus_ids), prompts=prompt_registry)
     return tool
 
 

@@ -12,7 +12,7 @@ from g0_core.harness_types.tool_contract import (
     Risk,
 )
 
-from g1_prompt import registry as prompt_registry
+from g0_core.harness_types.prompt_contract import PromptCatalog
 from ..common.args import arg_string
 from ..common.results import make_result
 from .execute import Executable, HostOs, Interpreter, run_process
@@ -44,10 +44,10 @@ _PLATFORM_HINTS = {
 }
 
 
-def describe_bash(os_kind: HostOs, posix: bool) -> str:
-    """拼接当前主机和实际 shell 的使用提示。"""
+def describe_bash(prompts: PromptCatalog, os_kind: HostOs, posix: bool) -> str:
+    """拼接当前主机和实际 shell 的使用提示（描述文本由注入的 catalog 提供）。"""
     language = _LANGUAGE_POSIX if posix else _LANGUAGE_BASH
-    return f"{prompt_registry.text('tools/bash')} {language} {_PLATFORM_HINTS[os_kind]}"
+    return f"{prompts.text('tools/bash')} {language} {_PLATFORM_HINTS[os_kind]}"
 
 
 class BashTool:
@@ -56,14 +56,16 @@ class BashTool:
     risk = Risk.WRITE
     parameters = PARAMETERS
 
-    def __init__(self, shell: Executable) -> None:
+    def __init__(self, shell: Executable, *, prompts: PromptCatalog) -> None:
+        """`prompts` 是构造时注入的提示目录（消费端装配时传入，见 PromptCatalog）。"""
         self.shell = shell
-        self.description = prompt_registry.text("tools/bash")
+        self._prompts = prompts
+        self.description = prompts.text("tools/bash")
 
     def with_host(self, os_kind: HostOs) -> BashTool:
         """返回带当前主机描述的 BashTool 副本。"""
-        described = BashTool(self.shell)
-        described.description = describe_bash(os_kind, self.shell.interpreter is Interpreter.POSIX)
+        described = BashTool(self.shell, prompts=self._prompts)
+        described.description = describe_bash(self._prompts, os_kind, self.shell.interpreter is Interpreter.POSIX)
         return described
 
     def invoke(self, call: Call, env: Env) -> Result:
@@ -85,6 +87,6 @@ def _parse(call: Call) -> dict[str, object]:
     return value if isinstance(value, dict) else {}
 
 
-def tool_for(shell: Executable, os_kind: HostOs) -> BashTool:
+def tool_for(shell: Executable, os_kind: HostOs, *, prompts: PromptCatalog) -> BashTool:
     """按主机与解释器构造带正确描述的 BashTool。"""
-    return BashTool(shell).with_host(os_kind)
+    return BashTool(shell, prompts=prompts).with_host(os_kind)

@@ -42,7 +42,7 @@ from g1_harness_storage import Storage
 from g1_harness_storage.checkpoint.store import Query, Store as CheckpointStore
 from g1_harness_storage.checkpoint.types import Config as CheckpointConfig
 from g1_prompt import Prompt, PromptRenderError, default_text
-from g1_state import View as StateView
+from g0_core.harness_types.state import View as StateView
 from g2_harness_runtime import checkpointing
 from g2_harness_runtime.agent_loop import Agent, AgentError, _replace_record
 from g2_harness_runtime.completion import MAX_TRANSIENT_RETRIES

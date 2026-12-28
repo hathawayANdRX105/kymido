@@ -1,4 +1,4 @@
-"""g1_state：只读记录投影、归并语义与 View。"""
+"""g0_core.harness_types.state：只读记录投影、归并语义与 View。"""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from g0_core.harness_types.record import (
     Completed,
 )
 from g0_core.harness_types.tool_contract import Call, Result
-from g1_state import Reducer, View, current_turn_start, last_summary, reducer_of, visible_start
+from g0_core.harness_types.state import Reducer, View, current_turn_start, last_summary, reducer_of, visible_start
 
 
 def record(seq: int, part, parent: int | None = None, turn: int = 1) -> Record:

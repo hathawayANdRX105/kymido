@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 
 from . import registry as prompt_registry
 from g0_core.harness_types.record import Record, ToolCallPart
-from g1_state import View
+from g0_core.harness_types.state import View
 
 # 本文件不 import g1_harness_tools（g1 层内互相不依赖）：goal 工具名用字面量。
 _GOAL_TOOL = "goal"

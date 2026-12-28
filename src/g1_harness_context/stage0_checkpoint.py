@@ -21,9 +21,9 @@ from g0_core.harness_types.record import (
     TurnEnd,
 )
 from g0_core.harness_types.context_options import CHARS_PER_TOKEN
-from g1_state import current_turn_start as _state_current_turn_start
-from g1_state import last_summary as _state_last_summary
-from g1_state import visible_start as _state_visible_start
+from g0_core.harness_types.state import current_turn_start as _state_current_turn_start
+from g0_core.harness_types.state import last_summary as _state_last_summary
+from g0_core.harness_types.state import visible_start as _state_visible_start
 
 # 单条记录在摘要提示词里的最大字符数：工具输出最容易撑爆摘要请求。
 ENTRY_MAX_CHARS = 4_000

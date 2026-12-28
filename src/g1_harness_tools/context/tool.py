@@ -21,8 +21,8 @@ PRIOR HANDOFF CONTEXT，新摘要是在它基础上更新而不是从零开始�
 from __future__ import annotations
 
 
+from g0_core.harness_types.prompt_contract import PromptCatalog
 from g0_core.harness_types.tool_contract import Call, Env, Kind, Parameters, Property, Result, Risk, ToolError
-from g1_prompt import registry as prompt_registry
 from g1_harness_tools.common.args import ArgsError, arg_string, parse_args
 from g1_harness_tools.common.results import make_result
 
@@ -44,8 +44,8 @@ class CompactionTool:
 
     @property
     def description(self) -> str:
-        """工具描述（prompts/tools/context.md，取用时读缓存，reload 生效）。"""
-        return prompt_registry.text("tools/context")
+        """工具描述（构造注入的 catalog，prompts/tools/context.md，取用时读、reload 生效）。"""
+        return self._prompts.text("tools/context")
     risk = Risk.WRITE
     parameters = Parameters(
         properties=(
@@ -57,9 +57,10 @@ class CompactionTool:
         required=("action",),
     )
 
-    def __init__(self, session_tools) -> None:
-        """session_tools 是内部会话编排器构造的共享上下文（状态 + 校验）。"""
+    def __init__(self, session_tools, *, prompts: PromptCatalog) -> None:
+        """session_tools 是内部会话编排器构造的共享上下文（状态 + 校验）；`prompts` 是注入的提示目录。"""
         self._session_tools = session_tools
+        self._prompts = prompts
 
     # ---- Tool 契约 ----
     def invoke(self, call: Call, env: Env) -> Result:
@@ -91,6 +92,6 @@ class CompactionTool:
             return make_result(call, f"context failed: {exc}", failed=True)
 
 
-def build_inner_tools(session_tools) -> tuple["CompactionTool", ...]:
+def build_inner_tools(session_tools, *, prompts: PromptCatalog) -> tuple["CompactionTool", ...]:
     """内部会话的完整白名单工具表：一个权限面一个工具（`context` 写）。"""
-    return (CompactionTool(session_tools),)
+    return (CompactionTool(session_tools, prompts=prompts),)

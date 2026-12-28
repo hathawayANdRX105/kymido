@@ -9,9 +9,13 @@ import pytest
 from g0_core.harness_types.tool_contract import Call, Env
 from g1_harness_tools.grep.grep import (
     MAX_MATCHES_PER_FILE,
+    GrepTool,
     rg_executable,
-    tool,
 )
+from g1_prompt import registry as prompt_registry
+
+# 测试是消费端：与 builder 一样把注入的提示目录交给工具。
+tool = GrepTool(prompts=prompt_registry)
 
 
 def invoke(env: Env, arguments: str, call_id: str = "c1"):

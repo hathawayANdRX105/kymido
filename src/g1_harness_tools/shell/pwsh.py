@@ -14,7 +14,7 @@ from g0_core.harness_types.tool_contract import (
     Risk,
 )
 
-from g1_prompt import registry as prompt_registry
+from g0_core.harness_types.prompt_contract import PromptCatalog
 from ..common.args import arg_string
 from ..common.results import make_result
 from .execute import Executable, run_process
@@ -48,13 +48,15 @@ class PwshTool:
 
     @property
     def description(self) -> str:
-        """工具描述（prompts/tools/pwsh.md，取用时读缓存，reload 生效）。"""
-        return prompt_registry.text("tools/pwsh")
+        """工具描述（构造注入的 catalog，prompts/tools/pwsh.md，取用时读、reload 生效）。"""
+        return self._prompts.text("tools/pwsh")
     risk = Risk.WRITE
     parameters = PARAMETERS
 
-    def __init__(self, shell: Executable) -> None:
+    def __init__(self, shell: Executable, *, prompts: PromptCatalog) -> None:
+        """`prompts` 是构造时注入的提示目录（消费端装配时传入，见 PromptCatalog）。"""
         self.shell = shell
+        self._prompts = prompts
 
     def invoke(self, call: Call, env: Env) -> Result:
         """解析 command 参数并通过 PowerShell 在会话 cwd 里执行。"""

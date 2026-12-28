@@ -52,8 +52,9 @@ from g1_harness_storage.checkpoint.types import Origin
 from g1_harness_tools.assembly.gating import FLAG_COMPACTED, ToolsetSpec, resolve_turn_tools
 from g1_harness_tools.context.state import DeclaredSegment
 from g1_harness_tools.goal import GOAL_NAME, ITEM_FOCUS, ITEM_GOAL, ITEM_SWITCH, GoalTool, parse_segment_line
+from g1_prompt import registry as prompt_registry
 from g1_prompt import Prompt, history_compacted_note, goal_reminder
-from g1_state import View as StateView
+from g0_core.harness_types.state import View as StateView
 
 from . import checkpointing, compaction_session
 from .checkpointing import Frame as CheckpointFrame
@@ -589,6 +590,7 @@ class Agent:
                 control,
                 self.append,
                 session_runner=self._compaction_session_runner(),
+                prompts=prompt_registry,
             )
         except ModelCallError as exc:
             if exc.kind == "Cancelled":
@@ -642,7 +644,7 @@ class Agent:
             declared = _load_declared_segments(self.storage, self.id, from_index, to_index)
             # goal/focus 当前状态（goal 行 + focus 栈）：压缩时没完成的 goal/focus
             # 要在内部会话 prompt 里提醒模型带进交接（不能让压缩把未完成工作丢掉）。
-            goal_state = GoalTool(self.storage, self.id).list_text()
+            goal_state = GoalTool(self.storage, self.id, prompts=prompt_registry).list_text()
             # 转录出参：无论 commit 成败（含轮数耗尽 / commit 被拒 / 模型失败）都落库。
             transcript: list[Record] = []
             outcome = compaction_session.run(
@@ -724,6 +726,7 @@ class Agent:
             if compact_in_turn(
                 model, self.records, ctx.turn_id, self.context_options, control,
                 self.append, session_runner=self._compaction_session_runner(),
+                prompts=prompt_registry,
             ):
                 self._save_checkpoint(
                     CheckpointFrame(origin=Origin.UPDATE, turn_id=ctx.turn_id,
@@ -750,7 +753,7 @@ class Agent:
                 target_line = ""
                 if self.storage is not None:
                     try:
-                        goal_tool = GoalTool(self.storage, self.id)
+                        goal_tool = GoalTool(self.storage, self.id, prompts=prompt_registry)
                         recent = goal_tool.recent_focus_lines(20)
                         target_line = goal_tool.target_line()
                     except Exception:  # noqa: BLE001 - 提醒读不到目标/focus 不影响请求

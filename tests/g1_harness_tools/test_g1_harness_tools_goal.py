@@ -12,6 +12,7 @@ from g0_core.harness_types.record import Record
 from g0_core.harness_types.tool_contract import Call, Env
 from g1_harness_storage import Storage
 from g1_harness_tools.goal import GoalTool
+from g1_prompt import registry as prompt_registry
 
 
 def _call(action: str, **extra: object) -> Call:
@@ -45,7 +46,7 @@ def _seed_history(storage: Storage, agent_id: int, count: int) -> None:
 def test_target_set_done_lifecycle(storage: Storage) -> None:
     """set → done 生命周期；已有 active target 时 set 被拒；done 后可再 set。"""
     _seed_history(storage, 1, 4)
-    tool = GoalTool(storage, 1)
+    tool = GoalTool(storage, 1, prompts=prompt_registry)
     env = Env(cwd=".")
     result = tool.invoke(_call("set", title="refactor parser", brief="main line"), env)
     assert not result.failed and "target set" in result.output
@@ -63,7 +64,7 @@ def test_target_set_done_lifecycle(storage: Storage) -> None:
 def test_done_without_active_is_allowed(storage: Storage) -> None:
     """没有 active 目标时 done 仍然成功（只表示 turn 完成）。"""
     _seed_history(storage, 2, 2)
-    tool = GoalTool(storage, 2)
+    tool = GoalTool(storage, 2, prompts=prompt_registry)
     result = tool.invoke(_call("done"), Env(cwd="."))
     assert not result.failed and "no active target" in result.output
 
@@ -71,7 +72,7 @@ def test_done_without_active_is_allowed(storage: Storage) -> None:
 def test_update_target_changes_title_or_brief(storage: Storage) -> None:
     """update 改 target 的 title/brief，只覆盖给出的字段；没有 target 报错。"""
     _seed_history(storage, 7, 4)
-    tool = GoalTool(storage, 7)
+    tool = GoalTool(storage, 7, prompts=prompt_registry)
     env = Env(cwd=".")
     assert tool.invoke(_call("update", title="x"), env).failed
     assert tool.invoke(_call("set", title="main", brief="first brief"), env).failed is False
@@ -85,7 +86,7 @@ def test_update_target_changes_title_or_brief(storage: Storage) -> None:
 def test_cancel_target_soft_and_can_set_again(storage: Storage) -> None:
     """cancel：放弃 active target（写 target[cancelled]）；之后可以 set 新目标；没有 target 时失败。"""
     _seed_history(storage, 3, 4)
-    tool = GoalTool(storage, 3)
+    tool = GoalTool(storage, 3, prompts=prompt_registry)
     env = Env(cwd=".")
     assert tool.invoke(_call("cancel"), env).failed
     assert tool.invoke(_call("set", title="main", brief="b"), env).failed is False
@@ -99,7 +100,7 @@ def test_cancel_target_soft_and_can_set_again(storage: Storage) -> None:
 def test_focus_next_switches_and_writes_switch_note(storage: Storage) -> None:
     """focus_next(title)：切到下一个焦点；旧 active 封为 superseded 并写 switch 记录。"""
     _seed_history(storage, 4, 6)
-    tool = GoalTool(storage, 4)
+    tool = GoalTool(storage, 4, prompts=prompt_registry)
     env = Env(cwd=".")
     first = tool.invoke(_call("focus_next", title="alpha", brief="first"), env)
     assert not first.failed and "focus set: alpha" in first.output
@@ -116,14 +117,14 @@ def test_focus_next_switches_and_writes_switch_note(storage: Storage) -> None:
 def test_focus_next_requires_title(storage: Storage) -> None:
     """focus_next 没有 title：失败（extend 是单独的 focus_extend 命令）。"""
     _seed_history(storage, 5, 2)
-    tool = GoalTool(storage, 5)
+    tool = GoalTool(storage, 5, prompts=prompt_registry)
     assert tool.invoke(_call("focus_next"), Env(cwd=".")).failed
 
 
 def test_focus_extend_once_and_bounds(storage: Storage) -> None:
     """focus_extend(count=…)：一次性延长当前焦点预算（0..extend_max）；第二次拒；新焦点重置。"""
     _seed_history(storage, 6, 4)
-    tool = GoalTool(storage, 6, extend_max=5)
+    tool = GoalTool(storage, 6, extend_max=5, prompts=prompt_registry)
     env = Env(cwd=".")
     assert tool.invoke(_call("focus_extend", count=2), env).failed  # 没有 active focus
     assert tool.invoke(_call("focus_next", title="alpha"), env).failed is False
@@ -143,7 +144,7 @@ def test_focus_extend_once_and_bounds(storage: Storage) -> None:
 def test_done_closes_target_and_active_focus(storage: Storage) -> None:
     """done：收尾 active target 与 active focus（各落 done 行）；没有 target 也能调用。"""
     _seed_history(storage, 11, 4)
-    tool = GoalTool(storage, 11)
+    tool = GoalTool(storage, 11, prompts=prompt_registry)
     env = Env(cwd=".")
     assert tool.invoke(_call("done"), env).failed is False
     assert tool.invoke(_call("set", title="main"), env).failed is False
@@ -158,7 +159,7 @@ def test_done_closes_target_and_active_focus(storage: Storage) -> None:
 def test_show_lists_target_and_recent_focuses_with_total(storage: Storage) -> None:
     """show：target 行 + 最近 limit 条 focus（默认 20）；offset 从最新往回跳；带总数；负数拒绝。"""
     _seed_history(storage, 12, 4)
-    tool = GoalTool(storage, 12)
+    tool = GoalTool(storage, 12, prompts=prompt_registry)
     env = Env(cwd=".")
     assert "target: none" in tool.invoke(_call("show"), env).output
     assert "focus: none" in tool.invoke(_call("show"), env).output
@@ -189,7 +190,7 @@ def test_declared_projection_covers_focus_segments(storage: Storage) -> None:
     from g2_harness_runtime.agent_loop import _load_declared_segments
 
     _seed_history(storage, 8, 6)
-    tool = GoalTool(storage, 8)
+    tool = GoalTool(storage, 8, prompts=prompt_registry)
     env = Env(cwd=".")
     assert tool.invoke(_call("set", title="main"), env).failed is False
     assert tool.invoke(_call("focus_next", title="alpha"), env).failed is False
@@ -210,7 +211,7 @@ def test_focus_ids_are_persistent_and_never_reused(storage: Storage) -> None:
     from g0_core.harness_types.record import Input as _I
 
     _seed_history(storage, 16, 4)
-    tool = GoalTool(storage, 16)
+    tool = GoalTool(storage, 16, prompts=prompt_registry)
     env = Env(cwd=".")
     assert tool.invoke(_call("focus_next", title="alpha"), env).failed is False
     # 推进 head，让每个焦点拿到不同区间（否则同一 head 上的切换会塌成一段）。
@@ -244,7 +245,7 @@ def test_focus_ids_are_persistent_and_never_reused(storage: Storage) -> None:
 def test_cancel_target_also_closes_active_focus(storage: Storage) -> None:
     """cancel 放弃 target 时一并取消 active 焦点：focus 不能挂在已取消的目标下。"""
     _seed_history(storage, 17, 4)
-    tool = GoalTool(storage, 17)
+    tool = GoalTool(storage, 17, prompts=prompt_registry)
     env = Env(cwd=".")
     assert tool.invoke(_call("set", title="main"), env).failed is False
     assert tool.invoke(_call("focus_next", title="f1"), env).failed is False
@@ -264,7 +265,7 @@ def test_same_head_focus_switches_keep_all_notes_in_projection(storage: Storage)
     from g2_harness_runtime.agent_loop import _load_declared_segments
 
     _seed_history(storage, 18, 4)
-    tool = GoalTool(storage, 18)
+    tool = GoalTool(storage, 18, prompts=prompt_registry)
     env = Env(cwd=".")
     for title in ("A", "B", "C"):
         assert tool.invoke(_call("focus_next", title=title), env).failed is False
@@ -281,7 +282,7 @@ def test_focus_budget_counts_from_focus_switch_call(storage: Storage) -> None:
     from g1_harness_tools.goal import focus_budget_reason, focus_progress
 
     _seed_history(storage, 19, 2)
-    tool = GoalTool(storage, 19, extend_max=5)
+    tool = GoalTool(storage, 19, extend_max=5, prompts=prompt_registry)
     env = Env(cwd=".")
     records: list[Record] = [Record(id=1, parent_id=None, turn_id=1, part=_I("task"))]
     seq = 2
@@ -301,14 +302,14 @@ def test_focus_budget_counts_from_focus_switch_call(storage: Storage) -> None:
     add(_C(_Call("c1", "bash", "{}")))
     add(_C(_Call("c2", "bash", "{}")))
     assert focus_progress(records, 5)[0] == 2
-    assert focus_budget_reason(storage, 19, records, 2, 5) is None  # 2 <= 2
+    assert focus_budget_reason(storage, 19, records, 2, 5, prompts=prompt_registry) is None  # 2 <= 2
     # 切到焦点 B（新一轮 reset）：计数清零，budget=2 不超。
     goal_call("g3", "focus_next", title="B")
     assert focus_progress(records, 5)[0] == 0
-    assert focus_budget_reason(storage, 19, records, 2, 5) is None
+    assert focus_budget_reason(storage, 19, records, 2, 5, prompts=prompt_registry) is None
     # B 用掉 3 次 → 超 2。
     for i in range(3):
         add(_C(_Call(f"b{i}", "bash", "{}")))
     assert focus_progress(records, 5)[0] == 3
-    reason = focus_budget_reason(storage, 19, records, 2, 5)
+    reason = focus_budget_reason(storage, 19, records, 2, 5, prompts=prompt_registry)
     assert reason is not None and "focus budget exhausted" in reason

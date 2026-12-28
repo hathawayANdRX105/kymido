@@ -13,6 +13,7 @@ from g1_harness_storage import Storage
 from g1_harness_tools.goal import focus_budget_reason
 from g2_harness_runtime.agent_loop import Agent
 from g2_harness_runtime.scheduler import build_default_toolset_spec
+from g1_prompt import registry as prompt_registry
 
 
 class _ScriptModel:
@@ -174,7 +175,7 @@ def test_focus_budget_reason_ignores_goal_calls_and_no_active_focus(tmp_path) ->
     try:
         from g0_core.harness_types.record import Record, ToolCallPart
 
-        tool = __import__("g1_harness_tools.goal", fromlist=["GoalTool"]).GoalTool(storage, 1)
+        tool = __import__("g1_harness_tools.goal", fromlist=["GoalTool"]).GoalTool(storage, 1, prompts=prompt_registry)
         records: list[Record] = []
         seq = 1
 
@@ -187,13 +188,13 @@ def test_focus_budget_reason_ignores_goal_calls_and_no_active_focus(tmp_path) ->
         record(_call("g2", action="focus_next", title="f1"))  # start = 它的 seq（2）
         tool.invoke(records[-2].part.call, Env("."))
         tool.invoke(records[-1].part.call, Env("."))
-        assert focus_budget_reason(storage, 1, records, 1, 5) is None  # used 0
+        assert focus_budget_reason(storage, 1, records, 1, 5, prompts=prompt_registry) is None  # used 0
         record(_bash("b1"))
-        assert focus_budget_reason(storage, 1, records, 1, 5) is None  # used 1 <= 1
+        assert focus_budget_reason(storage, 1, records, 1, 5, prompts=prompt_registry) is None  # used 1 <= 1
         record(_call("g3", action="show"))  # goal 调用不计
-        assert focus_budget_reason(storage, 1, records, 1, 5) is None
+        assert focus_budget_reason(storage, 1, records, 1, 5, prompts=prompt_registry) is None
         record(_bash("b2"))
-        reason = focus_budget_reason(storage, 1, records, 1, 5)
+        reason = focus_budget_reason(storage, 1, records, 1, 5, prompts=prompt_registry)
         assert reason is not None and "focus budget exhausted" in reason
     finally:
         storage.close()
@@ -243,7 +244,7 @@ def test_goal_reminder_lists_recent_focuses_from_storage(tmp_path) -> None:
     storage = Storage.open(str(tmp_path / "sessions.db"))
     try:
         env = Env(".")
-        assert GoalTool(storage, 1).invoke(_call("f0", action="focus_next", title="earlier work"), env).failed is False
+        assert GoalTool(storage, 1, prompts=prompt_registry).invoke(_call("f0", action="focus_next", title="earlier work"), env).failed is False
         agent = _agent(storage)
         model = _ScriptModel([Response("report", tool_calls=(_call("g1", action="done"),))])
         reason = agent.run(model, [_EchoTool()], "hi", Observer(), Control(), env)
@@ -263,7 +264,7 @@ def test_declared_projection_keeps_cancelled_and_done_segments(tmp_path) -> None
         try:
             storage.append_turn(1, [Record(id=1, parent_id=None, turn_id=1, part=Input("t"))])
             env = Env(".")
-            tool = _Goal(storage, 1)
+            tool = _Goal(storage, 1, prompts=prompt_registry)
             for index, (action, extra) in enumerate(actions):
                 assert tool.invoke(_call(f"c{index}", action=action, **extra), env).failed is False
             declared = _load_declared_segments(storage, 1, 1, 10)

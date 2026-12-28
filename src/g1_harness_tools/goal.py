@@ -40,8 +40,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from g0_core.harness_types.prompt_contract import PromptCatalog
 from g0_core.harness_types.tool_contract import Call, Env, Kind, Parameters, Property, Result, Risk, ToolError
-from g1_prompt import registry as prompt_registry
 from g1_harness_tools.common.args import ArgsError, arg_integer, arg_string, parse_args
 from g1_harness_tools.common.results import make_result
 
@@ -148,12 +148,22 @@ class GoalTool:
         required=("action",),
     )
 
-    def __init__(self, storage: Any, agent_id: int, extend_max: int = 20, head: Any = None, budget_tools: int = 30) -> None:
+    def __init__(
+        self,
+        storage: Any,
+        agent_id: int,
+        extend_max: int = 20,
+        head: Any = None,
+        budget_tools: int = 30,
+        *,
+        prompts: PromptCatalog,
+    ) -> None:
         """storage 提供焦点编号分配、切换记录与焦点行落库（segments 表）。
 
         extend_max 是一次 extend 可加的次数上限（0..extend_max），与
         Options.focus_extend_tools 同值；budget_tools 是一个 focus 的工具调用预算，与
-        Options.focus_budget_tools 同值，只用于描述里的数值。
+        Options.focus_budget_tools 同值，只用于描述里的数值。`prompts` 是构造时
+        注入的提示目录（消费端装配时传入，见 PromptCatalog）。
         `head` 是活 head 的回调（返回当前会话最后一条记录的 seq）：运行中 turn 的记录还没落盘，
         storage 的 head 是上一个 turn 的；给了回调就用它（scheduler 传 agent.records 的活 head）。
         """
@@ -161,10 +171,9 @@ class GoalTool:
         self._agent_id = agent_id
         self._extend_max = extend_max
         self._head_fn = head
-        # 描述里的预算/extend 上限跟着配置走（{{变量}} 由注册表渲染）。
-        self._description = prompt_registry.render(
-            "tools/goal", budget=budget_tools, extend_max=extend_max
-        )
+        self._prompts = prompts
+        # 描述里的预算/extend 上限跟着配置走（{{变量}} 由注入的 catalog 渲染）。
+        self._description = prompts.render("tools/goal", budget=budget_tools, extend_max=extend_max)
         # 参数说明里的占位符同理：文本里有 JSON 花括号，用占位替换不用 str.format。
         self.parameters = Parameters(
             properties=tuple(
@@ -595,13 +604,16 @@ def focus_budget_reason(
     records: Sequence[Any],
     budget: int,
     extend_max: int,
+    *,
+    prompts: PromptCatalog,
 ) -> str | None:
     """active focus 的工具调用预算检查：超预算返回拒绝文本，否则 None。
 
     计数用 `focus_progress`（起点是最近一次换焦点的 goal 调用，turn 内切换也会重置）；
     `focus_extend` 把额度加上去并只能一次。没有 active focus 时不限（由提醒引导）。
+    `prompts` 只是透传给 GoalTool 的构造（检查本身不读描述）。
     """
-    tool = GoalTool(storage, agent_id)
+    tool = GoalTool(storage, agent_id, prompts=prompts)
     active = [(fid, title) for fid, status, title, _until in tool._focus_rows() if status == STATUS_ACTIVE]
     if not active:
         return None
