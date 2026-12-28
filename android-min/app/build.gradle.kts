@@ -16,6 +16,9 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.0.1"
+        ndk {
+            abiFilters += (System.getenv("KYMIDO_ABIS") ?: "arm64-v8a").split(Regex("""\s+"""))
+        }
     }
 
     signingConfigs {
