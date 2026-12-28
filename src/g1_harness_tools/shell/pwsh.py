@@ -14,7 +14,7 @@ from g0_core.harness_types.tool_contract import (
     Risk,
 )
 
-from g0_core import prompt_registry
+from g1_prompt import registry as prompt_registry
 from ..common.args import arg_string
 from ..common.results import make_result
 from .execute import Executable, run_process

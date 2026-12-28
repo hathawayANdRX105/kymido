@@ -13,10 +13,10 @@ from typing import Any
 
 from aiohttp import web
 
-from g0_core import prompt_registry
 from g0_core.db import Database
 from g0_core.http.errors import json_error
 from g0_core.http.routes import Access, RouteSpec
+from g1_prompt import registry as prompt_registry
 from g2_model import (
     ChannelService,
     ModelService,
@@ -326,7 +326,7 @@ async def handle_delete_preset(request: web.Request) -> web.StreamResponse:
 async def handle_reload_prompts(request: web.Request) -> web.StreamResponse:
     """POST /api/prompts/reload：清 prompt 注册表缓存，下次取用时重读磁盘。
 
-    开发用：改完 src/g0_core/prompts/*.md 不用重启进程。返回当前 key 数与
+    开发用：改完 src/g1_prompt/prompts/*.md 不用重启进程。返回当前 key 数与
     路径，方便确认改动被加载了哪些。
     """
     del request

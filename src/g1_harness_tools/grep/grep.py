@@ -29,7 +29,6 @@ import subprocess
 import time
 from dataclasses import dataclass
 
-from g0_core import prompt_registry
 from g0_core.harness_types.tool_contract import (
     Call,
     Env,
@@ -39,6 +38,7 @@ from g0_core.harness_types.tool_contract import (
     Result,
     Risk,
 )
+from g1_prompt import registry as prompt_registry
 
 from ..common.args import arg_boolean, arg_integer, arg_string
 from ..common.paths import OutsideCwd, resolve_in_cwd

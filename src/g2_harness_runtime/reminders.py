@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from g0_core import prompt_registry
+from g1_prompt import registry as prompt_registry
 
 
 def reminder_final_missing() -> str:

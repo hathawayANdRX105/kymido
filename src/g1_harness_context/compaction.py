@@ -16,13 +16,13 @@ S3~S5 只追加检查点记录（Summary），不删除任何历史。
 
 from __future__ import annotations
 
-from g0_core import prompt_registry
 
 from collections.abc import Callable, Sequence
 
 from g0_core.harness_types.context_options import Options, Stage, Thresholds, ViewPlan
 from g0_core.harness_types.model_contract import Model, ModelCallError
 from g0_core.harness_types.record import Control, Part, Record, Summary
+from g1_prompt import registry as prompt_registry
 
 from . import stage0_budget, stage0_checkpoint, stage0_view
 from .stage0_budget import estimate_tokens, required_stages, view_plan, visible_ratio

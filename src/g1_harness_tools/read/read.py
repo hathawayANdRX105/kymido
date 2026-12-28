@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 
-from g0_core import prompt_registry
 from g0_core.harness_types.tool_contract import (
     Call,
     Env,
@@ -14,6 +13,7 @@ from g0_core.harness_types.tool_contract import (
     Result,
     Risk,
 )
+from g1_prompt import registry as prompt_registry
 
 from ..common.paths import OutsideCwd, resolve_in_cwd
 from ..common.results import make_result

@@ -5,7 +5,6 @@ from __future__ import annotations
 import os
 import threading
 
-from g0_core import prompt_registry
 from g0_core.harness_types.tool_contract import (
     Call,
     Env,
@@ -15,6 +14,7 @@ from g0_core.harness_types.tool_contract import (
     Result,
     Risk,
 )
+from g1_prompt import registry as prompt_registry
 
 from ..read import file_version, line_range, stream as read_stream
 from ..read.line_range import RangeError

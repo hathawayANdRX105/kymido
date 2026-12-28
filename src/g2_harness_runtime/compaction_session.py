@@ -23,10 +23,10 @@ import logging
 from dataclasses import dataclass
 from pathlib import Path
 
-from g0_core import prompt_registry
 from g0_core.harness_types.model_contract import Model, ModelCallError, Request
 from g0_core.harness_types.record import Assistant, Control, Input, Record, Summary, ToolCallPart, ToolResultPart
 from g0_core.harness_types.tool_contract import Call, Env, Tool
+from g1_prompt import registry as prompt_registry
 from .middleware.contract import CallContext, Stage
 from .middleware.loop_guard import LoopGuard
 from .middleware.risk_guard import RiskGuard

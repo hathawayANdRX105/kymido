@@ -1,4 +1,4 @@
-"""g0_core.prompt_registry：提示文本注册表的结构与渲染契约。
+"""g1_prompt.registry：提示文本注册表的结构与渲染契约。
 
 三条：key 与文件一一对应（没有孤儿文件、没有悬空 key）、渲染规则
 （缺变量抛错、注入值带 `{{` 不误判）、golden 快照锁住当前文案防无意改动。
@@ -10,7 +10,7 @@ import re
 
 import pytest
 
-from g0_core import prompt_registry
+from g1_prompt import registry as prompt_registry
 
 # 注册表必须提供的 key（代码在用的）：少了任何一个就是运行时 KeyError。
 REQUIRED_KEYS = {

@@ -40,8 +40,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from g0_core import prompt_registry
 from g0_core.harness_types.tool_contract import Call, Env, Kind, Parameters, Property, Result, Risk, ToolError
+from g1_prompt import registry as prompt_registry
 from g1_harness_tools.common.args import ArgsError, arg_integer, arg_string, parse_args
 from g1_harness_tools.common.results import make_result
 

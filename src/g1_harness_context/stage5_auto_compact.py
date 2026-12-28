@@ -6,12 +6,12 @@
 
 from __future__ import annotations
 
-from g0_core import prompt_registry
 
 from collections.abc import Sequence
 
 from g0_core.harness_types.model_contract import Model, ModelCallError, Request
 from g0_core.harness_types.record import Control, Input, Record, Summary
+from g1_prompt import registry as prompt_registry
 
 from . import stage0_checkpoint as checkpoint
 

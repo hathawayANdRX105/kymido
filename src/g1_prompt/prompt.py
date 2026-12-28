@@ -9,14 +9,14 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
-from g0_core import prompt_registry
+from . import registry as prompt_registry
 from g0_core.harness_types.record import Record, ToolCallPart
 from g1_state import View
 
 # 本文件不 import g1_harness_tools（g1 层内互相不依赖）：goal 工具名用字面量。
 _GOAL_TOOL = "goal"
 
-# 系统提示文本在 src/g0_core/prompts/（key=文件路径，见 g0_core.prompt_registry）；
+# 系统提示文本在本包 prompts/（key=文件路径，见 registry）；
 # 下面三个是取用函数，调用时才读缓存，所以 prompt 文本改完 reload 就生效。
 
 def default_text() -> str:
