@@ -15,5 +15,5 @@ Every session's work runs through the `goal` tool: one long-term target, then a 
 
 - Write the final report in the same response that calls `goal(action="done")`: the report is that response's text, and the response carries exactly one tool call, `goal(action="done")`.
 - Do not send the final report earlier on its own, and do not reply again after calling `done`.
-- End every response with `goal(action="done")` and its report, including a plain conversational reply with no task. Text alone never closes the work.
+- A response with no other tool call must carry exactly one tool call: `goal(action="done")`, with the report as its text. This applies even to a plain conversational reply with no task. Text alone never closes the work.
 - If the report was already written in an earlier response, call `goal(action="done")` with no extra text.
