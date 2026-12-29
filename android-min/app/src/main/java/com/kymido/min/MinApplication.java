@@ -35,7 +35,7 @@ public class MinApplication extends Application {
                 long ms = android.os.SystemClock.elapsedRealtime() - t0;
                 step("Python.start ✓ (" + ms + " ms)");
                 Python py = Python.getInstance();
-                Object r = py.getModule("builtins").getattr("repr", "1+1").call();
+                Object r = py.getModule("builtins").call("repr", "1+1");
                 step("Python 计算 1+1 → " + r);
                 step("=== 全部通过：Chaquopy 在这台设备正常 ===");
             } catch (Throwable e) {
