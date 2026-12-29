@@ -49,13 +49,13 @@ def _seed_history(storage: Storage, agent_id: int, count: int) -> None:
 
 
 def test_goal_registered_in_default_toolset_by_default(storage: Storage) -> None:
-    """goal 默认注册且默认解锁；config 关闭 goal 时隐藏。"""
+    """goal 恒在：无门控、无视 config；session_history 仍受压缩门控。"""
     spec = build_default_toolset_spec(1, storage)
     resolved = spec.resolve({})
     assert [tool.name for tool in resolved] == ["goal", "help"]
-    # config 显式关闭 goal：goal 消失（session_history 仍受压缩门控，同样不可见）。
+    # config 里带 "goal" 键也不影响：goal 不走配置开关。
     locked = spec.resolve({}, config={"goal": False})
-    assert [tool.name for tool in locked] == ["help"]  # help 常驻，不走门控
+    assert [tool.name for tool in locked] == ["goal", "help"]  # help 常驻，不走门控
 
 
 def test_goal_committed_segments_flow_into_compaction(tmp_path) -> None:

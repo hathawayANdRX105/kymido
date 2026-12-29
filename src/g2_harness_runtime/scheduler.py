@@ -30,7 +30,7 @@ from g1_harness_storage.checkpoint.types import (
     Origin as CheckpointOrigin,
 )
 from g1_harness_tools.assembly.gating import FLAG_COMPACTED, ToolGate, ToolsetSpec
-from g1_harness_tools.goal import GOAL_NAME, GoalTool, focus_budget_reason
+from g1_harness_tools.goal import GoalTool, focus_budget_reason
 from g1_harness_tools.help import HelpTool
 from g1_harness_tools.session_history import SESSION_HISTORY_NAME, SessionHistoryTool
 from g1_prompt import registry as prompt_registry
@@ -50,11 +50,11 @@ def build_default_toolset_spec(
     options: Options | None = None,
     records: Callable[[], list[Record]] | None = None,
 ) -> ToolsetSpec:
-    """默认工具集声明：goal 默认开（config 开关门控）；session_history 由压缩状态解锁。
+    """默认工具集声明：goal 恒在（不声明门控）；session_history 由压缩状态解锁。
 
     静态工具由调用方在 run 时传入；spec 只带额外工具与门控规则。历史与分段
     读取都走 Storage（延迟求值，工具被调用时才读库）。goal 是双层任务声明
-    （主线目标 + 任务焦点），requires 为空 + config_key 门控：默认开，配置可关。
+    （主线目标 + 任务焦点），无条件可用：gates 里没有它的条目，默认放行。
     阶段链在这里组装（g2 侧：拦截器与调度器同居一层，见 middleware/）：
     主会话不带白名单（RiskGuard(None)）+ LoopGuard + FocusGuard（focus 预算检查：
     读 segments 的 active focus 与 records 的工具调用数，options 提供预算/延长上限；
@@ -92,7 +92,6 @@ def build_default_toolset_spec(
             HelpTool(prompts=prompt_registry),
         ),
         gates=(
-            ToolGate(name=GOAL_NAME, requires=frozenset(), config_key="goal"),
             ToolGate(name=SESSION_HISTORY_NAME, requires=frozenset({FLAG_COMPACTED})),
         ),
         middlewares=default_stages(focus_status=focus_status),
