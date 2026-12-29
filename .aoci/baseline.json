@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-12-23T00:11:06Z",
-  "updated_at": "2026-12-28T19:02:22Z",
+  "updated_at": "2026-12-29T08:28:27Z",
   "files": {
     ".agent/skill/python-pro/SKILL.md": {
       "role": "index",
@@ -155,9 +155,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "d0fa8221a081e2d40fa8e63889883eaa8e6a1a100b9936cd97b343c423fd3808",
-      "size": 206124,
-      "normalized_sha256": "d0fa8221a081e2d40fa8e63889883eaa8e6a1a100b9936cd97b343c423fd3808"
+      "sha256": "c63bc2504d2f2a2c5f55a53da57c6c51511b2137a9535e1b85562b94071bd462",
+      "size": 206273,
+      "normalized_sha256": "c63bc2504d2f2a2c5f55a53da57c6c51511b2137a9535e1b85562b94071bd462"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -5546,6 +5546,12 @@
       "size": 646,
       "normalized_sha256": "def481c90e153bfc5d5eea10345622f17c198f18f91ed36f1339bc2241ca6afc"
     },
+    "tests/chain_work_host_test.svelte": {
+      "role": "index",
+      "sha256": "c1e311ac13a6c17d2d54bad9caab727cb5a6cad159f9d01771778c3ae0530030",
+      "size": 487,
+      "normalized_sha256": "c1e311ac13a6c17d2d54bad9caab727cb5a6cad159f9d01771778c3ae0530030"
+    },
     "tests/fixtures/catalog-wire.json": {
       "role": "index",
       "sha256": "2979847f2ad8777ef791ea25a30b62e61243428a79d26ea17163dbfd4bf8962c",
@@ -6948,15 +6954,15 @@
     },
     "ui/kit/chain-of-thought/chain_of_thought.svelte": {
       "role": "index",
-      "sha256": "f57e96df9cbf1f3ada7620c8c11a9414c6556661ce1ff6fc5023cb9c6fc3351a",
+      "sha256": "5d1de6eef2341177d29e747477b42a59756f427b340c9063c774f1fc6d042ecc",
       "size": 1339,
-      "normalized_sha256": "f57e96df9cbf1f3ada7620c8c11a9414c6556661ce1ff6fc5023cb9c6fc3351a"
+      "normalized_sha256": "5d1de6eef2341177d29e747477b42a59756f427b340c9063c774f1fc6d042ecc"
     },
     "ui/kit/chain-of-thought/chain_of_thought_content.svelte": {
       "role": "index",
-      "sha256": "dbf64538345d9ce0c3d8c3d7a7555175ad652214d8ffed4107af82c599def507",
-      "size": 1118,
-      "normalized_sha256": "dbf64538345d9ce0c3d8c3d7a7555175ad652214d8ffed4107af82c599def507"
+      "sha256": "2431e71de4dd46b0fc0ac2e116e6e0d19493ed437e094d6302fa15e2878f2641",
+      "size": 1113,
+      "normalized_sha256": "2431e71de4dd46b0fc0ac2e116e6e0d19493ed437e094d6302fa15e2878f2641"
     },
     "ui/kit/chain-of-thought/chain_of_thought_context.svelte.ts": {
       "role": "index",
@@ -6966,9 +6972,9 @@
     },
     "ui/kit/chain-of-thought/chain_of_thought_header.svelte": {
       "role": "index",
-      "sha256": "2c0f6a6290ca58c875ebcb9524760908427fba0dfb27bc91b4cc9a83803a4c53",
-      "size": 973,
-      "normalized_sha256": "2c0f6a6290ca58c875ebcb9524760908427fba0dfb27bc91b4cc9a83803a4c53"
+      "sha256": "653c8e186bd048a48d0cc6c63bc90b73e8a7f8c4f705548d1d04cd94a96dbd78",
+      "size": 1535,
+      "normalized_sha256": "653c8e186bd048a48d0cc6c63bc90b73e8a7f8c4f705548d1d04cd94a96dbd78"
     },
     "ui/kit/chain-of-thought/chain_of_thought_image.svelte": {
       "role": "index",
@@ -6990,21 +6996,27 @@
     },
     "ui/kit/chain-of-thought/chain_of_thought_step.svelte": {
       "role": "index",
-      "sha256": "f1d0fcd770dfc81f74dce260ffd1b21e2d331ae39e4bdc177f5240de62b51fdc",
-      "size": 5795,
-      "normalized_sha256": "f1d0fcd770dfc81f74dce260ffd1b21e2d331ae39e4bdc177f5240de62b51fdc"
+      "sha256": "00f98451b0235c3ce1936cf4530ca5ec248047a6d755b6b558f03cde60838447",
+      "size": 5156,
+      "normalized_sha256": "00f98451b0235c3ce1936cf4530ca5ec248047a6d755b6b558f03cde60838447"
+    },
+    "ui/kit/chain-of-thought/chain_row.svelte": {
+      "role": "index",
+      "sha256": "f2ec96136ac44c3eeebe8f4fefd631affe7b2532c96568bec248c4d0684c5229",
+      "size": 3369,
+      "normalized_sha256": "f2ec96136ac44c3eeebe8f4fefd631affe7b2532c96568bec248c4d0684c5229"
     },
     "ui/kit/chain-of-thought/index.ts": {
       "role": "index",
-      "sha256": "7a82ad6b39da6685dc59f80e325bc21e8912736ffbdb15af6a631dff6038c838",
-      "size": 1289,
-      "normalized_sha256": "7a82ad6b39da6685dc59f80e325bc21e8912736ffbdb15af6a631dff6038c838"
+      "sha256": "3d97202b7cf778fee219cf57e858773d0c7013fb8dbf1c3b634336f549104403",
+      "size": 1402,
+      "normalized_sha256": "3d97202b7cf778fee219cf57e858773d0c7013fb8dbf1c3b634336f549104403"
     },
     "ui/kit/chain-of-thought/rail.ts": {
       "role": "index",
-      "sha256": "a8b175d2228d2325f348c9ed363083932894daa4d457fbaaecda4dc715f3a857",
-      "size": 961,
-      "normalized_sha256": "a8b175d2228d2325f348c9ed363083932894daa4d457fbaaecda4dc715f3a857"
+      "sha256": "5815a50433fada2c112ccb37cbff54f7bc7cc27fdbcc1b33d434f5628c65ed9e",
+      "size": 1752,
+      "normalized_sha256": "5815a50433fada2c112ccb37cbff54f7bc7cc27fdbcc1b33d434f5628c65ed9e"
     },
     "ui/kit/chat-composer/chat_composer.svelte": {
       "role": "index",
@@ -7050,15 +7062,15 @@
     },
     "ui/kit/chat-message/assistant_message.svelte": {
       "role": "index",
-      "sha256": "1ae5c75947c02c7e490078831ed037e3386af5f4b5bf347b5408afae55ea4c99",
-      "size": 6717,
-      "normalized_sha256": "1ae5c75947c02c7e490078831ed037e3386af5f4b5bf347b5408afae55ea4c99"
+      "sha256": "8ac2508c2362f900ba2b8928146c2dab7ccff1b0af4228ff74d0f051eaa20881",
+      "size": 7060,
+      "normalized_sha256": "8ac2508c2362f900ba2b8928146c2dab7ccff1b0af4228ff74d0f051eaa20881"
     },
     "ui/kit/chat-message/assistant_message_test.ts": {
       "role": "index",
-      "sha256": "8d049d1a437856db7e3432ab39619bef1b1b5b24e0825003948cf303a76442bd",
-      "size": 1488,
-      "normalized_sha256": "8d049d1a437856db7e3432ab39619bef1b1b5b24e0825003948cf303a76442bd"
+      "sha256": "21d2b7aa98a910df4fc16dd6d9fb19f03c3e50809479de5c3d3760354a2940cc",
+      "size": 1565,
+      "normalized_sha256": "21d2b7aa98a910df4fc16dd6d9fb19f03c3e50809479de5c3d3760354a2940cc"
     },
     "ui/kit/chat-message/blur_line.svelte": {
       "role": "index",
@@ -7072,35 +7084,17 @@
       "size": 1916,
       "normalized_sha256": "8c3eddb05cc2478018510d22d31f81f885140961544604791bdb5104a37145f4"
     },
+    "ui/kit/chat-message/chain_goal_row.svelte": {
+      "role": "index",
+      "sha256": "9e189685d60e92128b6d7b7d26c2189d713910e6a3950c37fda5a4d48f0d73e9",
+      "size": 1656,
+      "normalized_sha256": "9e189685d60e92128b6d7b7d26c2189d713910e6a3950c37fda5a4d48f0d73e9"
+    },
     "ui/kit/chat-message/chain_header.svelte": {
       "role": "index",
-      "sha256": "d8cbda48be7e38146e1161ba609d9c46bec634c705c9782e2a81dc977eeef08c",
-      "size": 2879,
-      "normalized_sha256": "d8cbda48be7e38146e1161ba609d9c46bec634c705c9782e2a81dc977eeef08c"
-    },
-    "ui/kit/chat-message/chain_header_goal.svelte": {
-      "role": "index",
-      "sha256": "f0fa58ea3d45705588d033b78b5426f1295b6c53dd2df1369a19b4f23c5fe9f8",
-      "size": 715,
-      "normalized_sha256": "f0fa58ea3d45705588d033b78b5426f1295b6c53dd2df1369a19b4f23c5fe9f8"
-    },
-    "ui/kit/chat-message/chain_header_progress.svelte": {
-      "role": "index",
-      "sha256": "bda8701ec2d65693c3caa251d8235bd569433d276fdc7fa77c2245c9f25a0197",
-      "size": 2114,
-      "normalized_sha256": "bda8701ec2d65693c3caa251d8235bd569433d276fdc7fa77c2245c9f25a0197"
-    },
-    "ui/kit/chat-message/chain_header_row.svelte": {
-      "role": "index",
-      "sha256": "e1b1fd843e142a37c3b5841d11af728b70ebf1b0d87cb7718d7a4aa26fc57cf9",
-      "size": 1026,
-      "normalized_sha256": "e1b1fd843e142a37c3b5841d11af728b70ebf1b0d87cb7718d7a4aa26fc57cf9"
-    },
-    "ui/kit/chat-message/chain_header_stats.svelte": {
-      "role": "index",
-      "sha256": "1542751c5350efae5f97c8920f64ab04c83b05068b2a1e215e732bed0a0c0e98",
-      "size": 2075,
-      "normalized_sha256": "1542751c5350efae5f97c8920f64ab04c83b05068b2a1e215e732bed0a0c0e98"
+      "sha256": "5f54b039d85ef8831f90bd8175a95ba1685de091c0cad5a8ef8e10bf8512e292",
+      "size": 3600,
+      "normalized_sha256": "5f54b039d85ef8831f90bd8175a95ba1685de091c0cad5a8ef8e10bf8512e292"
     },
     "ui/kit/chat-message/chain_phase.ts": {
       "role": "index",
@@ -7113,6 +7107,12 @@
       "sha256": "c9085cdbd8c284ba38eca790424404d2db2db964a7519929da39101609d25365",
       "size": 4125,
       "normalized_sha256": "c9085cdbd8c284ba38eca790424404d2db2db964a7519929da39101609d25365"
+    },
+    "ui/kit/chat-message/chain_stats.svelte": {
+      "role": "index",
+      "sha256": "e06bf818bfe2e7641c4e20edca4b9992d1fd6945f9ea9415add027a7384f347e",
+      "size": 2064,
+      "normalized_sha256": "e06bf818bfe2e7641c4e20edca4b9992d1fd6945f9ea9415add027a7384f347e"
     },
     "ui/kit/chat-message/chain_summary.svelte": {
       "role": "index",
@@ -7128,15 +7128,15 @@
     },
     "ui/kit/chat-message/chain_work_list.svelte": {
       "role": "index",
-      "sha256": "a16a3b82847b6f16f7d886933956bfaac12e3f945d2c4eea9b2edc5854826a57",
-      "size": 1251,
-      "normalized_sha256": "a16a3b82847b6f16f7d886933956bfaac12e3f945d2c4eea9b2edc5854826a57"
+      "sha256": "13b8fd8a2d6645a635b641ef5b5c58e8feb6b1a206af146d4efcdfffb2636fa4",
+      "size": 2092,
+      "normalized_sha256": "13b8fd8a2d6645a635b641ef5b5c58e8feb6b1a206af146d4efcdfffb2636fa4"
     },
     "ui/kit/chat-message/chain_work_test.ts": {
       "role": "index",
-      "sha256": "c334c9053e03201a72f2257a590856e22e204723d066177d0be516863e6f6a66",
-      "size": 11577,
-      "normalized_sha256": "c334c9053e03201a72f2257a590856e22e204723d066177d0be516863e6f6a66"
+      "sha256": "f6f38ace74adba5f1f7a5dad6aaabed2c267676b9e018b40337c978dd48d1617",
+      "size": 12093,
+      "normalized_sha256": "f6f38ace74adba5f1f7a5dad6aaabed2c267676b9e018b40337c978dd48d1617"
     },
     "ui/kit/chat-message/chat_message.svelte": {
       "role": "index",
@@ -7194,9 +7194,9 @@
     },
     "ui/kit/chat-message/focus_group.svelte": {
       "role": "index",
-      "sha256": "96c508d76a9fa3d5fbc0b83713e6208d431ae4eef2a07b0f971f02a0ffb7f053",
-      "size": 2329,
-      "normalized_sha256": "96c508d76a9fa3d5fbc0b83713e6208d431ae4eef2a07b0f971f02a0ffb7f053"
+      "sha256": "dfa9251265a7e4b2bd11b1d685a752a867cc09bb655536b1cc64ae1e7089a78e",
+      "size": 2466,
+      "normalized_sha256": "dfa9251265a7e4b2bd11b1d685a752a867cc09bb655536b1cc64ae1e7089a78e"
     },
     "ui/kit/chat-message/goal_step.svelte": {
       "role": "index",

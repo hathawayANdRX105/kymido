@@ -22,7 +22,7 @@
 >
 	<div class="min-h-0 overflow-hidden">
 		{#if context.isOpen || context.openedOnce}
-			<div class="mt-2 text-popover-foreground">
+			<div class="text-popover-foreground">
 				{@render children()}
 			</div>
 		{/if}

@@ -1,13 +1,20 @@
 <script lang="ts">
-	// 完成态头部第二行：思考/工具/失败工具统计 + 右侧耗时。
-	// 不加左侧空槽：第一项统计的图标直接落在列表图标列上（与 goal 图标对齐）。
+	// 完成态的统计行：思考/工具/失败次数 + 耗时。
+	// 放在最终回复下方、与复制按钮同一行（工作记录面板外面），不占用面板头部那一行。
 	import { formatKey } from '$i18n/index.svelte.js'
 	import { Icon, type IconName } from '$ui/icon/index.js'
-	import ChainHeaderRow from './chain_header_row.svelte'
 	import RollingNumber from './rolling_number.svelte'
 	import { chainWorkCounts, type ChainWork } from './chain_work.js'
 
-	let { work, elapsedLabel }: { work: ChainWork; elapsedLabel: string } = $props()
+	let {
+		work,
+		elapsedLabel,
+		class: className,
+	}: {
+		work: ChainWork
+		elapsedLabel: string
+		class?: string
+	} = $props()
 
 	const counts = $derived(chainWorkCounts(work))
 
@@ -44,20 +51,18 @@
 </script>
 
 {#if stats.length > 0 || elapsedLabel}
-	<ChainHeaderRow data-chain-secondary>
+	<span class="flex min-w-0 items-center gap-2 text-xs text-muted-foreground" data-chain-stats>
 		{#each stats as stat, index (stat.key)}
 			{#if index > 0}
 				<span class="shrink-0" aria-hidden="true">·</span>
 			{/if}
-			<span class="flex shrink-0 items-center gap-2" data-chain-stats>
-				<Icon name={stat.icon} size={16} class="size-4 {stat.tone ?? 'text-muted-foreground/80'}" />
+			<span class="flex shrink-0 items-center gap-1 {className}">
+				<Icon name={stat.icon} size={13} class={stat.tone ?? 'text-muted-foreground/80'} />
 				<RollingNumber value={stat.value} label={stat.label} class={stat.tone} />
 			</span>
 		{/each}
-		{#snippet trailing()}
-			{#if elapsedLabel}
-				<span class="whitespace-nowrap tabular-nums">{elapsedLabel}</span>
-			{/if}
-		{/snippet}
-	</ChainHeaderRow>
+		{#if elapsedLabel}
+			<span class="shrink-0 whitespace-nowrap tabular-nums">{elapsedLabel}</span>
+		{/if}
+	</span>
 {/if}

@@ -1,21 +1,25 @@
 <script lang="ts">
-	// 思考链步骤：左侧图标列（竖直导轨穿过图标）+ 右侧摘要行与可折叠内容。
-	// 折叠本体复用 kit Collapsible（bits-ui 原语），继续使用它提供的键盘交互与
-	// aria-expanded/aria-controls；内容在内层用 Svelte slide 双向过渡。
+	// 思考链步骤：一行外壳（ChainRow，图标列）+ 位于行下方的可折叠子条目。
+	// 子条目渲染在整行之外（不是内容列里），所以它们也是整行：图标同样在 x=0，
+	// 整份列表只有一列图标、一条竖线。折叠本体复用 kit Collapsible（bits-ui 原语），
+	// 继续使用它提供的键盘交互与 aria-expanded/aria-controls。
 	import type { Snippet } from 'svelte'
 	import { cubicOut } from 'svelte/easing'
 	import { slide } from 'svelte/transition'
 	import type { HTMLAttributes } from 'svelte/elements'
-	import { Icon, type IconName } from '$ui/icon/index.js'
+	import type { IconName } from '$ui/icon/index.js'
 	import { cn } from '$helper/utils.js'
 	import * as Collapsible from '$kit/collapsible/index.js'
+	import ChainRow from './chain_row.svelte'
 	import { getChainOfThoughtContext } from './chain_of_thought_context.svelte.js'
-	import { railHasIn, railHasOut, type ChainRail } from './rail.js'
+	import { railWithOut, type ChainRail } from './rail.js'
 
 	interface ChainOfThoughtStepProps extends HTMLAttributes<HTMLDivElement> {
 		icon?: IconName
 		label?: string
-		/** 摘要行末尾的补充信息（如工具状态徽标）。 */
+		/** 图标位置的自定义内容（如运行中的点阵），优先于 icon。 */
+		leading?: Snippet
+		/** 摘要行末尾的附加信息（如状态点、活动动画）。 */
 		trailing?: Snippet
 		/** 摘要行内嵌内容（如思考过程实时单行）。 */
 		detail?: Snippet
@@ -23,12 +27,14 @@
 		children?: Snippet
 		/** 初始展开状态（运行中的焦点组默认展开）。 */
 		defaultOpen?: boolean
-		/** false 时不渲染折叠触发器与面板，只显示摘要行（如思考过程单行播报）。 */
+		/** false 时不渲染折叠触发器与面板，只显示摘要行。 */
 		expandable?: boolean
-		/** 左侧竖直导轨段：相邻步骤用 in/out/both 连成一条线；单条传 none。 */
+		/** 左侧竖直导轨段：相邻行用 in/out/both 连成一条线；单独一行传 none。 */
 		rail?: ChainRail
 		/** 摘要行最小高度（px）；设置后图标按该行垂直居中。 */
 		summaryMinHeight?: number
+		/** 行底部是否留出与下一行的间距（默认 true）。 */
+		padBottom?: boolean
 		class?: string
 		delay?: number
 		/** 本步骤开合变化通知；展开时按需取全文用。 */
@@ -38,6 +44,7 @@
 	let {
 		icon = 'circle',
 		label,
+		leading,
 		trailing,
 		detail,
 		status = 'complete',
@@ -46,6 +53,7 @@
 		expandable = true,
 		rail = 'none',
 		summaryMinHeight = 0,
+		padBottom = true,
 		class: className,
 		delay,
 		onOpenChange,
@@ -54,7 +62,6 @@
 
 	const context = getChainOfThoughtContext()
 	let isVisible = $state(false)
-	// 本步骤自己的开合状态；不可折叠时不渲染触发器，状态保持 false。
 	// svelte-ignore state_referenced_locally
 	let stepOpen = $state(defaultOpen)
 
@@ -77,98 +84,84 @@
 
 	const reduceMotion =
 		typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
-	// 图标在摘要行里垂直居中：默认 20px 行高（上移 2px），设了最小高度时按该高度居中。
-	const iconTop = $derived(summaryMinHeight > 0 ? Math.max(0, (summaryMinHeight - 16) / 2) : 2)
+	const hasBody = $derived(Boolean(children) && expandable)
+	// 展开后子条目接在行下：本行必须有一段向下的线，否则父子之间会断开。
+	const rowRail = $derived(hasBody && stepOpen ? railWithOut(rail) : rail)
+	// 每行都留出与下一行的间距（线在行内穿过这段间距，所以相邻两行不断开）。
+	const rowPad = $derived(padBottom)
 </script>
 
-<!-- 摘要行内容：可折叠时作为触发器内容，不可折叠时直接展示，两处保持同一排版。 -->
 {#snippet summary()}
-	<span class="flex min-w-0 flex-1 items-center gap-2">
-		{#if label}
-			<div class={cn('min-w-0 truncate', detail ? 'shrink-0' : 'flex-1')} title={label}>
-				{label}
-			</div>
-		{/if}
-		{#if detail}
-			{@render detail()}
-		{/if}
-	</span>
-	{#if trailing}
-		{@render trailing()}
+	{#if label}
+		<div class={cn('min-w-0 truncate', detail ? 'shrink-0' : 'flex-1')} title={label}>
+			{label}
+		</div>
+	{/if}
+	{#if detail}
+		{@render detail()}
 	{/if}
 {/snippet}
 
-<div
+<ChainRow
 	data-chain-step
+	{icon}
+	{leading}
+	{trailing}
+	rail={rowRail}
+	{summaryMinHeight}
+	padBottom={rowPad}
 	class={cn(
-		'flex gap-2 text-sm transition-all duration-300 ease-out',
+		'transition-all duration-300 ease-out',
 		statusStyles[status],
 		isVisible ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0',
 		className,
 	)}
 	{...restProps}
 >
-	<!-- 图标列贯通整步高度（含展开内容）：in 段从行顶连到图标上沿，out 段从图标下沿连到行底。
-	     两段不穿过图标，图标本身就是线上的节点。 -->
-	<div class="relative flex w-4 shrink-0 justify-center self-stretch">
-		{#if railHasIn(rail)}
-			<span
-				aria-hidden="true"
-				data-chain-rail="in"
-				class="bg-border absolute top-0 left-1/2 -mx-px w-px"
-				style:height="{iconTop}px"
-			></span>
-		{/if}
-		{#if railHasOut(rail)}
-			<span
-				aria-hidden="true"
-				data-chain-rail="out"
-				class="bg-border absolute bottom-0 left-1/2 -mx-px w-px"
-				style:top="{iconTop + 16}px"
-			></span>
-		{/if}
-		<span class="relative flex size-4 shrink-0 justify-center" style:margin-top="{iconTop}px">
-			<Icon name={icon} size={16} class="size-4" solid={stepOpen} />
-		</span>
-	</div>
-	<div class="min-w-0 w-full flex-1 pb-2">
-		{#if children && expandable}
+	{#snippet content()}
+		{#if hasBody}
 			<Collapsible.Root
 				open={stepOpen}
 				onOpenChange={(open) => {
 					stepOpen = open
 					onOpenChange?.(open)
 				}}
-				class="max-w-full"
+				class="min-w-0 flex-1"
 			>
 				<!-- 折叠触发器：复用 kit Collapsible.Trigger（bits-ui 原语，自带
-				     aria-controls / aria-expanded 与点击/键盘处理），保留原 summary
-				     的摘要行布局。 -->
+				     aria-controls / aria-expanded 与点击/键盘处理）。 -->
 				<Collapsible.Trigger
 					class="flex w-full min-w-0 max-w-full cursor-pointer items-center gap-2 text-left"
 					style={summaryMinHeight > 0 ? `min-height: ${summaryMinHeight}px` : undefined}
 				>
 					{@render summary()}
 				</Collapsible.Trigger>
-				<!-- forceMount 保留 bits-ui 控制的面板节点；内层按 stepOpen 由 Svelte 负责进出场。 -->
-				<Collapsible.Content forceMount class="min-w-0 max-w-full overflow-hidden">
-					{#if stepOpen}
-						<div
-							class="min-w-0 max-w-full"
-							transition:slide={{ duration: reduceMotion ? 0 : 250, easing: cubicOut }}
-						>
-							{@render children()}
-						</div>
-					{/if}
-				</Collapsible.Content>
 			</Collapsible.Root>
 		{:else}
-			<div
-				class="flex min-w-0 max-w-full items-center gap-2"
-				style:min-height={summaryMinHeight > 0 ? `${summaryMinHeight}px` : undefined}
-			>
-				{@render summary()}
-			</div>
+			{@render summary()}
 		{/if}
+	{/snippet}
+</ChainRow>
+
+{#if hasBody}
+	<!-- 子条目在整行之外展开：每条都是整行，图标回到 x=0，与父行共用同一条竖线。 -->
+	<div
+		class={cn(
+			'grid min-w-0 transition-[grid-template-rows] duration-250 ease-out',
+			isVisible ? 'opacity-100' : 'opacity-0',
+		)}
+		style:grid-template-rows={stepOpen ? '1fr' : '0fr'}
+		inert={!stepOpen}
+	>
+		<div class="min-h-0 min-w-0 overflow-hidden">
+			{#if stepOpen}
+				<div
+					class="min-w-0"
+					transition:slide={{ duration: reduceMotion ? 0 : 250, easing: cubicOut }}
+				>
+					{@render children?.()}
+				</div>
+			{/if}
+		</div>
 	</div>
-</div>
+{/if}

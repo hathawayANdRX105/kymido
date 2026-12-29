@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { render } from 'svelte/server'
 import AssistantMessage from './assistant_message.svelte'
 import ChainGroupHost from '../../../tests/chain_host_test.svelte'
+import ChainWorkHost from '../../../tests/chain_work_host_test.svelte'
 import ActivityIcon from './activity/activity_icon.svelte'
 import { GLYPH_LOADERS } from '$ui/icon/common/glyphs.js'
 import { chainRailAt, railHasIn, railHasOut } from '$kit/chain-of-thought/rail.js'
@@ -163,10 +164,15 @@ describe('独特工具图标与条目', () => {
 			],
 		}
 		const { body } = render(AssistantMessage, { props: { message } })
-		// 头部完成后显示 goal 与统计，不再用兜底文字。
+		// 头部显示 goal；列表展开后第一个节点也是 goal 折叠行。
 		expect(body).toContain('data-chain-goal')
 		expect(body).toContain('修登录超时')
-		expect(body).toContain('data-chain-stats')
+		expect(body).toContain('data-chain-header')
+		// 运行中列表第一个节点是 goal 折叠行。
+		const liveList = render(ChainWorkHost, {
+			props: { work: buildChainWork(message.parts as ChainPart[], 'streaming'), streaming: true },
+		})
+		expect(liveList.body).toContain('data-entry-kind="goal-target"')
 	})
 
 	it('运行中的焦点组默认展开条目，完成后的焦点组默认收起', () => {
@@ -195,19 +201,19 @@ describe('独特工具图标与条目', () => {
 		expect(done.body).not.toContain('data-group-trailing')
 	})
 
-	it('展开的子条目不再另画竖线，只有焦点列这一条', () => {
+	it('展开后子条目回到同一图标列，与父行接成同一条竖线', () => {
 		const work = buildChainWork(
 			[
 				tool('g1', 'goal', '{"action":"focus_next","title":"搜索"}'),
 				tool('s1', 'grep', '{"pattern":"x"}', 'running', 'search'),
+				tool('t1', 'read', '{"path":"a.ts"}', 'completed', 'read'),
 			],
 			'streaming',
 		)
 		const live = render(ChainGroupHost, { props: { group: work.groups[0]!, streaming: true } })
-		// 子条目的图标列不画 in/out 段；只有焦点行自己的导轨。
-		expect(live.body.match(/data-chain-rail="out"/g)?.length ?? 0).toBe(1)
-		expect(live.body).not.toContain('data-chain-rail="both"')
-		expect(live.body).not.toContain('data-chain-rail="in"')
+		// 焦点行展开后有向下的段；子条目回到同一列，首条上下都有、末条只向上。
+		expect(live.body).toContain('data-chain-rail="out"')
+		expect((live.body.match(/data-chain-rail="in"/g) ?? []).length).toBeGreaterThanOrEqual(2)
 	})
 
 	it('help / context / session_history 与 goal 状态条目各有自己的条目类型标记', () => {
@@ -237,30 +243,30 @@ describe('活动指示动画图标', () => {
 })
 
 describe('完成后头部布局', () => {
-	it('goal 独占第一行，统计与耗时在第二行', () => {
+	it('头部只有一行 goal，统计与耗时跟随最终回复', () => {
 		const message: ChatMessage = {
 			id: 'a3',
 			role: 'assistant',
-			text: '',
+			text: '已修好。',
 			status: 'done',
 			elapsedMs: 38_000,
 			parts: [
 				tool('g0', 'goal', '{"action":"set","title":"修登录超时"}'),
 				reasoning('r1'),
 				tool('t1', 'read', '{"path":"a.ts"}', 'completed', 'read'),
+				{ id: 'f1', type: 'final', text: '已修好。' },
 			],
 		}
 		const { body } = render(AssistantMessage, { props: { message } })
-		const goalStart = body.indexOf('data-chain-goal')
-		const secondaryStart = body.indexOf('data-chain-secondary')
-		expect(goalStart).toBeGreaterThan(-1)
-		expect(secondaryStart).toBeGreaterThan(goalStart)
-		const goalRow = body.slice(goalStart, secondaryStart)
-		expect(goalRow).toContain('修登录超时')
-		expect(goalRow).not.toContain('data-chain-stats')
-		const secondaryRow = body.slice(secondaryStart)
-		expect(secondaryRow).toContain('data-chain-stats')
-		expect(secondaryRow).toContain('38')
+		const goalAt = body.indexOf('data-chain-goal')
+		const finalAt = body.indexOf('已修好。')
+		const statsAt = body.indexOf('data-chain-stats')
+		expect(goalAt).toBeGreaterThan(-1)
+		expect(body.slice(goalAt)).toContain('修登录超时')
+		// 统计与耗时跟随最终回复：在正文之后，不在头部那一行。
+		expect(finalAt).toBeGreaterThan(goalAt)
+		expect(statsAt).toBeGreaterThan(finalAt)
+		expect(body.slice(statsAt)).toContain('38')
 	})
 })
 
@@ -281,6 +287,7 @@ describe('运行中头部显示 focus 作为最新进度', () => {
 		const progress = body.slice(body.indexOf('data-chain-progress'))
 		expect(progress).toContain('读认证客户端')
 		expect(progress).toContain('定位超时点')
+		// 运行中头部只有一行：焦点进度与耗时都在这一行里。
 		expect(body).not.toContain('data-chain-stats')
 	})
 })

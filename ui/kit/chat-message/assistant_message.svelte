@@ -5,6 +5,7 @@
 	import { ChainOfThought, ChainOfThoughtContent } from '$kit/chain-of-thought/index.js'
 	import { t } from '$i18n/index.svelte.js'
 	import ChainHeader from './chain_header.svelte'
+	import ChainStats from './chain_stats.svelte'
 	import ChainWorkList from './chain_work_list.svelte'
 	import ErrorStep from './error_step.svelte'
 	import MessageTray from './message_tray.svelte'
@@ -115,7 +116,15 @@
 <article class="group min-w-0 space-y-3" data-chat-role="assistant" data-message-id={message.id} onclick={tray.toggle}>
 	{#if chainParts.length > 0 || message.status === 'streaming'}
 		<ChainOfThought open={chainOpen} onOpenChange={onChainOpenChange}>
-			<ChainHeader {message} {work} {elapsedLabel} {stalled} {latestPart} />
+			<ChainHeader
+				{message}
+				{work}
+				{elapsedLabel}
+				{stalled}
+				{latestPart}
+				open={chainOpen}
+				hasRows={chainParts.length > 0}
+			/>
 			{#if chainParts.length > 0}
 				<ChainOfThoughtContent>
 					<ChainWorkList {work} streaming={message.status === 'streaming'} {children} {onloaddetail} />
@@ -157,10 +166,16 @@
 		<p class="text-xs text-muted-foreground">{t('kit.chat.final_missing')}</p>
 	{/if}
 
-	{#if message.text && message.status !== 'streaming' && revealDone}
-		<MessageTray
-			text={finalParts.length > 0 ? finalParts.map((part) => part.text).join('') : message.text}
-			open={tray.open}
-		/>
+	{#if message.status !== 'streaming' && revealDone}
+		<!-- 统计与耗时跟随最终回复：放在回复下方、和复制按钮同一行。 -->
+		<div class="flex min-w-0 items-center gap-2">
+			{#if message.text}
+				<MessageTray
+					text={finalParts.length > 0 ? finalParts.map((part) => part.text).join('') : message.text}
+					open={tray.open}
+				/>
+			{/if}
+			<ChainStats {work} {elapsedLabel} />
+		</div>
 	{/if}
 </article>

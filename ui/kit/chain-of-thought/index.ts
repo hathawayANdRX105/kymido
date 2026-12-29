@@ -3,6 +3,7 @@
 import ChainOfThought from './chain_of_thought.svelte'
 import ChainOfThoughtHeader from './chain_of_thought_header.svelte'
 import ChainOfThoughtStep from './chain_of_thought_step.svelte'
+import ChainRow from './chain_row.svelte'
 import ChainOfThoughtContent from './chain_of_thought_content.svelte'
 import ChainOfThoughtSearchResults from './chain_of_thought_search_results.svelte'
 import ChainOfThoughtSearchResult from './chain_of_thought_search_result.svelte'
@@ -13,12 +14,21 @@ export {
 	getChainOfThoughtContext,
 	setChainOfThoughtContext,
 } from './chain_of_thought_context.svelte.js'
-export { chainRailAt, railHasIn, railHasOut, type ChainRail } from './rail.js'
+export {
+	chainRailAt,
+	childRailAt,
+	railOf,
+	railWithOut,
+	railHasIn,
+	railHasOut,
+	type ChainRail,
+} from './rail.js'
 
 export {
 	ChainOfThought,
 	ChainOfThoughtHeader,
 	ChainOfThoughtStep,
+	ChainRow,
 	ChainOfThoughtContent,
 	ChainOfThoughtSearchResults,
 	ChainOfThoughtSearchResult,
@@ -27,6 +37,7 @@ export {
 	ChainOfThought as Root,
 	ChainOfThoughtHeader as Header,
 	ChainOfThoughtStep as Step,
+	ChainRow as Row,
 	ChainOfThoughtContent as Content,
 	ChainOfThoughtSearchResults as SearchResults,
 	ChainOfThoughtSearchResult as SearchResult,
