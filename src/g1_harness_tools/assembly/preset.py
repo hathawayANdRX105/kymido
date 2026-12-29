@@ -21,15 +21,19 @@ class ToolName(Enum):
 
 
 class UsagePreset(Enum):
-    """用途预设：review / coding / coding-pwsh，各自声明完整工具集合。"""
+    """用途预设：review / coding / coding-pwsh / sandbox，各自声明完整工具集合。"""
     REVIEW = "review"
     CODING = "coding"
     CODING_PWSH = "coding-pwsh"
+    SANDBOX = "sandbox"
 
     def tools(self) -> tuple[ToolName, ...]:
         """每个预设独立给出完整工具集合，不依赖其他预设。"""
         if self is UsagePreset.REVIEW:
             return (ToolName.READ, ToolName.GREP)
+        if self is UsagePreset.SANDBOX:
+            # 文件类工具，没有 shell：Android 应用内不能 exec 系统解释器，见 apps/mobile/android.py。
+            return (ToolName.READ, ToolName.WRITE, ToolName.GREP)
         if self is UsagePreset.CODING:
             return (ToolName.READ, ToolName.WRITE, ToolName.GREP, ToolName.BASH)
         return (ToolName.READ, ToolName.WRITE, ToolName.GREP, ToolName.PWSH)

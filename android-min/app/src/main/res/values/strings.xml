@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- specialUse 类型要求声明用途（Android 14+）。 -->
+<resources>
+    <string name="app_name">Kymido</string>
+    <string name="notification_channel">Kymido runtime</string>
+    <string name="notification_title">Kymido 正在运行</string>
+    <string name="notification_text">本机的会话与模型渠道服务</string>
+    <string name="special_use_description">本机单用户聊天与代码会话服务在本进程内持续运行。</string>
+</resources>
