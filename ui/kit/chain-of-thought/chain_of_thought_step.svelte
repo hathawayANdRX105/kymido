@@ -3,6 +3,9 @@
 	// 子条目渲染在整行之外（不是内容列里），所以它们也是整行：图标同样在 x=0，
 	// 整份列表只有一列图标、一条竖线。折叠本体复用 kit Collapsible（bits-ui 原语），
 	// 继续使用它提供的键盘交互与 aria-expanded/aria-controls。
+	//
+	// 行距只加在行底：收起时用 gap（同组条目 8px、跨 focus 16px），
+	// 展开时本行与第一个子条目之间固定 ENTRY_GAP。
 	import type { Snippet } from 'svelte'
 	import { cubicOut } from 'svelte/easing'
 	import { slide } from 'svelte/transition'
@@ -13,6 +16,7 @@
 	import ChainRow from './chain_row.svelte'
 	import { getChainOfThoughtContext } from './chain_of_thought_context.svelte.js'
 	import { railWithOut, type ChainRail } from './rail.js'
+	import { ENTRY_GAP } from './spacing.js'
 
 	interface ChainOfThoughtStepProps extends HTMLAttributes<HTMLDivElement> {
 		icon?: IconName
@@ -31,10 +35,8 @@
 		expandable?: boolean
 		/** 左侧竖直导轨段：相邻行用 in/out/both 连成一条线；单独一行传 none。 */
 		rail?: ChainRail
-		/** 摘要行最小高度（px）；设置后图标按该行垂直居中。 */
-		summaryMinHeight?: number
-		/** 行底部是否留出与下一行的间距（默认 true）。 */
-		padBottom?: boolean
+		/** 收起时与下一行的间距（px）；同一 focus 内的条目 8，跨 focus 16。不传则用容器的 --chain-row-gap。 */
+		gap?: number
 		class?: string
 		delay?: number
 		/** 本步骤开合变化通知；展开时按需取全文用。 */
@@ -52,8 +54,7 @@
 		defaultOpen = false,
 		expandable = true,
 		rail = 'none',
-		summaryMinHeight = 0,
-		padBottom = true,
+		gap,
 		class: className,
 		delay,
 		onOpenChange,
@@ -87,8 +88,9 @@
 	const hasBody = $derived(Boolean(children) && expandable)
 	// 展开后子条目接在行下：本行必须有一段向下的线，否则父子之间会断开。
 	const rowRail = $derived(hasBody && stepOpen ? railWithOut(rail) : rail)
-	// 每行都留出与下一行的间距（线在行内穿过这段间距，所以相邻两行不断开）。
-	const rowPad = $derived(padBottom)
+	// 展开时行下紧跟第一个子条目（8px）；收起时按层级给（同组 8、跨组 16），
+	// 未指定时交给容器变量：焦点组给组内条目设 8px。
+	const rowGap = $derived(hasBody && stepOpen ? ENTRY_GAP : gap)
 </script>
 
 {#snippet summary()}
@@ -107,9 +109,9 @@
 	{icon}
 	{leading}
 	{trailing}
+	solid={hasBody && stepOpen}
 	rail={rowRail}
-	{summaryMinHeight}
-	padBottom={rowPad}
+	gap={rowGap}
 	class={cn(
 		'transition-all duration-300 ease-out',
 		statusStyles[status],
@@ -132,7 +134,6 @@
 				     aria-controls / aria-expanded 与点击/键盘处理）。 -->
 				<Collapsible.Trigger
 					class="flex w-full min-w-0 max-w-full cursor-pointer items-center gap-2 text-left"
-					style={summaryMinHeight > 0 ? `min-height: ${summaryMinHeight}px` : undefined}
 				>
 					{@render summary()}
 				</Collapsible.Trigger>
@@ -157,6 +158,7 @@
 			{#if stepOpen}
 				<div
 					class="min-w-0"
+					style:--chain-row-gap="{ENTRY_GAP}px"
 					transition:slide={{ duration: reduceMotion ? 0 : 250, easing: cubicOut }}
 				>
 					{@render children?.()}

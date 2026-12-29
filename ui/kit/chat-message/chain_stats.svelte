@@ -62,6 +62,9 @@
 			</span>
 		{/each}
 		{#if elapsedLabel}
+			{#if stats.length > 0}
+				<span class="shrink-0" aria-hidden="true">·</span>
+			{/if}
 			<span class="shrink-0 whitespace-nowrap tabular-nums">{elapsedLabel}</span>
 		{/if}
 	</span>

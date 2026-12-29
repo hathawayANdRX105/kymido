@@ -39,6 +39,7 @@ export const GLYPH_LOADERS: Record<string, () => Promise<Loaded>> = {
 	'file-text': () => import('pulsoicon-svelte/icons/file-text'),
 	'filter': () => import('pulsoicon-svelte/icons/funnel'),
 	'keyframe': () => import('pulsoicon-svelte/icons/keyframe'),
+	'keyframe-plus-in': () => import('pulsoicon-svelte/icons/keyframe-plus-in'),
 	'goal': () => import('pulsoicon-svelte/icons/goal'),
 	'bright-star': () => import('pulsoicon-svelte/icons/bright-star'),
 	'report-search': () => import('pulsoicon-svelte/icons/report-search'),

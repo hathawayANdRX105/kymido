@@ -7,6 +7,7 @@
 	import { CollapsibleTrigger } from '$kit/collapsible/index.js'
 	import ChainRow from './chain_row.svelte'
 	import type { ChainRail } from './rail.js'
+	import { GROUP_GAP } from './spacing.js'
 
 	interface ChainOfThoughtHeaderProps {
 		/** 图标名（与列表行同一列）。 */
@@ -38,7 +39,7 @@
 	class={cn('block w-full text-left text-muted-foreground', className)}
 	data-chain-header
 >
-	<ChainRow {icon} {leading} {rail} {iconSize} {trailing} padBottom={false} summaryMinHeight={40}>
+	<ChainRow {icon} {leading} {rail} {iconSize} {trailing} gap={GROUP_GAP}>
 		{#snippet content()}
 			<span class="flex min-w-0 flex-1 items-center gap-2 text-left">
 				{@render children?.()}

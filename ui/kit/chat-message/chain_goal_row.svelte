@@ -8,24 +8,22 @@
 	import { cn } from '$helper/utils.js'
 	import type { GoalState } from './chain_work.js'
 
-	let { goal, rail = 'none' }: { goal: GoalState; rail?: ChainRail } = $props()
+	let { goal, rail = 'none', gap = 16 }: { goal: GoalState; rail?: ChainRail; gap?: number } = $props()
 
 	const title = $derived(goal.title || t('kit.chat.goal_label'))
 </script>
 
 <div data-entry-kind="goal-target" data-chain-goal-row>
-	<ChainRow icon="goal" {rail} summaryMinHeight={40}>
+	<!-- goal 与下面第一个 focus 之间留 16px。 -->
+	<ChainRow icon="goal" {rail} {gap}>
 		{#snippet content()}
 			<Collapsible.Root class="min-w-0 flex-1">
-				<Collapsible.Trigger
-					class="flex w-full min-w-0 items-center gap-2 text-left"
-					style="min-height: 40px"
-				>
+				<Collapsible.Trigger class="flex w-full min-w-0 items-center gap-2 text-left">
 					<span class="min-w-0 flex-1 truncate" title={goal.brief || title}>{title}</span>
 				</Collapsible.Trigger>
 				<Collapsible.Content class="min-w-0">
 					<div
-						class="mb-2 max-h-64 overflow-auto rounded-md bg-muted/40 px-2.5 py-2 text-xs leading-5 whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+						class="mt-1 mb-1 max-h-64 overflow-auto rounded-md bg-muted/40 px-2.5 py-2 text-xs leading-5 whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
 					>
 						<div class={cn('text-foreground/90')}>{title}</div>
 						{#if goal.brief}

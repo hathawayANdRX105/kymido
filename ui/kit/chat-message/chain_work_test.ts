@@ -136,12 +136,21 @@ describe('活动指示映射', () => {
 })
 
 describe('独特工具图标与条目', () => {
-	it('goal/keyframe/help-square-rounded/bright-star/report-search 图标都登记在 pulsoicon 字形加载表', () => {
-		for (const name of ['goal', 'keyframe', 'help-square-rounded', 'bright-star', 'report-search']) {
+	it('goal/keyframe/keyframe-plus-in/help-square-rounded/bright-star/report-search 图标都登记在 pulsoicon 字形加载表', () => {
+		for (const name of [
+			'goal',
+			'keyframe',
+			'keyframe-plus-in',
+			'help-square-rounded',
+			'bright-star',
+			'report-search',
+		]) {
 			expect(GLYPH_LOADERS[name], name).toBeTypeOf('function')
 		}
 		const base = { id: 't', kind: 'other' as const, title: '', status: 'completed' as const }
-		expect(toolIconOf({ ...base, name: 'goal', input: '{"action":"focus_extend"}' })).toBe('keyframe')
+		expect(toolIconOf({ ...base, name: 'goal', input: '{"action":"focus_extend"}' })).toBe(
+			'keyframe-plus-in',
+		)
 		expect(toolIconOf({ ...base, name: 'goal', input: '{"action":"done"}' })).toBe('goal')
 		expect(toolIconOf({ ...base, name: 'help' })).toBe('help-square-rounded')
 		expect(toolIconOf({ ...base, name: 'context' })).toBe('bright-star')

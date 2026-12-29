@@ -14,6 +14,7 @@ export {
 	getChainOfThoughtContext,
 	setChainOfThoughtContext,
 } from './chain_of_thought_context.svelte.js'
+export { ENTRY_GAP, GROUP_GAP, ROW_LINE } from './spacing.js'
 export {
 	chainRailAt,
 	childRailAt,
