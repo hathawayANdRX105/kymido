@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { render } from 'svelte/server'
 import AssistantMessage from './assistant_message.svelte'
 import ChainGroupHost from '../../../tests/chain_host_test.svelte'
+import ChainStepHost from '../../../tests/chain_step_host_test.svelte'
 import ChainWorkHost from '../../../tests/chain_work_host_test.svelte'
 import ActivityIcon from './activity/activity_icon.svelte'
 import { GLYPH_LOADERS } from '$ui/icon/common/glyphs.js'
@@ -223,6 +224,44 @@ describe('独特工具图标与条目', () => {
 		// 焦点行展开后有向下的段；子条目回到同一列，首条上下都有、末条只向上。
 		expect(live.body).toContain('data-chain-rail="out"')
 		expect((live.body.match(/data-chain-rail="in"/g) ?? []).length).toBeGreaterThanOrEqual(2)
+	})
+
+	it('展开的详情面板在内容列里，不占用图标列，不遮挡竖线', () => {
+		const panel = render(ChainStepHost, { props: { nested: false } })
+		const belowAt = panel.body.indexOf('data-chain-below')
+		const bodyAt = panel.body.indexOf('data-panel-body')
+		// 面板落在 ChainRow 的 below 里（内容列，x=24 起），图标列里只有导轨与图标。
+		expect(belowAt).toBeGreaterThan(-1)
+		expect(bodyAt).toBeGreaterThan(belowAt)
+		expect(panel.body.slice(0, belowAt)).not.toContain('data-panel-body')
+	})
+
+	it('嵌套子条目在整行之外展开，不落入内容列的面板', () => {
+		const nested = render(ChainStepHost, { props: { nested: true } })
+		expect(nested.body).not.toContain('data-chain-below')
+		expect(nested.body).toContain('data-panel-body')
+	})
+
+	it('焦点展开时完整标题与简要换行，收起时单行省略', () => {
+		const longTitle = '读取认证客户端并核对重试与超时叠加逻辑的完整调用链'
+		const longBrief = '定位超时与重试分支，检查 timeout/retry 默认值与退避策略'
+		const parts: ChainPart[] = [
+			tool('g1', 'goal', `{"action":"focus_next","title":"${longTitle}","brief":"${longBrief}"}`),
+			tool('s1', 'grep', '{"pattern":"x"}', 'running', 'search'),
+		]
+		const live = render(ChainGroupHost, {
+			props: { group: buildChainWork(parts, 'streaming').groups[0]!, streaming: true },
+		})
+		const openSummary = live.body.slice(live.body.indexOf('data-focus-summary') - 200)
+		expect(openSummary).toContain('break-words')
+		expect(openSummary).toContain(longTitle)
+		expect(openSummary).toContain(longBrief)
+
+		const done = render(ChainGroupHost, {
+			props: { group: buildChainWork(parts, 'done').groups[0]!, streaming: false },
+		})
+		const closedSummary = done.body.slice(done.body.indexOf('data-focus-summary') - 200)
+		expect(closedSummary).toContain('truncate')
 	})
 
 	it('help / context / session_history 与 goal 状态条目各有自己的条目类型标记', () => {

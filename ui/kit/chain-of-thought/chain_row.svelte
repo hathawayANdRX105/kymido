@@ -5,6 +5,7 @@
 	//
 	// 行距只加在行底（上下两行紧挨，相邻两段线因此接成一条）：
 	// 不传 gap 时读容器给的 --chain-row-gap（焦点组给组内条目设 8px）。
+	// 展开的详情面板走 below：放在内容列里、摘要行下方，不占图标列，竖线不会被遮挡。
 	import type { Snippet } from 'svelte'
 	import type { HTMLAttributes } from 'svelte/elements'
 	import { Icon, type IconName } from '$ui/icon/index.js'
@@ -24,8 +25,10 @@
 		rail?: ChainRail
 		/** 与下一行的间距（px）；不传时用容器的 --chain-row-gap。 */
 		gap?: number
-		/** 行内容。 */
+		/** 行内容（摘要行）。 */
 		content?: Snippet
+		/** 摘要行下方的展开详情（在内容列里，与文字左对齐）。 */
+		below?: Snippet
 		/** 行末尾的附加信息（状态点、活动动画）。 */
 		trailing?: Snippet
 		class?: string
@@ -39,6 +42,7 @@
 		rail = 'none',
 		gap,
 		content,
+		below,
 		trailing,
 		class: className,
 		...restProps
@@ -90,5 +94,10 @@
 				<span class="flex shrink-0 items-center gap-2">{@render trailing()}</span>
 			{/if}
 		</div>
+		{#if below}
+			<div class="min-w-0" data-chain-below>
+				{@render below()}
+			</div>
+		{/if}
 	</div>
 </div>

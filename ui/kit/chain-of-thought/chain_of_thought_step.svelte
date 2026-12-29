@@ -1,11 +1,13 @@
 <script lang="ts">
-	// 思考链步骤：一行外壳（ChainRow，图标列）+ 位于行下方的可折叠子条目。
-	// 子条目渲染在整行之外（不是内容列里），所以它们也是整行：图标同样在 x=0，
-	// 整份列表只有一列图标、一条竖线。折叠本体复用 kit Collapsible（bits-ui 原语），
-	// 继续使用它提供的键盘交互与 aria-expanded/aria-controls。
+	// 思考链步骤：一行外壳（ChainRow，图标列）+ 展开内容。
+	// 展开内容有两种位置：
+	//   - 详情面板（默认）：渲染在内容列里（ChainRow 的 below），从文字列开始，不占图标列，竖线不会被遮挡；
+	//   - 嵌套子条目（nested）：整行渲染在外壳之外，图标同样在 x=0，与父行共用同一条竖线。
+	// 折叠本体复用 kit Collapsible（bits-ui 原语），继续使用它提供的键盘交互与
+	// aria-expanded/aria-controls。
 	//
 	// 行距只加在行底：收起时用 gap（同组条目 8px、跨 focus 16px），
-	// 展开时本行与第一个子条目之间固定 ENTRY_GAP。
+	// 嵌套子条目展开时本行与第一个子条目之间固定 ENTRY_GAP。
 	import type { Snippet } from 'svelte'
 	import { cubicOut } from 'svelte/easing'
 	import { slide } from 'svelte/transition'
@@ -25,10 +27,13 @@
 		leading?: Snippet
 		/** 摘要行末尾的附加信息（如状态点、活动动画）。 */
 		trailing?: Snippet
-		/** 摘要行内嵌内容（如思考过程实时单行）。 */
-		detail?: Snippet
+		/** 摘要行内嵌内容（如思考过程实时单行）；参数为当前是否展开。 */
+		detail?: Snippet<[boolean]>
 		status?: 'complete' | 'active' | 'pending'
+		/** 展开内容：默认是内容列里的详情面板；nested 时是嵌套子条目。 */
 		children?: Snippet
+		/** children 是嵌套子条目：整行渲染在外壳之外，而不是内容列里的详情面板。 */
+		nested?: boolean
 		/** 初始展开状态（运行中的焦点组默认展开）。 */
 		defaultOpen?: boolean
 		/** false 时不渲染折叠触发器与面板，只显示摘要行。 */
@@ -51,6 +56,7 @@
 		detail,
 		status = 'complete',
 		children,
+		nested = false,
 		defaultOpen = false,
 		expandable = true,
 		rail = 'none',
@@ -86,21 +92,45 @@
 	const reduceMotion =
 		typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 	const hasBody = $derived(Boolean(children) && expandable)
-	// 展开后子条目接在行下：本行必须有一段向下的线，否则父子之间会断开。
+	// 展开后内容接在行下：本行必须有一段向下的线，否则父子之间会断开。
 	const rowRail = $derived(hasBody && stepOpen ? railWithOut(rail) : rail)
-	// 展开时行下紧跟第一个子条目（8px）；收起时按层级给（同组 8、跨组 16），
+	// 嵌套子条目展开时行下紧跟第一个子条目（8px）；其余情况按层级给（同组 8、跨组 16），
 	// 未指定时交给容器变量：焦点组给组内条目设 8px。
-	const rowGap = $derived(hasBody && stepOpen ? ENTRY_GAP : gap)
+	const rowGap = $derived(hasBody && nested && stepOpen ? ENTRY_GAP : gap)
 </script>
 
 {#snippet summary()}
 	{#if label}
-		<div class={cn('min-w-0 truncate', detail ? 'shrink-0' : 'flex-1')} title={label}>
+		<div
+			class={cn(
+				'min-w-0',
+				detail ? 'shrink-0' : 'flex-1',
+				stepOpen && !detail ? 'break-words' : 'truncate',
+			)}
+			title={label}
+		>
 			{label}
 		</div>
 	{/if}
 	{#if detail}
-		{@render detail()}
+		{@render detail(stepOpen)}
+	{/if}
+{/snippet}
+
+{#snippet panelContent()}
+	{#if stepOpen}
+		<div
+			class="min-w-0"
+			transition:slide={{ duration: reduceMotion ? 0 : 250, easing: cubicOut }}
+		>
+			{@render children?.()}
+		</div>
+	{/if}
+{/snippet}
+
+{#snippet stepBelow()}
+	{#if hasBody && !nested}
+		{@render panelContent()}
 	{/if}
 {/snippet}
 
@@ -112,6 +142,7 @@
 	solid={hasBody && stepOpen}
 	rail={rowRail}
 	gap={rowGap}
+	below={hasBody && !nested ? stepBelow : undefined}
 	class={cn(
 		'transition-all duration-300 ease-out',
 		statusStyles[status],
@@ -144,7 +175,7 @@
 	{/snippet}
 </ChainRow>
 
-{#if hasBody}
+{#if hasBody && nested}
 	<!-- 子条目在整行之外展开：每条都是整行，图标回到 x=0，与父行共用同一条竖线。 -->
 	<div
 		class={cn(
