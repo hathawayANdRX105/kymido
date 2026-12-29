@@ -74,6 +74,13 @@ android {
         }
     }
 
+    // vivo 兼容：AGP 9 默认 native 库不解压（从 APK 直接 mmap 执行），
+    // 在 vivo 上初始化卡死（v3 对照包定位）。改为安装时解压到 lib/ 再加载，
+    // 与 Termux 的 python 相同的加载路径。
+    packaging {
+        jniLibs.useLegacyPackaging = true
+    }
+
     buildTypes {
         getByName("release") {
             val releaseConfig = signingConfigs.findByName("release")
