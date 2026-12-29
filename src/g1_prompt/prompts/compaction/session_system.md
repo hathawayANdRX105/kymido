@@ -77,8 +77,7 @@ Write objective first, then the sections that carry work state. Do not defer the
   it must appear in objective / active / next_move — never drop it.
 - Do not narrate the conversation message by message, do not describe the compaction
   process, do not write what the segment is — write what the work is.
-- `[seq=N]` and `[focus=K]` are optional lookup handles. They are validated on
-  write (a wrong one is reported back) and stripped from the final text. Use them
+- `[seq=N]` and `[focus=K]` are optional lookup handles. A wrong one fails validation and is reported back, and the valid ones are stripped from the final text. Use them
   sparingly — only where a lookup handle is genuinely useful, for example pointing at
   the exact tool result that produced an error string, not on every line. Prefer
   pointing the next model at a handle over telling it to re-read a file.
