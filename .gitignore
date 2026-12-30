@@ -29,3 +29,13 @@ evals/
 # 本地计划/设计草稿：只留在工作树，不持久化。
 PLAN.md
 NOTES.md
+
+# Blood 后端的 vendor/（Blood v0.0.26 的 std/ 与 pkg/ 副本，vendor-blood.sh 生成）
+apps/blood/vendor/
+# APK 构建产物：CI 里由 workflow 生成（libkymido.so、前端 assets）
+android-e2e/app/src/main/jniLibs/
+android-e2e/app/src/main/assets/
+android-e2e/.gradle/
+android-e2e/app/build/
+android-e2e/build/
+android-e2e/local.properties

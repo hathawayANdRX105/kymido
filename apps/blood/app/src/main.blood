@@ -1,0 +1,248 @@
+/// kymido 的 Blood 后端（第一个可运行的切片）。
+///
+/// 目标：证明「Blood 写的 HTTP 服务编译成 libkymido.so 塞进 APK，在这台手机上跑起来」。
+/// 只接前端首屏真正用到的端点；会话对话流（/api/harness/prompt 的 NDJSON）留到下一个切片。
+///
+/// 两种跑法：
+/// - 桌面/Termux：`blood run kymido_server`，监听 127.0.0.1:3123；
+/// - APK 内：Java 后台线程调 `Native.start(3123)`，对应这里的 @export，阻塞 serve 到进程结束。
+namespace kymido_server
+
+priv const DEFAULT_PORT: u16 = 3123
+
+// ── 线上 DTO（字段名与 Python 后端一致） ──────────────────
+
+@derive(std.Json)
+struct Health { status: str }
+
+@derive(std.Json)
+struct HarnessStatus {
+    enabled: bool,
+    connected: bool,
+}
+
+@derive(std.Json)
+struct SessionRow {
+    @std.Json(rename: "sessionId")
+    session_id: str,
+    cwd: str,
+    @std.Json(rename: "repoRoot")
+    repo_root: Option<str>,
+    title: Option<str>,
+    archived: bool,
+    pinned: bool,
+    status: str,
+    @std.Json(rename: "lastStop")
+    last_stop: Option<str>,
+    @std.Json(rename: "lastActiveAt")
+    last_active_at: Option<u64>,
+    @std.Json(rename: "workspaceId")
+    workspace_id: Option<str>,
+}
+
+@derive(std.Json)
+struct SessionsBody { sessions: Vec<SessionRow> }
+
+@derive(std.Json)
+struct DirNode {
+    name: str,
+    path: str,
+    @std.Json(rename: "hasChildren")
+    has_children: bool,
+}
+
+@derive(std.Json)
+struct DirListing {
+    home: str,
+    path: str,
+    dirs: Vec<DirNode>,
+}
+
+@derive(std.Json)
+struct StrItems {
+    items: Vec<str>,
+    total: u64,
+}
+
+// ── 路由号（同一路由表内全局唯一） ────────────────────────
+
+priv const R_HEALTH: u32 = 1
+priv const R_STATUS: u32 = 2
+priv const R_SESSIONS: u32 = 3
+priv const R_DIRS_GET: u32 = 4
+priv const R_DIRS_POST: u32 = 5
+priv const R_MODELS: u32 = 6
+priv const R_CHANNELS: u32 = 7
+priv const R_PRESETS: u32 = 8
+priv const R_STATIC: u32 = 9
+
+// ── 应用层 ────────────────────────────────────────────────
+
+layer Web: http.App needs { std.sys.Fs } {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(http.Method.Get, "/healthz", R_HEALTH)?
+        b.add(http.Method.Get, "/api/harness/status", R_STATUS)?
+        b.add(http.Method.Get, "/api/harness/sessions", R_SESSIONS)?
+        b.add(http.Method.Get, "/api/harness/dirs", R_DIRS_GET)?
+        b.add(http.Method.Post, "/api/harness/dirs", R_DIRS_POST)?
+        b.add(http.Method.Get, "/api/models", R_MODELS)?
+        b.add(http.Method.Get, "/api/channel", R_CHANNELS)?
+        b.add(http.Method.Get, "/api/presets", R_PRESETS)?
+        b.add(http.Method.Get, "/*path", R_STATIC)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        if http.unmatched_response(req) is .Some(res) {
+            return res
+        }
+        let id: u32 = req.route_id()
+        if id == R_HEALTH {
+            http.Response.json(200u16, Health { status: "ok" })
+        } else if id == R_STATUS {
+            http.Response.json(200u16, HarnessStatus { enabled: true, connected: true })
+        } else if id == R_SESSIONS {
+            http.Response.json(200u16, SessionsBody { sessions: Vec.new<SessionRow>() })
+        } else if id == R_DIRS_GET || id == R_DIRS_POST {
+            let home: str = home_dir()
+            http.Response.json(200u16, DirListing { home: home.clone(), path: home.clone(), dirs: list_dirs(home) })
+        } else if id == R_MODELS || id == R_CHANNELS || id == R_PRESETS {
+            http.Response.json(200u16, StrItems { items: Vec.new<str>(), total: 0u64 })
+        } else {
+            static_reply(req)
+        }
+    }
+}
+
+// ── 路径、目录与静态文件 ──────────────────────────────────
+
+priv fn home_dir() -> str needs { std.sys.Env } {
+    std.sys.Env.var("HOME") ?? "/"
+}
+
+/// 前端构建产物目录：APK 内由 Java 解到 filesDir/web，包名从 /proc/self/cmdline 读。
+priv fn web_root() -> str needs { std.sys.Env, std.sys.Fs } {
+    let configured: str = std.sys.Env.var("KYMIDO_WEB_ROOT") ?? ""
+    if configured.len() > 0u64 {
+        return configured
+    }
+    match package_name() {
+        .Some(pkg) => {
+            let full: str = ""
+            full.push("/data/user/0/")
+            full.push(pkg)
+            full.push("/files/web")
+            full
+        },
+        .None => "apps/mobile/web/dist".clone(),
+    }
+}
+
+priv fn package_name() -> Option<str> needs { std.sys.Fs } {
+    let raw: Vec<u8> = match (try std.sys.Fs.read("/proc/self/cmdline")) {
+        .Ok(v) => v,
+        .Err(_) => return .None,
+    }
+    let bytes: [u8] = raw.view_of()
+    let n: u64 = std.bytes.find_byte(bytes, 0u64, raw.len(), 0u8)
+    if n == 0u64 {
+        return .None
+    }
+    match (try std.bytes.to_str(bytes[0u64..n])) {
+        .Ok(name) => .Some(name),
+        .Err(_) => .None,
+    }
+}
+
+/// path 下一层子目录；隐藏项与读不到的目录都跳过。
+priv fn list_dirs(path: str) -> Vec<DirNode> needs { std.sys.Fs } {
+    let out: Vec<DirNode> = Vec.new<DirNode>()
+    let entries: Vec<std.sys.DirEntry> = match (try std.sys.Fs.list(path)) {
+        .Ok(v) => v,
+        .Err(_) => return out,
+    }
+    for e in entries {
+        if e.kind is .Dir && !e.hidden && !e.name.starts_with(".") {
+            let full: str = std.path.join(path, e.name)
+            out.push(DirNode { name: e.name.clone(), path: full, has_children: true })
+        }
+    }
+    out
+}
+
+/// SPA：/assets/… 取文件；未命中回退 index.html。
+priv fn static_reply(req: http.Request) -> http.Response needs { std.sys.Fs } {
+    let root: std.path.OsPath = std.path.OsPath.from_str(web_root())
+    let raw: str = match (try std.bytes.to_str(req.path())) {
+        .Ok(v) => v,
+        .Err(_) => return http.Response.status(400u16),
+    }
+    let asked: str = if raw.len() > 1u64 { raw } else { "/index.html".clone() }
+    let file: http.Response = http.serve_file(root, asked, req, http.FileOptions {})
+    if file.status != 404u16 {
+        return file
+    }
+    http.serve_file(root, "/index.html", req, http.FileOptions {})
+}
+
+// ── 启动 ──────────────────────────────────────────────────
+
+priv fn listen_port() -> u16 needs { std.sys.Env } {
+    let listen: str = std.sys.Env.var("KYMIDO_LISTEN") ?? "127.0.0.1:3123"
+    let colon: u64 = match (try std.text.rfind(listen, ":")) {
+        .Ok(at) => at,
+        .Err(_) => return DEFAULT_PORT,
+    }
+    let tail: str = listen[colon + 1u64..]
+    match (try std.num.parse_u64(tail)) {
+        .Ok(n) => n.to_u16(),
+        .Err(_) => DEFAULT_PORT,
+    }
+}
+
+/// 把 port 上的服务跑起来，返回 0 正常退出、1 失败。
+priv fn serve_blocking(port: u16) -> i32 needs { std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock } {
+    let outcome: bool = provide { Web } {
+        try {
+            http.serve(port)?
+            true
+        } catch {
+            http.RouteConflict { .. } => false,
+            std.sys.IoError { .. } => false,
+        }
+    }
+    if outcome { 0i32 } else { 1i32 }
+}
+
+/// 本地运行：`blood run kymido_server`。
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock } {
+    let port: u16 = listen_port()
+    std.sys.Stdio.eprintln("kymido blood: http://127.0.0.1:${port}")
+    let rc: i32 = serve_blocking(port)
+    if rc == 0 {
+        0u8
+    } else {
+        std.sys.Stdio.eprintln("kymido blood: 启动失败")
+        1u8
+    }
+}
+
+// ── JNI 入口（APK 内调用） ────────────────────────────────
+
+/// Java 侧先调用它确认库已加载、Blood 运行时能进。
+@export("Java_com_kymido_blood_Native_version")
+pub fn jni_version(env: u64, cls: u64) -> i32 {
+    let _ = env
+    let _ = cls
+    1i32
+}
+
+/// Java 在后台线程调用：阻塞 serve 到进程结束。
+@export("Java_com_kymido_blood_Native_start")
+pub fn jni_start(env: u64, cls: u64, port: i32) -> i32 {
+    let _ = env
+    let _ = cls
+    let p: u16 = if port > 0 { port.to_u16() } else { DEFAULT_PORT }
+    provide { std.sys.SystemFs, std.sys.Net.Live, std.sys.Poll.Live, std.sys.Clock.Live } {
+        serve_blocking(p)
+    }
+}

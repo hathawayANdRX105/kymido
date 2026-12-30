@@ -1,0 +1,5 @@
+/// kymido Blood 后端的 workspace：vendor/ 是 Blood v0.0.26 官方 std 与 pkg 的副本（vendor-blood.sh 生成），
+/// app/ 是本仓库的包。
+Workspace {
+    members: ["vendor/std", "vendor/pkg/http", "vendor/pkg/schedule", "vendor/pkg/tls", "vendor/pkg/tls/io", "vendor/pkg/html", "vendor/pkg/jni", "app"]
+}
