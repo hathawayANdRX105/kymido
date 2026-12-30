@@ -199,23 +199,22 @@ priv fn listen_port() -> u16 needs { std.sys.Env } {
 }
 
 /// 把 port 上的服务跑起来，返回 0 正常退出、1 失败。
-priv fn serve_blocking(port: u16) -> i32 needs { std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock } {
-    let outcome: bool = provide { Web } {
-        try {
-            http.serve(port)?
-            true
-        } catch {
-            _ => false,
-        }
+/// 不自己 provide Web：provide 只能在 root（main / @export）里写。
+priv fn serve_blocking(port: u16) -> i32 needs { http.App, std.sys.Net, std.sys.Poll, std.sys.Clock } {
+    let outcome: bool = try {
+        http.serve(port)?
+        true
+    } catch {
+        _ => false,
     }
     if outcome { 0i32 } else { 1i32 }
 }
 
 /// 本地运行：`blood run kymido_server`。
-pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock } {
+pub fn main() -> u8 needs { std.sys.Host } {
     let port: u16 = listen_port()
     std.sys.Stdio.eprintln("kymido blood: http://127.0.0.1:${port}")
-    let rc: i32 = serve_blocking(port)
+    let rc: i32 = provide { Web } { serve_blocking(port) }
     if rc == 0 {
         0u8
     } else {
@@ -235,12 +234,20 @@ pub fn jni_version(env: u64, cls: u64) -> i32 {
 }
 
 /// Java 在后台线程调用：阻塞 serve 到进程结束。
+/// @export 没有 needs，所以宿主服务在这里显式 provide（与 main 的 std.sys.Host 等价）。
 @export("Java_com_kymido_blood_Native_start")
 pub fn jni_start(env: u64, cls: u64, port: i32) -> i32 {
     let _ = env
     let _ = cls
     let p: u16 = if port > 0 { port.to_u16() } else { DEFAULT_PORT }
-    provide { std.sys.SystemFs, std.sys.Net.Live, std.sys.Poll.Live, std.sys.Clock.Live } {
+    provide {
+        std.sys.SystemFs,
+        std.sys.SystemEnv,
+        std.sys.Net.Live,
+        std.sys.Poll.Live,
+        std.sys.Clock.Live,
+        Web,
+    } {
         serve_blocking(p)
     }
 }
