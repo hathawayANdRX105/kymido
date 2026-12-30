@@ -27,7 +27,7 @@ const FIXED_TOOL_ICONS = {
 export const SPECIAL_TOOL_NAMES = ['goal', ...Object.keys(FIXED_TOOL_ICONS)] as const
 export type SpecialToolName = (typeof SPECIAL_TOOL_NAMES)[number]
 
-/** 是否特殊工具：决定摘要行是否拼 `action · 参数`。 */
+/** 是否特殊工具：决定摘要行的内容是否为 `action 参数`。 */
 export function isSpecialTool(name: string): boolean {
 	return name === 'goal' || name in FIXED_TOOL_ICONS
 }

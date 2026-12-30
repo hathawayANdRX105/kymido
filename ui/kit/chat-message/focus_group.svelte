@@ -3,7 +3,7 @@
 	// 整份列表只有一列图标：子条目也是整行（图标 x=0、文字 x=24），所以焦点图标和子条目图标
 	// 在同一列，由同一列的导轨串成一条线。rail 是本组在列表里的段。
 	//
-	// 收起时焦点行单行省略（标题 · 简要）；展开时换行显示完整的标题与简要，
+	// 收起时焦点行单行省略（标题 简要）；展开时换行显示完整的标题与简要，
 	// 子条目以 nested 方式接在行下（整行，不缩进，图标回到同一列）。
 	// 行距：组内条目之间 8px；焦点行与它展开内容之间也是 8px；
 	// 收起时焦点行到下一个顶层节点 16px，末条子条目到下一组同样补到 16px。
@@ -63,10 +63,10 @@
 			<!-- 收起时单行省略；展开时换行显示完整的标题与简要（文字在内容列里，竖线在图标列，互不遮挡）。 -->
 			<span
 				class={cn('min-w-0 flex-1', open ? 'break-words' : 'truncate')}
-				title={group.brief ? `${title} · ${group.brief}` : title}
+				title={group.brief ? `${title} ${group.brief}` : title}
 				data-focus-summary
 			>
-				{title}{#if group.brief}{' · '}<span class="text-muted-foreground">{group.brief}</span>{/if}
+				{title}{#if group.brief}{' '}<span class="text-muted-foreground">{group.brief}</span>{/if}
 			</span>
 		{/snippet}
 		{#snippet trailing()}

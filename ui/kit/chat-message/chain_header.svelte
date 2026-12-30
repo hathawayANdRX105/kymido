@@ -1,6 +1,6 @@
 <script lang="ts">
 	// 工作记录头部：只占一行，整行是折叠触发器，图标列与列表所有行共用一列。
-	//   运行中——点阵 + 当前 focus（标题 · 简要）+ 活动动画 + 实时耗时；
+	//   运行中——点阵 + 当前 focus（标题 简要）+ 活动动画 + 实时耗时；
 	//   完成后——goal 图标 + 目标（收起时单行省略，展开后完整换行显示）。
 	// 展开时本行图标列向下延伸导轨，与列表第一个节点连成一条线。
 	import { t } from '$i18n/index.svelte.js'
@@ -80,7 +80,7 @@
 			</span>
 			{#if focus.brief}
 				<span class="min-w-0 flex-1 truncate text-muted-foreground" title={focus.brief}>
-					· {focus.brief}
+					{focus.brief}
 				</span>
 			{/if}
 			{#if activity}

@@ -85,7 +85,9 @@ function specialToolContent(tool: ChatToolCall): string | null {
 	else if (typeof args.pattern === 'string' && args.pattern.trim()) parts.push(args.pattern.trim())
 	else if (typeof args.seq === 'number') parts.push(`seq ${args.seq}`)
 	else if (typeof args.count === 'number') parts.push(`+${args.count}`)
-	return parts.join(' · ')
+	// 内容只拼一次（action + 参数用空格连）；种类与内容之间的点由摘要行的 label/detail 分隔符负责，
+	// 这里再插一个点就会出现两个点。
+	return parts.join(' ')
 }
 
 /** 摘要行右侧的内容：优先关键参数，其次工具标题；空对象参数不展示。 */
