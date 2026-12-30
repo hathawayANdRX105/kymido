@@ -78,7 +78,7 @@ priv const R_STATIC: u32 = 9
 
 // ── 应用层 ────────────────────────────────────────────────
 
-layer Web: http.App needs { std.sys.Fs } {
+layer Web: http.App needs { std.sys.Fs, std.sys.Env } {
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
         b.add(http.Method.Get, "/healthz", R_HEALTH)?
         b.add(http.Method.Get, "/api/harness/status", R_STATUS)?
@@ -170,7 +170,7 @@ priv fn list_dirs(path: str) -> Vec<DirNode> needs { std.sys.Fs } {
 }
 
 /// SPA：/assets/… 取文件；未命中回退 index.html。
-priv fn static_reply(req: http.Request) -> http.Response needs { std.sys.Fs } {
+priv fn static_reply(req: http.Request) -> http.Response needs { std.sys.Fs, std.sys.Env } {
     let root: std.path.OsPath = std.path.OsPath.from_str(web_root())
     let raw: str = match (try std.bytes.to_str(req.path())) {
         .Ok(v) => v,
@@ -193,9 +193,8 @@ priv fn listen_port() -> u16 needs { std.sys.Env } {
         .Err(_) => return DEFAULT_PORT,
     }
     let tail: str = listen[colon + 1u64..]
-    match (try std.num.parse_u64(tail)) {
-        .Ok(n) => n.to_u16(),
-        .Err(_) => DEFAULT_PORT,
+    match (try { std.num.parse_u64(tail)? } catch { _ => DEFAULT_PORT.to_u64() }) {
+        n => if n > 65535u64 { DEFAULT_PORT } else { n.to_u16() },
     }
 }
 
@@ -206,8 +205,7 @@ priv fn serve_blocking(port: u16) -> i32 needs { std.sys.Fs, std.sys.Net, std.sy
             http.serve(port)?
             true
         } catch {
-            http.RouteConflict { .. } => false,
-            std.sys.IoError { .. } => false,
+            _ => false,
         }
     }
     if outcome { 0i32 } else { 1i32 }
