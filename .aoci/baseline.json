@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-12-23T00:11:06Z",
-  "updated_at": "2026-12-30T10:27:25Z",
+  "updated_at": "2026-12-30T15:11:06Z",
   "files": {
     ".agent/skill/python-pro/SKILL.md": {
       "role": "index",
@@ -7098,9 +7098,9 @@
     },
     "ui/kit/chat-message/chain_goal_row.svelte": {
       "role": "index",
-      "sha256": "fea50054659ba218fe35e3f11eaec04f7087828329c53a7aa606626b94f80a06",
-      "size": 1687,
-      "normalized_sha256": "fea50054659ba218fe35e3f11eaec04f7087828329c53a7aa606626b94f80a06"
+      "sha256": "1ced4274bfc6b2b950e143f9176626e7a7eee8ca6506fc80f8f74879e24481a6",
+      "size": 1642,
+      "normalized_sha256": "1ced4274bfc6b2b950e143f9176626e7a7eee8ca6506fc80f8f74879e24481a6"
     },
     "ui/kit/chat-message/chain_header.svelte": {
       "role": "index",
@@ -7122,9 +7122,9 @@
     },
     "ui/kit/chat-message/chain_stats.svelte": {
       "role": "index",
-      "sha256": "34a9721e571dae9a95f08a6083ac5d6a8bc49653d33a294b3cbccc1eb48dac56",
-      "size": 2155,
-      "normalized_sha256": "34a9721e571dae9a95f08a6083ac5d6a8bc49653d33a294b3cbccc1eb48dac56"
+      "sha256": "29e0a0430384dafcac6c2e88b1a0727b69f6440ffb035acac94507a96cee1d83",
+      "size": 2106,
+      "normalized_sha256": "29e0a0430384dafcac6c2e88b1a0727b69f6440ffb035acac94507a96cee1d83"
     },
     "ui/kit/chat-message/chain_summary.svelte": {
       "role": "index",
@@ -7200,9 +7200,9 @@
     },
     "ui/kit/chat-message/focus_group.svelte": {
       "role": "index",
-      "sha256": "6a6c0f3b76f642f9af1a64cc6a1d8a011ec014abdfd0068b9be40660aaac5043",
+      "sha256": "835d09b702c5f055c92fd4567f52b662dd8d872876f364d7e4216725d9a8317b",
       "size": 3539,
-      "normalized_sha256": "6a6c0f3b76f642f9af1a64cc6a1d8a011ec014abdfd0068b9be40660aaac5043"
+      "normalized_sha256": "835d09b702c5f055c92fd4567f52b662dd8d872876f364d7e4216725d9a8317b"
     },
     "ui/kit/chat-message/index.ts": {
       "role": "index",

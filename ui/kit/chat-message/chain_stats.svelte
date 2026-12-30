@@ -9,11 +9,9 @@
 	let {
 		work,
 		elapsedLabel,
-		class: className,
 	}: {
 		work: ChainWork
 		elapsedLabel: string
-		class?: string
 	} = $props()
 
 	const counts = $derived(chainWorkCounts(work))
@@ -56,7 +54,7 @@
 			{#if index > 0}
 				<span class="shrink-0" aria-hidden="true">·</span>
 			{/if}
-			<span class="flex shrink-0 items-center gap-1 {className}">
+			<span class="flex shrink-0 items-center gap-1">
 				<Icon name={stat.icon} size={13} class={stat.tone ?? 'text-muted-foreground/80'} />
 				<RollingNumber value={stat.value} label={stat.label} class={stat.tone} />
 			</span>

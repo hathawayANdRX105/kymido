@@ -5,7 +5,6 @@
 	import { t } from '$i18n/index.svelte.js'
 	import { ChainRow, type ChainRail } from '$kit/chain-of-thought/index.js'
 	import * as Collapsible from '$kit/collapsible/index.js'
-	import { cn } from '$helper/utils.js'
 	import type { GoalState } from './chain_work.js'
 
 	let { goal, rail = 'none', gap = 16 }: { goal: GoalState; rail?: ChainRail; gap?: number } = $props()
@@ -25,7 +24,7 @@
 					<div
 						class="mt-1 mb-1 max-h-64 overflow-auto rounded-md bg-muted/40 px-2.5 py-2 text-xs leading-5 whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
 					>
-						<div class={cn('text-foreground/90')}>{title}</div>
+						<div class="text-foreground/90">{title}</div>
 						{#if goal.brief}
 							<div class="mt-1">{goal.brief}</div>
 						{/if}

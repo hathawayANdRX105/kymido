@@ -66,7 +66,7 @@
 				title={group.brief ? `${title} ${group.brief}` : title}
 				data-focus-summary
 			>
-				{title}{#if group.brief}{' '}<span class="text-muted-foreground">{group.brief}</span>{/if}
+				{title}{#if group.brief}<span class="text-muted-foreground ms-1">{group.brief}</span>{/if}
 			</span>
 		{/snippet}
 		{#snippet trailing()}
