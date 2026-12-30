@@ -2,8 +2,11 @@ Package {
     name: "app"
     src: "src"
     entry: "kymido_server.main"
-    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]
+    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio, .Tty]
     deps: [
         Dep { name: "http", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
     ]
+    // @export 的 JNI 入口要在这里登记（docs/guide/ffi.md：@export 需要 ffi: Ffi { symbols }）。
+    // 顶层 @export 也是 provide 的 root —— 只有 “local FFI-enabled package” 的 export 才算。
+    ffi: Ffi { symbols: ["Java_com_kymido_blood_Native_*"] }
 }

@@ -199,7 +199,7 @@ priv fn listen_port() -> u16 needs { std.sys.Env } {
 }
 
 /// 把 port 上的服务跑起来，返回 0 正常退出、1 失败。
-/// 不自己 provide Web：provide 只能在 root（main / @export）里写。
+/// 不自己 provide Web：provide 只能在 root（main / test / 顶层 @export）里写。
 priv fn serve_blocking(port: u16) -> i32 needs { http.App, std.sys.Net, std.sys.Poll, std.sys.Clock } {
     let outcome: bool = try {
         http.serve(port)?
@@ -210,7 +210,7 @@ priv fn serve_blocking(port: u16) -> i32 needs { http.App, std.sys.Net, std.sys.
     if outcome { 0i32 } else { 1i32 }
 }
 
-/// 本地运行：`blood run kymido_server`。
+/// 本地运行：`blood run kymido_server`。main 里的 std.sys.Host 自动装配全部宿主服务。
 pub fn main() -> u8 needs { std.sys.Host } {
     let port: u16 = listen_port()
     std.sys.Stdio.eprintln("kymido blood: http://127.0.0.1:${port}")
@@ -234,7 +234,7 @@ pub fn jni_version(env: u64, cls: u64) -> i32 {
 }
 
 /// Java 在后台线程调用：阻塞 serve 到进程结束。
-/// @export 没有 needs，所以宿主服务在这里显式 provide（与 main 的 std.sys.Host 等价）。
+/// @export 没有 needs，宿主服务在这里显式 provide。
 @export("Java_com_kymido_blood_Native_start")
 pub fn jni_start(env: u64, cls: u64, port: i32) -> i32 {
     let _ = env
