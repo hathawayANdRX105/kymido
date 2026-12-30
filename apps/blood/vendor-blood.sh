@@ -33,8 +33,8 @@ cp -R "$src/pkg/html" "$dst/pkg/html"
 cp -R "$src/pkg/jni" "$dst/pkg/jni"
 find "$dst/pkg" -name '*_tests.blood' -delete
 find "$dst/pkg" -name '*.md' -delete
-# refusals/ 是故意编译失败的样例，必须排除。
-rm -rf "$dst/pkg/http/refusals"
+# refusals/ 是故意编译失败的样例；h3 依赖没 vendor 的 quic，openssl 要链接系统 libssl。
+rm -rf "$dst/pkg/http/refusals" "$dst/pkg/http/h3" "$dst/pkg/tls/openssl"
 
 echo "vendored Blood $tag into $dst"
 du -sh "$dst"
