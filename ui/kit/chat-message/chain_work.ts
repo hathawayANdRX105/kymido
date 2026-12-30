@@ -5,10 +5,12 @@
 // cancel/done 收尾。这里只用纯函数解析这些调用并切组，渲染组件不再各自推导。
 import type { ChatMessage, ChatToolCall } from './types.js'
 import type { ChainPart } from './chain_phase.js'
+import type { ActivityKind } from '$ui/icon/animated/activity/index.js'
 
 export type GoalStatus = 'active' | 'done' | 'cancelled'
 export type FocusStatus = 'active' | 'done' | 'superseded' | 'cancelled'
-export type ChainActivity = 'searching' | 'writing' | 'coding'
+/** 活动指示类型：图标层的词汇，这里别名一份给业务侧引用。 */
+export type ChainActivity = ActivityKind
 
 export interface GoalState {
 	title: string

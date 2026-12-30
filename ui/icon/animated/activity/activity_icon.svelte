@@ -1,6 +1,7 @@
 <script lang="ts">
-	// 活动指示入口：按活动类型选择自绘动画图标。
-	import type { ChainActivity } from '../chain_work.js'
+	// 活动指示入口：按活动类型选择动图；未知类型回退到 coding。
+	// 类型定义在本目录（activity_kind.ts），不 import 业务模块。
+	import type { ActivityKind } from './activity_kind.js'
 	import SearchingRadar from './searching_radar.svelte'
 	import WritingLines from './writing_lines.svelte'
 	import CodingBrackets from './coding_brackets.svelte'
@@ -12,7 +13,7 @@
 		class: className,
 		label,
 	}: {
-		kind: ChainActivity
+		kind: ActivityKind
 		size?: number
 		active?: boolean
 		class?: string

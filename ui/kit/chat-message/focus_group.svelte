@@ -17,7 +17,7 @@
 		GROUP_GAP,
 		type ChainRail,
 	} from '$kit/chain-of-thought/index.js'
-	import { ActivityIcon } from './activity/index.js'
+	import { ActivityIcon } from '$ui/icon/animated/activity/index.js'
 	import ChainEntry from './chain_entry.svelte'
 	import { activityOfGroup, type ChainFocusGroup } from './chain_work.js'
 	import type { ChatDetailLoader } from './types.js'

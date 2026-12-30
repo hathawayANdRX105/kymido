@@ -8,7 +8,7 @@
 	import { ThinkingMatrix } from '$kit/dot-matrix/index.js'
 	import { cn } from '$helper/utils.js'
 	import { Icon } from '$ui/icon/index.js'
-	import { ActivityIcon } from './activity/index.js'
+	import { ActivityIcon } from '$ui/icon/animated/activity/index.js'
 	import BlurLine from './blur_line.svelte'
 	import ChainSummary from './chain_summary.svelte'
 	import { chainPhaseOf, isChainPartActive, type ChainPart } from './chain_phase.js'
