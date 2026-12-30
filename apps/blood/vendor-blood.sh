@@ -45,5 +45,29 @@ lines = f.read_text().splitlines(keepends=True)
 f.write_text("".join(l for l in lines if "refusals" not in l))
 PY
 
+# 测试文件已删，verify 包也没 vendor：去掉各 package.blood 里的 test_deps / test_caps，
+# 否则会报 “dependency 'verify' is not a workspace member”。
+python3 - "$dst" <<'PY'
+import pathlib, re, sys
+root = pathlib.Path(sys.argv[1])
+for p in root.rglob("package.blood"):
+    lines = p.read_text().splitlines(keepends=True)
+    out, skip = [], False
+    for l in lines:
+        if skip:
+            if l.strip() == "]":
+                skip = False
+            continue
+        if re.match(r"\s*test_deps:\s*\[.*\]\s*$", l):
+            continue
+        if re.match(r"\s*test_deps:\s*\[", l):
+            skip = True
+            continue
+        if re.match(r"\s*test_caps:\s*\[.*\]\s*$", l):
+            continue
+        out.append(l)
+    p.write_text("".join(out))
+PY
+
 echo "vendored Blood $tag into $dst"
 du -sh "$dst"
