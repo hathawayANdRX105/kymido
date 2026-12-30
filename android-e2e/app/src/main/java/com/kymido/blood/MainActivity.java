@@ -1,9 +1,13 @@
 package com.kymido.blood;
 
 import android.app.Activity;
+import android.content.ContentValues;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.MediaStore;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.ViewGroup;
@@ -21,21 +25,32 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 
 /**
- * 一个 Activity 装下整条链：解资源 → 起 Blood 服务线程 → 等 /healthz → WebView 加载。
+ * 分阶段诊断壳：每一步先把进度写进日志文件，再往下走。
  *
- * 这套写法刻意与 python/Chaquopy 版完全同形：native 库只在 System.loadLibrary 时进入，
- * 之后全部是普通 JNI 调用，没有任何子进程或运行时解压。
+ * 闪退时进程直接没了，Java 的 catch 抓不到 native 的 trap，屏幕日志也留不下；
+ * 所以每个阶段都 fsync 一个文件（应用私有目录 + 公共 Download），
+ * 崩溃点就是文件里最后一行。
+ *
+ * 阶段：
+ *   0 进程起来        Activity.onCreate 跑完，UI 已 setContentView
+ *   1 UI 可用         能 log、能改状态文本
+ *   2 native 已加载   System.loadLibrary("kymido") 返回
+ *   3 JNI 可调用      Native.version() 返回值
+ *   4 服务线程已启动   Native.start() 线程 start() 返回
+ *   5 serve 在跑      /healthz 200
+ *   6 WebView 已加载
  */
 public class MainActivity extends Activity {
 
     private static final String TAG = "kymido-blood";
     private static final int PORT = 3123;
-    /** WebView 的 origin 里端口必须与监听端口一致，否则 SPA 的同源请求会被 CORS 拦。 */
     private static final String BASE_URL = "http://127.0.0.1:" + PORT;
-    private static final AtomicInteger LOG_LINES = new AtomicInteger();
+    private static final String LOG_NAME = "kymido-boot.log";
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private LinearLayout root;
@@ -44,32 +59,69 @@ public class MainActivity extends Activity {
     private TextView statusView;
     private WebView webView;
 
+    /** 同时写私有文件与公共 Download；后者是 Termux 里唯一读得到的路径。 */
+    private File privateLog;
+    /** 传给 native 的日志路径：和 Java 侧同一个文件，两边按时间顺序交错。 */
+    private String logPath;
+    private Uri publicLogUri;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        statusView = new TextView(this);
-        statusView.setTextSize(16);
-        statusView.setPadding(28, 48, 28, 8);
-        statusView.setText("kymido blood · 启动中");
-        logView = new TextView(this);
-        logView.setTextSize(12);
-        logView.setGravity(Gravity.START);
-        logView.setPadding(28, 8, 28, 8);
-        logScroll = new ScrollView(this);
-        logScroll.addView(logView, new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        Button reload = new Button(this);
-        reload.setText("重新加载页面");
-        reload.setOnClickListener(v -> loadInWebView());
-        root.addView(statusView);
-        root.addView(logScroll);
-        root.addView(reload);
-        setContentView(root);
 
-        log("包名 " + getPackageName());
-        log("文件目录 " + getFilesDir().getAbsolutePath());
+        privateLog = new File(getFilesDir(), LOG_NAME);
+        logPath = privateLog.getAbsolutePath();
+
+        Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
+            stage("崩溃 " + t.getName() + "：" + e);
+            for (StackTraceElement f : e.getStackTrace()) stage("  at " + f);
+            stage("进程将退出");
+            android.os.Process.killProcess(android.os.Process.myPid());
+        });
+
+        try {
+            root = new LinearLayout(this);
+            root.setOrientation(LinearLayout.VERTICAL);
+            statusView = new TextView(this);
+            statusView.setTextSize(16);
+            statusView.setPadding(28, 48, 28, 8);
+            statusView.setText("kymido blood · 启动中");
+            logView = new TextView(this);
+            logView.setTextSize(12);
+            logView.setGravity(Gravity.START);
+            logView.setPadding(28, 8, 28, 8);
+            logScroll = new ScrollView(this);
+            logScroll.addView(logView, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            Button reload = new Button(this);
+            reload.setText("重新加载页面");
+            reload.setOnClickListener(v -> loadInWebView());
+            root.addView(statusView);
+            root.addView(logScroll);
+            root.addView(reload);
+            setContentView(root);
+        } catch (Throwable error) {
+            stage("阶段0 UI 构造失败：" + error);
+            throw error;
+        }
+
+        stage("阶段0 进程起来 · " + Build.MODEL + " / API " + Build.VERSION.SDK_INT
+                + " / " + Build.SUPPORTED_ABIS[0]);
+        try {
+            File libDir = new File(getApplicationInfo().nativeLibraryDir);
+            StringBuilder libs = new StringBuilder();
+            File[] found = libDir.listFiles();
+            if (found != null) {
+                for (File f : found) libs.append(f.getName()).append(' ');
+            }
+            stage("  nativeLibraryDir 内容：" + (libs.length() == 0 ? "（空）" : libs.toString().trim()));
+        } catch (Throwable error) {
+            stage("  读 nativeLibraryDir 失败：" + error);
+        }
+        stage("  包名 " + getPackageName() + " · 私有目录 " + getFilesDir());
+        stage("阶段1 UI 可用");
+
+        startLogMirror();
         new Thread(this::boot, "kymido-boot").start();
     }
 
@@ -79,50 +131,93 @@ public class MainActivity extends Activity {
         try {
             setStatus("解压前端资源…");
             int files = unpackWeb();
-            log("前端资源 " + files + " 个文件 → files/web");
+            stage("  前端资源 " + files + " 个文件 → files/web");
 
             setStatus("加载 native 库…");
-            int abi = Native.version();
-            log("libkymido.so 已加载，ABI=" + abi);
+            stage("  即将 System.loadLibrary(\"kymido\") · nativeLibraryDir="
+                    + getApplicationInfo().nativeLibraryDir);
+            try {
+                // 第一次触碰 Native 类时执行它的 static { System.loadLibrary } 块。
+                // 失败会抛 UnsatisfiedLinkError，这里把完整原因写进日志。
+                int abi = Native.version();
+                stage("阶段2 native 已加载 · 阶段3 JNI 可调用 ABI=" + abi);
+            } catch (UnsatisfiedLinkError linkError) {
+                stage("阶段2 System.loadLibrary 失败：" + linkError.getMessage());
+                for (StackTraceElement f : linkError.getStackTrace()) stage("  at " + f);
+                throw linkError;
+            } catch (Throwable error) {
+                stage("阶段2 native 初始化失败：" + error);
+                for (StackTraceElement f : error.getStackTrace()) stage("  at " + f);
+                throw error;
+            }
 
             setStatus("启动 Blood 服务…");
             Thread server = new Thread(() -> {
-                log("http.serve 线程开始，端口 " + PORT);
-                int rc = Native.start(PORT);
-                log("http.serve 线程退出，rc=" + rc);
-                setStatus("服务已退出（rc=" + rc + "）");
+                stage("阶段4 服务线程进入，准备 http.serve(" + PORT + ")");
+                try {
+                    int rc = Native.start(PORT, logPath.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    stage("服务线程正常退出 rc=" + rc);
+                    setStatus("服务已退出（rc=" + rc + "）");
+                } catch (Throwable error) {
+                    stage("服务线程抛异常：" + error);
+                }
             }, "kymido-server");
             server.setDaemon(true);
             server.start();
+            stage("阶段4 服务线程已启动");
 
             if (!waitHealthz(60)) {
+                stage("阶段5 失败：30 秒内没有 /healthz");
                 setStatus("服务 30 秒内没有响应 /healthz");
-                log("healthz 超时");
                 return;
             }
-            log("healthz 就绪");
+            stage("阶段5 serve 在跑 · healthz 200");
             setStatus("已就绪 · " + BASE_URL);
             ui.post(this::loadInWebView);
         } catch (Throwable error) {
-            log("失败：" + error);
-            for (StackTraceElement frame : error.getStackTrace()) {
-                log("  at " + frame);
-            }
+            stage("boot 失败：" + error);
+            for (StackTraceElement frame : error.getStackTrace()) stage("  at " + frame);
             setStatus("启动失败：" + error);
         }
     }
 
-    /** 把 assets/web（Vite 构建产物）解到 files/web；每次启动都覆盖，保证与 APK 同步。 */
+    private void loadInWebView() {
+        try {
+            if (!ping()) {
+                stage("WebView 没加载：healthz 不通过");
+                return;
+            }
+            if (webView == null) {
+                webView = new WebView(this);
+                webView.getSettings().setJavaScriptEnabled(true);
+                webView.getSettings().setDomStorageEnabled(true);
+                webView.setWebViewClient(new WebViewClient() {
+                    @Override
+                    public void onPageFinished(WebView view, String url) {
+                        stage("阶段6 WebView 已加载 " + url);
+                        logView.postDelayed(() -> { }, 10);
+                    }
+                });
+                root.addView(webView, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+            }
+            webView.loadUrl(BASE_URL + "/");
+            stage("  请求 WebView 加载 " + BASE_URL + "/");
+        } catch (Throwable error) {
+            stage("WebView 失败：" + error);
+        }
+    }
+
+    /** 把 assets/web（Vite 产物）解到 files/web；每次启动覆盖。 */
     private int unpackWeb() throws IOException {
         String[] entries = getAssets().list("web");
         if (entries == null || entries.length == 0) {
-            log("警告：assets/web 为空（APK 里没带前端）");
+            stage("  警告：assets/web 为空（APK 里没带前端）");
             return 0;
         }
         File target = new File(getFilesDir(), "web");
         deleteTree(target);
-        int count = copyTree("web", target);
-        return count;
+        return copyTree("web", target);
     }
 
     private int copyTree(String assetPath, File target) throws IOException {
@@ -133,11 +228,7 @@ public class MainActivity extends Activity {
                  OutputStream out = new FileOutputStream(target)) {
                 byte[] buffer = new byte[16 * 1024];
                 int n;
-                int total = 0;
-                while ((n = in.read(buffer)) > 0) {
-                    out.write(buffer, 0, n);
-                    total += n;
-                }
+                while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);
                 return 1;
             }
         }
@@ -152,15 +243,12 @@ public class MainActivity extends Activity {
     private static void deleteTree(File file) {
         if (!file.exists()) return;
         File[] children = file.listFiles();
-        if (children != null) {
-            for (File child : children) deleteTree(child);
-        }
+        if (children != null) for (File child : children) deleteTree(child);
         file.delete();
     }
 
-    /** 轮询 /healthz，直到 200 或超时（每 250ms 一次）。 */
-    private boolean waitHealthz(int attempts) {
-        for (int i = 0; i < attempts * 4; i++) {
+    private boolean waitHealthz(int seconds) {
+        for (int i = 0; i < seconds * 4; i++) {
             if (ping()) return true;
             try {
                 Thread.sleep(250);
@@ -178,7 +266,6 @@ public class MainActivity extends Activity {
             connection = (HttpURLConnection) new URL(BASE_URL + "/healthz").openConnection();
             connection.setConnectTimeout(800);
             connection.setReadTimeout(800);
-            connection.setRequestMethod("GET");
             int code = connection.getResponseCode();
             return code == 200;
         } catch (IOException unreachable) {
@@ -188,36 +275,106 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ── UI ─────────────────────────────────────────────────
-
-    private void loadInWebView() {
-        if (!ping()) {
-            log("WebView 没加载：healthz 不通过");
-            return;
-        }
-        if (webView == null) {
-            webView = new WebView(this);
-            webView.getSettings().setJavaScriptEnabled(true);
-            webView.getSettings().setDomStorageEnabled(true);
-            webView.setWebViewClient(new WebViewClient());
-            root.addView(webView, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        }
-        webView.loadUrl(BASE_URL + "/");
-        log("WebView 已加载 " + BASE_URL + "/");
-    }
+    // ── 日志：界面 + 私有文件 + 公共 Download ─────────────
 
     private void setStatus(String text) {
         ui.post(() -> statusView.setText("kymido blood · " + text));
     }
 
-    private void log(String line) {
+    /** 记一行：先落盘（决定性证据），再上屏。 */
+    private void stage(String line) {
+        String stamped = new SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(new Date()) + " " + line;
         Log.i(TAG, line);
+        writeLog(stamped);
         ui.post(() -> {
-            logView.append(line + "\n");
+            logView.setText(appendLine(logView.getText().toString(), line));
             logScroll.post(() -> logScroll.fullScroll(ScrollView.FOCUS_DOWN));
-            LOG_LINES.incrementAndGet();
         });
+    }
+
+    private static String appendLine(String existing, String line) {
+        String out = existing.isEmpty() ? line : existing + "\n" + line;
+        String[] lines = out.split("\n");
+        if (lines.length <= 200) return out;
+        StringBuilder kept = new StringBuilder();
+        for (int i = lines.length - 200; i < lines.length; i++) {
+            kept.append(lines[i]);
+            if (i + 1 < lines.length) kept.append('\n');
+        }
+        return kept.toString();
+    }
+
+    private void writeLog(String line) {
+        byte[] bytes = (line + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try {
+            if (privateLog == null) {
+                privateLog = new File(getFilesDir(), LOG_NAME);
+                logPath = privateLog.getAbsolutePath();
+            }
+            try (FileOutputStream out = new FileOutputStream(privateLog, true)) {
+                out.write(bytes);
+                out.getFD().sync();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * 每 400ms 把私有日志整个镜像到公共 Download 的 kymido-boot.log。
+     * native 侧（Blood 的 trace）只写私有文件；崩溃后 Termux 读不到私有目录，
+     * 所以镜像必须持续跑，而不是等启动结束。
+     */
+    private void startLogMirror() {
+        Thread mirror = new Thread(() -> {
+            while (true) {
+                try {
+                    if (privateLog != null && privateLog.exists()) {
+                        byte[] all = java.nio.file.Files.readAllBytes(privateLog.toPath());
+                        mirrorToPublic(all);
+                    }
+                    Thread.sleep(400);
+                } catch (Throwable ignored) {
+                    try { Thread.sleep(1000); } catch (InterruptedException stop) { return; }
+                }
+            }
+        }, "kymido-log-mirror");
+        mirror.setDaemon(true);
+        mirror.start();
+    }
+
+    private void mirrorToPublic(byte[] all) {
+        try {
+            if (publicLogUri == null) publicLogUri = createPublicLog();
+            if (publicLogUri == null) return;
+            try (OutputStream out = getContentResolver().openOutputStream(publicLogUri, "wt")) {
+                if (out == null) return;
+                out.write(all);
+                out.flush();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * 在公共 Download 里建 kymido-boot.log。
+     * Android 10+ 用 MediaStore，不需要存储权限；Termux 能直接读到这个文件。
+     */
+    private Uri createPublicLog() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null;
+        try {
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.Downloads.DISPLAY_NAME, LOG_NAME);
+            values.put(MediaStore.Downloads.MIME_TYPE, "text/plain");
+            values.put(MediaStore.Downloads.RELATIVE_PATH,
+                    android.os.Environment.DIRECTORY_DOWNLOADS);
+            // 覆盖上一轮的日志，避免新一次启动混在旧记录里看不清。
+            getContentResolver().delete(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    MediaStore.Downloads.DISPLAY_NAME + "=?", new String[]{LOG_NAME});
+            return getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+        } catch (Throwable error) {
+            Log.w(TAG, "公共日志不可用：" + error);
+            return null;
+        }
     }
 
     @Override

@@ -184,6 +184,31 @@ priv fn static_reply(req: http.Request) -> http.Response needs { std.sys.Fs, std
     http.serve_file(root, "/index.html", req, http.FileOptions {})
 }
 
+// ── 启动日志（native 侧也落盘，崩溃时能定位到具体一步） ──────
+
+/// 把一行追加到 `path` 并 fsync。`path` 为空时什么都不做（桌面 `blood run` 不需要文件日志）。
+/// 任何失败都静默吞掉，绝不影响服务启动：日志是诊断用，不是服务的一部分。
+priv fn trace(path: str, line: str) needs { std.sys.Fs } {
+    if path.len() == 0u64 {
+        return
+    }
+    let bytes: Vec<u8> = Vec.new<u8>()
+    bytes.push_bytes("[blood] ")
+    bytes.push_bytes(line)
+    bytes.push('\n')
+    match (try std.sys.Fs.open(path, std.sys.OpenHow.Append)) {
+        .Ok(fd) => {
+            let _ = try {
+                std.sys.Fs.write_all(fd, bytes.view_of())?
+            } catch {
+                _ => (),
+            }
+            std.sys.Fs.close_quiet(move fd)
+        },
+        .Err(_) => (),
+    }
+}
+
 // ── 启动 ──────────────────────────────────────────────────
 
 priv fn listen_port() -> u16 needs { std.sys.Env } {
@@ -200,21 +225,23 @@ priv fn listen_port() -> u16 needs { std.sys.Env } {
 
 /// 把 port 上的服务跑起来，返回 0 正常退出、1 失败。
 /// 不自己 provide Web：provide 只能在 root（main / test / 顶层 @export）里写。
-priv fn serve_blocking(port: u16) -> i32 needs { http.App, std.sys.Net, std.sys.Poll, std.sys.Clock } {
+priv fn serve_blocking(port: u16, log_path: str) -> i32 needs { http.App, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Fs } {
+    trace(log_path, "serve_blocking 开始，端口 ${port}")
     let outcome: bool = try {
+        trace(log_path, "http.serve 进入（成功返回后不再回来）")
         http.serve(port)?
         true
     } catch {
         _ => false,
     }
-    if outcome { 0i32 } else { 1i32 }
+    if outcome { 0i32 } else { trace(log_path, "http.serve 抛错，服务未启动"); 1i32 }
 }
 
 /// 本地运行：`blood run kymido_server`。main 里的 std.sys.Host 自动装配全部宿主服务。
 pub fn main() -> u8 needs { std.sys.Host } {
     let port: u16 = listen_port()
     std.sys.Stdio.eprintln("kymido blood: http://127.0.0.1:${port}")
-    let rc: i32 = provide { Web } { serve_blocking(port) }
+    let rc: i32 = provide { Web } { serve_blocking(port, "") }
     if rc == 0 {
         0u8
     } else {
@@ -236,10 +263,14 @@ pub fn jni_version(env: u64, cls: u64) -> i32 {
 /// Java 在后台线程调用：阻塞 serve 到进程结束。
 /// @export 没有 needs，宿主服务在这里显式 provide。
 @export("Java_com_kymido_blood_Native_start")
-pub fn jni_start(env: u64, cls: u64, port: i32) -> i32 {
+pub fn jni_start(env: u64, cls: u64, port: i32, log_path: [u8]) -> i32 {
     let _ = env
     let _ = cls
     let p: u16 = if port > 0 { port.to_u16() } else { DEFAULT_PORT }
+    let path: str = match (try std.bytes.to_str(log_path)) {
+        .Ok(v) => v,
+        .Err(_) => "",
+    }
     provide {
         std.sys.SystemFs,
         std.sys.SystemEnv,
@@ -248,6 +279,9 @@ pub fn jni_start(env: u64, cls: u64, port: i32) -> i32 {
         std.sys.Clock.Live,
         Web,
     } {
-        serve_blocking(p)
+        trace(path, "jni_start 进入，准备 serve")
+        let rc: i32 = serve_blocking(p, path)
+        trace(path, "jni_start 返回 rc=${rc}")
+        rc
     }
 }

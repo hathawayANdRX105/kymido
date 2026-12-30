@@ -6,9 +6,10 @@ package com.kymido.blood;
  *
  * 方法名与 Blood 侧的 @export 一一对应：
  *   Java_com_kymido_blood_Native_version(env, cls) -> int
- *   Java_com_kymido_blood_Native_start(env, cls, port) -> int
+ *   Java_com_kymido_blood_Native_start(env, cls, port, logPath) -> int
  *
  * start 是阻塞的（http.serve 一直在跑），调用方必须在自己的线程里调用。
+ * logPath 是 native 侧写进度日志的文件（UTF-8 字节，空数组表示不写）。
  */
 public final class Native {
     static {
@@ -20,5 +21,5 @@ public final class Native {
 
     public static native int version();
 
-    public static native int start(int port);
+    public static native int start(int port, byte[] logPath);
 }
