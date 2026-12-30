@@ -1,7 +1,7 @@
 <script lang="ts">
 	// 思考步骤：摘要行播报当前思考，展开后查看完整思考原文。
 	// 历史消息的 text 可能只是首行预览：展开时按 seq 向后端取全文。
-	import { ChainOfThoughtStep } from '$kit/chain-of-thought/index.js'
+	import { ChainOfThoughtStep, type ChainRail } from '$kit/chain-of-thought/index.js'
 	import DetailBox from './detail_box.svelte'
 	import { EntryDetail } from './entry_detail.svelte.js'
 	import ReasoningTicker from './reasoning_ticker.svelte'
@@ -11,7 +11,13 @@
 		part,
 		active,
 		onloaddetail,
-	}: { part: ChatReasoningPart; active: boolean; onloaddetail?: ChatDetailLoader } = $props()
+		rail = 'none',
+	}: {
+		part: ChatReasoningPart
+		active: boolean
+		onloaddetail?: ChatDetailLoader
+		rail?: ChainRail
+	} = $props()
 
 	// svelte-ignore state_referenced_locally
 	const entry = new EntryDetail(part.seq, onloaddetail)
@@ -22,7 +28,7 @@
 	}
 </script>
 
-<ChainOfThoughtStep icon="brain" status="complete" {onOpenChange}>
+<ChainOfThoughtStep icon="brain" {onOpenChange} {rail} data-entry-kind="reasoning">
 	{#snippet detail()}
 		<ReasoningTicker text={part.text} {active} tokens={part.tokens} />
 	{/snippet}

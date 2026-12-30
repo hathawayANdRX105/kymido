@@ -43,7 +43,7 @@
 </script>
 
 <Collapsible open={context.isOpen} class="w-full" onOpenChange={context.setIsOpen}>
-	<div class={cn('w-full space-y-4', className)} {...restProps}>
+	<div class={cn('w-full space-y-0', className)} {...restProps}>
 		{@render children()}
 	</div>
 </Collapsible>

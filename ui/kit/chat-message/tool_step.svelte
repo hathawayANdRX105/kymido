@@ -1,21 +1,21 @@
 <script lang="ts">
 	// 工具步骤：摘要行 `种类 · 内容`，展开后查看完整参数与输出。
-	import { ChainOfThoughtStep } from '$kit/chain-of-thought/index.js'
+	import { ChainOfThoughtStep, type ChainRail } from '$kit/chain-of-thought/index.js'
 	import { cubicOut } from 'svelte/easing'
 	import { blur } from 'svelte/transition'
 	import { t } from '$i18n/index.svelte.js'
 	import { cn } from '$helper/utils.js'
 	import BlurLine from './blur_line.svelte'
 	import ChatToolCall from './chat_tool_call.svelte'
-	import { TOOL_ICONS } from './tool_icons.js'
 	import { toolContent, toolKind } from './tool_summary.js'
+	import { toolIconOf } from './tool_icons.js'
 	import type { ChatToolCall as ChatToolCallType, ChatDetailLoader, ChatToolPart } from './types.js'
 
 	let {
 		part,
-		active,
 		onloaddetail,
-	}: { part: ChatToolPart; active: boolean; onloaddetail?: ChatDetailLoader } = $props()
+		rail = 'none',
+	}: { part: ChatToolPart; onloaddetail?: ChatDetailLoader; rail?: ChainRail } = $props()
 
 	const content = $derived(toolContent(part.tool))
 
@@ -39,9 +39,10 @@
 <!-- 中间态与终态共用同一摘要：命令/路径持续显示，状态点仅表示 running/completed/failed。
      过期不会清空摘要或展开区，完整参数与输出仍可回看。 -->
 <ChainOfThoughtStep
-	icon={TOOL_ICONS[part.tool.kind]}
+	icon={toolIconOf(part.tool)}
 	label={toolKind(part.tool)}
-	status={active ? 'active' : 'complete'}
+	{rail}
+	data-entry-kind={part.tool.name}
 >
 	{#snippet detail()}
 		{#if content}

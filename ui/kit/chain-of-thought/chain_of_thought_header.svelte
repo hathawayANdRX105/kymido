@@ -1,32 +1,45 @@
 <script lang="ts">
-	// 思考链标题行：可选图标 + 标题；整行都是折叠触发器，不显示展开箭头。
+	// 思考链标题行：整行是折叠触发器。左侧 16px 图标列与下面所有行共用同一列，
+	// 展开时该列向下延伸导轨，与列表第一个节点的图标连成一条线。
 	import type { Snippet } from 'svelte'
 	import { cn } from '$helper/utils.js'
-	import { t } from '$i18n/index.svelte.js'
 	import { CollapsibleTrigger } from '$kit/collapsible/index.js'
+	import ChainRow from './chain_row.svelte'
+	import type { ChainRail } from './rail.js'
+	import { GROUP_GAP } from './spacing.js'
 
 	interface ChainOfThoughtHeaderProps {
-		/** 自定义左侧图标；不传则不占图标位。 */
-		icon?: Snippet
+		/** 图标位置的自定义内容（如运行中的点阵、完成后的目标字形）；与列表行同一列。 */
+		leading?: Snippet
+		/** 展开时向下延伸的导轨段。 */
+		rail?: ChainRail
+		/** 图标边长（px），默认 16。 */
+		iconSize?: number
+		trailing?: Snippet
 		children?: Snippet
 		class?: string
 	}
 
-	let { icon, children, class: className }: ChainOfThoughtHeaderProps = $props()
+	let {
+		leading,
+		rail = 'none',
+		iconSize = 16,
+		trailing,
+		children,
+		class: className,
+	}: ChainOfThoughtHeaderProps = $props()
 </script>
 
 <!-- 不加 hover:text-foreground：移动端触屏 hover 粘滞，折叠展开瞬间会闪色。 -->
 <CollapsibleTrigger
-	class={cn('text-muted-foreground flex w-full items-center gap-2 text-sm', className)}
+	class={cn('block w-full text-left text-muted-foreground', className)}
+	data-chain-header
 >
-	{#if icon}
-		{@render icon()}
-	{/if}
-	<span class="min-w-0 flex-1 text-left">
-		{#if children}
-			{@render children()}
-		{:else}
-			{t('kit.chat.chain')}
-		{/if}
-	</span>
+	<ChainRow {leading} {rail} {iconSize} {trailing} gap={GROUP_GAP}>
+		{#snippet content()}
+			<span class="flex min-w-0 flex-1 items-center gap-2 text-left">
+				{@render children?.()}
+			</span>
+		{/snippet}
+	</ChainRow>
 </CollapsibleTrigger>
