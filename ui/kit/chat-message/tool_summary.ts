@@ -1,5 +1,6 @@
 // 工具调用的种类/内容与参数解析：摘要行统一为 `种类 · 内容`，完整输入留在展开区。
 import { parseToolArgs } from './chain_work.js'
+import { isSpecialTool } from './tool_icons.js'
 import type { ChatToolCall } from './types.js'
 
 function parseRecord(raw: string | undefined): Record<string, unknown> | null {
@@ -68,9 +69,9 @@ export function previewLines(text: string, limit: number): string {
 	return splitLines(text).slice(0, limit).join('\n')
 }
 
-/** 特殊工具的摘要正文：goal / help / context / session_history 按 action 参数拼一行。 */
+/** 特殊工具的摘要正文：按 action 参数拼一行；名单见 tool_icons.SPECIAL_TOOL_NAMES。 */
 function specialToolContent(tool: ChatToolCall): string | null {
-	if (tool.name !== 'goal' && tool.name !== 'help' && tool.name !== 'context' && tool.name !== 'session_history') return null
+	if (!isSpecialTool(tool.name)) return null
 	if (tool.kind === 'completion') return ''
 	const args = parseToolArgs(tool.input)
 	if (!args) return null

@@ -13,10 +13,9 @@
 
 	let {
 		part,
-		active,
 		onloaddetail,
 		rail = 'none',
-	}: { part: ChatToolPart; active: boolean; onloaddetail?: ChatDetailLoader; rail?: ChainRail } = $props()
+	}: { part: ChatToolPart; onloaddetail?: ChatDetailLoader; rail?: ChainRail } = $props()
 
 	const content = $derived(toolContent(part.tool))
 
@@ -42,7 +41,6 @@
 <ChainOfThoughtStep
 	icon={toolIconOf(part.tool)}
 	label={toolKind(part.tool)}
-	status={active ? 'active' : 'complete'}
 	{rail}
 	data-entry-kind={part.tool.name}
 >

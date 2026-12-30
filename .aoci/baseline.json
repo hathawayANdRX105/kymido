@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-12-23T00:11:06Z",
-  "updated_at": "2026-12-29T14:32:59Z",
+  "updated_at": "2026-12-30T09:00:32Z",
   "files": {
     ".agent/skill/python-pro/SKILL.md": {
       "role": "index",
@@ -155,9 +155,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "7b362e1b3165710be2b8633c518865614ab119668eb79987ebcf4b6ca6c36ac2",
-      "size": 207261,
-      "normalized_sha256": "7b362e1b3165710be2b8633c518865614ab119668eb79987ebcf4b6ca6c36ac2"
+      "sha256": "7da6284c769825f58bc5f1c36d75e54b484c6c6d2f3cdf27d70c35f7a14ebd0f",
+      "size": 205499,
+      "normalized_sha256": "7da6284c769825f58bc5f1c36d75e54b484c6c6d2f3cdf27d70c35f7a14ebd0f"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -6978,9 +6978,9 @@
     },
     "ui/kit/chain-of-thought/chain_of_thought_header.svelte": {
       "role": "index",
-      "sha256": "fbc824648a79fe9e9531910a21aa532682635e7164c9c6df9c3bf868b11415a5",
-      "size": 1553,
-      "normalized_sha256": "fbc824648a79fe9e9531910a21aa532682635e7164c9c6df9c3bf868b11415a5"
+      "sha256": "6002c62f922cc932e20e2a81d193a8c68b7a5f5fa764a29c7865ab0a50eab803",
+      "size": 1471,
+      "normalized_sha256": "6002c62f922cc932e20e2a81d193a8c68b7a5f5fa764a29c7865ab0a50eab803"
     },
     "ui/kit/chain-of-thought/chain_of_thought_image.svelte": {
       "role": "index",
@@ -7002,9 +7002,9 @@
     },
     "ui/kit/chain-of-thought/chain_of_thought_step.svelte": {
       "role": "index",
-      "sha256": "5a4fbf6143c5810edc6a6ace8ef88e3aedba3f3e167b0bc2805731271f45890c",
-      "size": 6204,
-      "normalized_sha256": "5a4fbf6143c5810edc6a6ace8ef88e3aedba3f3e167b0bc2805731271f45890c"
+      "sha256": "edafdaa85f67787c5c84bebfceabc87cdb72ab4097df93e0368edb91d2b3cc0a",
+      "size": 5979,
+      "normalized_sha256": "edafdaa85f67787c5c84bebfceabc87cdb72ab4097df93e0368edb91d2b3cc0a"
     },
     "ui/kit/chain-of-thought/chain_row.svelte": {
       "role": "index",
@@ -7092,9 +7092,9 @@
     },
     "ui/kit/chat-message/chain_entry.svelte": {
       "role": "index",
-      "sha256": "8c3eddb05cc2478018510d22d31f81f885140961544604791bdb5104a37145f4",
-      "size": 1916,
-      "normalized_sha256": "8c3eddb05cc2478018510d22d31f81f885140961544604791bdb5104a37145f4"
+      "sha256": "b5b178854c99179f28d928ba7075ef0325a2d2d83d00333418dd9b1410961ea5",
+      "size": 1410,
+      "normalized_sha256": "b5b178854c99179f28d928ba7075ef0325a2d2d83d00333418dd9b1410961ea5"
     },
     "ui/kit/chat-message/chain_goal_row.svelte": {
       "role": "index",
@@ -7110,15 +7110,15 @@
     },
     "ui/kit/chat-message/chain_phase.ts": {
       "role": "index",
-      "sha256": "7a7c40839a9af8602d1d4bcb960a150b80cd3b5b7a63e58a78c229be85b8c8e6",
-      "size": 2824,
-      "normalized_sha256": "7a7c40839a9af8602d1d4bcb960a150b80cd3b5b7a63e58a78c229be85b8c8e6"
+      "sha256": "9c4ac08e504b7d8174a6072232f730beafc12ad1f85b3a941a5e3e08eefd5adc",
+      "size": 2167,
+      "normalized_sha256": "9c4ac08e504b7d8174a6072232f730beafc12ad1f85b3a941a5e3e08eefd5adc"
     },
     "ui/kit/chat-message/chain_phase_test.ts": {
       "role": "index",
-      "sha256": "c9085cdbd8c284ba38eca790424404d2db2db964a7519929da39101609d25365",
-      "size": 4125,
-      "normalized_sha256": "c9085cdbd8c284ba38eca790424404d2db2db964a7519929da39101609d25365"
+      "sha256": "3944f3104fa4b9c4366c486699a1952b161ed790c05a649d23b392cd54e35415",
+      "size": 3384,
+      "normalized_sha256": "3944f3104fa4b9c4366c486699a1952b161ed790c05a649d23b392cd54e35415"
     },
     "ui/kit/chat-message/chain_stats.svelte": {
       "role": "index",
@@ -7162,12 +7162,6 @@
       "size": 5229,
       "normalized_sha256": "f32fb4a930b658291c823edd4f1faa6175b733e3644cb5e7373524b3d62b06c5"
     },
-    "ui/kit/chat-message/context_step.svelte": {
-      "role": "index",
-      "sha256": "6152bb4f7da071479b7ceb23e7b8c373bbb18123821c9339a27d1e9a064e3c47",
-      "size": 598,
-      "normalized_sha256": "6152bb4f7da071479b7ceb23e7b8c373bbb18123821c9339a27d1e9a064e3c47"
-    },
     "ui/kit/chat-message/copy_button.svelte": {
       "role": "index",
       "sha256": "ce418bf367f7398d125fc9c3546a286f4894f38d7534e9fae3d001f5cf2fb946",
@@ -7206,21 +7200,9 @@
     },
     "ui/kit/chat-message/focus_group.svelte": {
       "role": "index",
-      "sha256": "712e072df6fb82bc1e93c757db991a572181c828c2c67ff525f07c320d86d06f",
-      "size": 3609,
-      "normalized_sha256": "712e072df6fb82bc1e93c757db991a572181c828c2c67ff525f07c320d86d06f"
-    },
-    "ui/kit/chat-message/goal_step.svelte": {
-      "role": "index",
-      "sha256": "e0869b3d17e712fd6d9072ccea6337e457167e87ea2585631eab919c0c749f37",
-      "size": 817,
-      "normalized_sha256": "e0869b3d17e712fd6d9072ccea6337e457167e87ea2585631eab919c0c749f37"
-    },
-    "ui/kit/chat-message/help_step.svelte": {
-      "role": "index",
-      "sha256": "5ef96cc9aa87efeb19e5c1c0f8e9977091d12c93983432b2a3fdf1e458d00f38",
-      "size": 587,
-      "normalized_sha256": "5ef96cc9aa87efeb19e5c1c0f8e9977091d12c93983432b2a3fdf1e458d00f38"
+      "sha256": "142472dd6b8b473b5a7e460efeff67dce3b16ffbe60c46c09d222f85122f1173",
+      "size": 3548,
+      "normalized_sha256": "142472dd6b8b473b5a7e460efeff67dce3b16ffbe60c46c09d222f85122f1173"
     },
     "ui/kit/chat-message/index.ts": {
       "role": "index",
@@ -7248,9 +7230,9 @@
     },
     "ui/kit/chat-message/reasoning_step.svelte": {
       "role": "index",
-      "sha256": "70b594c95704a0f137ea26b73c9f5677481cb85f3feca4fab11ad9a965a18070",
-      "size": 1537,
-      "normalized_sha256": "70b594c95704a0f137ea26b73c9f5677481cb85f3feca4fab11ad9a965a18070"
+      "sha256": "f4222c3e0821e5433834f9a19932db17bea1afce3ef40a05b3168dec2d344a4d",
+      "size": 1519,
+      "normalized_sha256": "f4222c3e0821e5433834f9a19932db17bea1afce3ef40a05b3168dec2d344a4d"
     },
     "ui/kit/chat-message/reasoning_ticker.svelte": {
       "role": "index",
@@ -7264,12 +7246,6 @@
       "size": 1151,
       "normalized_sha256": "ed2e9341a318d246baffe24d2fcf6d98fa68a86418f38387405759095be9f852"
     },
-    "ui/kit/chat-message/session_history_step.svelte": {
-      "role": "index",
-      "sha256": "44a69f33c6a548dfc173e1e27a0a2a6ff403c2fe06c5796d8dea8bb3a1e16f42",
-      "size": 617,
-      "normalized_sha256": "44a69f33c6a548dfc173e1e27a0a2a6ff403c2fe06c5796d8dea8bb3a1e16f42"
-    },
     "ui/kit/chat-message/text_part.svelte": {
       "role": "index",
       "sha256": "e7cba65a6d57a97690f26a3e10716f471d89f4a781da9909eb4148d06dde5f62",
@@ -7278,9 +7254,9 @@
     },
     "ui/kit/chat-message/text_step.svelte": {
       "role": "index",
-      "sha256": "88612beede59d0903efdf317abbbe1b0d350cd1e34b2d7678b36829feed221e1",
-      "size": 1874,
-      "normalized_sha256": "88612beede59d0903efdf317abbbe1b0d350cd1e34b2d7678b36829feed221e1"
+      "sha256": "63c2c59b88a54af5fa4b3650dd60068a7c5f96f56e5c497324fd6d1fb8fe5920",
+      "size": 1834,
+      "normalized_sha256": "63c2c59b88a54af5fa4b3650dd60068a7c5f96f56e5c497324fd6d1fb8fe5920"
     },
     "ui/kit/chat-message/text_ticker.svelte": {
       "role": "index",
@@ -7300,29 +7276,23 @@
       "size": 522,
       "normalized_sha256": "4cc1b99cbc58e7bdcd264cce8b3b104b5204d23c630264a1cf45708f6ab18d76"
     },
-    "ui/kit/chat-message/tool_command_step.svelte": {
-      "role": "index",
-      "sha256": "46b9e297999828dd60e1835b3fc68a5849a3d6b280d14e961e944cae3701f014",
-      "size": 2256,
-      "normalized_sha256": "46b9e297999828dd60e1835b3fc68a5849a3d6b280d14e961e944cae3701f014"
-    },
     "ui/kit/chat-message/tool_icons.ts": {
       "role": "index",
-      "sha256": "05262980368efb987931916b25e1d52ed2e824c729690c7e762d5b0689d07fd7",
-      "size": 1424,
-      "normalized_sha256": "05262980368efb987931916b25e1d52ed2e824c729690c7e762d5b0689d07fd7"
+      "sha256": "15f5aa454ea5ea716070b198d229a59e9ed40bd3dc9461de060ebabdf3182b6d",
+      "size": 2233,
+      "normalized_sha256": "15f5aa454ea5ea716070b198d229a59e9ed40bd3dc9461de060ebabdf3182b6d"
     },
     "ui/kit/chat-message/tool_step.svelte": {
       "role": "index",
-      "sha256": "0853cb6ecd25de86d9b593500ba651a2ffde1ed65888fc45baa83eaa5c317e7d",
-      "size": 2222,
-      "normalized_sha256": "0853cb6ecd25de86d9b593500ba651a2ffde1ed65888fc45baa83eaa5c317e7d"
+      "sha256": "9654979ac30c54678610e950cdd5afd854bad7ac4281cc178390fb0080903153",
+      "size": 2154,
+      "normalized_sha256": "9654979ac30c54678610e950cdd5afd854bad7ac4281cc178390fb0080903153"
     },
     "ui/kit/chat-message/tool_summary.ts": {
       "role": "index",
-      "sha256": "af5268e5ee462bf1a7222ca399f842618e80a6929d40321b1b823a2968fa55d0",
-      "size": 4786,
-      "normalized_sha256": "af5268e5ee462bf1a7222ca399f842618e80a6929d40321b1b823a2968fa55d0"
+      "sha256": "4a95be7900519bfb529b6573cfa8e269d6d79757018125ddb2668133feecc1ee",
+      "size": 4755,
+      "normalized_sha256": "4a95be7900519bfb529b6573cfa8e269d6d79757018125ddb2668133feecc1ee"
     },
     "ui/kit/chat-message/tool_summary_test.ts": {
       "role": "index",

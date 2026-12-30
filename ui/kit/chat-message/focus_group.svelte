@@ -53,7 +53,6 @@
 <div data-chain-group={group.kind} data-group-status={group.status}>
 	<ChainOfThoughtStep
 		icon="keyframe"
-		status={group.status === 'active' ? 'active' : 'complete'}
 		{defaultOpen}
 		{rail}
 		expandable={group.parts.length > 0}

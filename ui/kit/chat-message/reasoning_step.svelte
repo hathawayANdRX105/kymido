@@ -28,7 +28,7 @@
 	}
 </script>
 
-<ChainOfThoughtStep icon="brain" status="complete" {onOpenChange} {rail} data-entry-kind="reasoning">
+<ChainOfThoughtStep icon="brain" {onOpenChange} {rail} data-entry-kind="reasoning">
 	{#snippet detail()}
 		<ReasoningTicker text={part.text} {active} tokens={part.tokens} />
 	{/snippet}

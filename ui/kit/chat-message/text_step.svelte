@@ -32,7 +32,7 @@
 	}
 </script>
 
-<ChainOfThoughtStep icon="messages-square" status={active ? 'active' : 'complete'} {onOpenChange} {rail} data-entry-kind="text">
+<ChainOfThoughtStep icon="messages-square" {onOpenChange} {rail} data-entry-kind="text">
 	{#snippet detail()}
 		<TextTicker text={part.text} {active} />
 	{/snippet}

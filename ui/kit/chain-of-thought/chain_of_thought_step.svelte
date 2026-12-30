@@ -29,7 +29,6 @@
 		trailing?: Snippet
 		/** 摘要行内嵌内容（如思考过程实时单行）；参数为当前是否展开。 */
 		detail?: Snippet<[boolean]>
-		status?: 'complete' | 'active' | 'pending'
 		/** 展开内容：默认是内容列里的详情面板；nested 时是嵌套子条目。 */
 		children?: Snippet
 		/** children 是嵌套子条目：整行渲染在外壳之外，而不是内容列里的详情面板。 */
@@ -43,7 +42,6 @@
 		/** 收起时与下一行的间距（px）；同一 focus 内的条目 8，跨 focus 16。不传则用容器的 --chain-row-gap。 */
 		gap?: number
 		class?: string
-		delay?: number
 		/** 本步骤开合变化通知；展开时按需取全文用。 */
 		onOpenChange?: (open: boolean) => void
 	}
@@ -54,7 +52,6 @@
 		leading,
 		trailing,
 		detail,
-		status = 'complete',
 		children,
 		nested = false,
 		defaultOpen = false,
@@ -62,7 +59,6 @@
 		rail = 'none',
 		gap,
 		class: className,
-		delay,
 		onOpenChange,
 		...restProps
 	}: ChainOfThoughtStepProps = $props()
@@ -72,18 +68,9 @@
 	// svelte-ignore state_referenced_locally
 	let stepOpen = $state(defaultOpen)
 
-	const statusStyles = {
-		complete: 'text-muted-foreground',
-		active: 'text-muted-foreground',
-		pending: 'text-muted-foreground/50',
-	}
-
 	$effect(() => {
 		if (context.isOpen) {
-			const timer = setTimeout(() => {
-				isVisible = true
-			}, delay ?? 0)
-			return () => clearTimeout(timer)
+			isVisible = true
 		} else {
 			isVisible = false
 		}
@@ -144,8 +131,8 @@
 	gap={rowGap}
 	below={hasBody && !nested ? stepBelow : undefined}
 	class={cn(
-		'transition-all duration-300 ease-out',
-		statusStyles[status],
+		// 摘要行统一为弱色（原先由 status 提供，各状态同色，已改为静态类）。
+		'transition-all duration-300 ease-out text-muted-foreground',
 		isVisible ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0',
 		className,
 	)}
