@@ -36,5 +36,14 @@ find "$dst/pkg" -name '*.md' -delete
 # refusals/ 是故意编译失败的样例；h3 依赖没 vendor 的 quic，openssl 要链接系统 libssl。
 rm -rf "$dst/pkg/http/refusals" "$dst/pkg/http/h3" "$dst/pkg/tls/openssl"
 
+# pkg/http 的 package.blood 里有一行 unloaded: ["pkg/http/refusals/*.blood"]；
+# refusals 目录已删，留着这行会被判为“引用了包外的文件”。
+python3 - "$dst/pkg/http/package.blood" <<'PY'
+import pathlib, sys
+f = pathlib.Path(sys.argv[1])
+lines = f.read_text().splitlines(keepends=True)
+f.write_text("".join(l for l in lines if "refusals" not in l))
+PY
+
 echo "vendored Blood $tag into $dst"
 du -sh "$dst"
