@@ -61,18 +61,23 @@ jobs:
           BLOOD_SRC=/tmp/blood-src bash apps/blood/vendor-blood.sh
           python3 apps/blood/tools/lint_blood_syntax.py apps/blood/app/src
 
-      # Blood 的跨 target 编译自己找 NDK：装好后设 ANDROID_NDK_HOME，它会用 NDK 的 clang + ld.lld。
-      - name: Install Android NDK
+      # GitHub 的 ubuntu 镜像自带一个 NDK（路径见 ANDROID_NDK_HOME / $ANDROID_SDK_ROOT/ndk/*），
+      # 直接用它，省掉 1GB 下载。Blood 跨编译会读 ANDROID_NDK_HOME，用 NDK 的 clang + ld.lld。
+      - name: Locate Android NDK
         run: |
           set -euo pipefail
-          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          test -x "$SDKM" || SDKM="/usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$SDKM" --install "ndk;$NDK_VERSION" 2>&1 | tail -3
-          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          NDK_ROOT="$SDK_ROOT/ndk/$NDK_VERSION"
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          NDK_ROOT="${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-}}"
+          if [ -z "$NDK_ROOT" ] || [ ! -d "$NDK_ROOT" ]; then
+            NDK_ROOT=$(ls -d "$SDK_ROOT"/ndk/* 2>/dev/null | sort -V | tail -1 || true)
+          fi
+          test -n "$NDK_ROOT" && test -d "$NDK_ROOT"
           test -x "$NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/clang"
+          echo "NDK_ROOT=$NDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$NDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$NDK_ROOT" >> "$GITHUB_ENV"
           echo "NDK_BIN=$NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin" >> "$GITHUB_ENV"
+          echo "使用 NDK：$NDK_ROOT"
 
       # 先在本机（x86_64 linux）上跑一遍：语法/类型错误在这里暴露，比跨编译报错容易读。
       - name: Check on host
