@@ -30,8 +30,9 @@ evals/
 PLAN.md
 NOTES.md
 
-# Blood 后端的 vendor/（Blood v0.0.26 的 std/ 与 pkg/ 副本，vendor-blood.sh 生成）
-apps/blood/vendor/
+# Blood 后端 vendor 进来的标准库与 pkg/（Blood v0.0.26 的副本，vendor-blood.sh 生成）
+apps/blood/std/
+apps/blood/pkg/
 # APK 构建产物：CI 里由 workflow 生成（libkymido.so、前端 assets）
 android-e2e/app/src/main/jniLibs/
 android-e2e/app/src/main/assets/

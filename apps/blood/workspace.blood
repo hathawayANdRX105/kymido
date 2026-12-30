@@ -1,18 +1,20 @@
-/// kymido Blood 后端的 workspace：vendor/ 是 Blood v0.0.26 官方 std 与 pkg 的副本（vendor-blood.sh 生成），
+/// kymido Blood 后端的 workspace：std/ 与 pkg/ 是 Blood v0.0.26 官方 std 与 pkg 的副本（vendor-blood.sh 生成），
 /// app/ 是本仓库的包。
 ///
-/// 成员逐个列出（不用 vendor/pkg/**）：pkg/http 下的 h3 与 pkg/tls 下的 openssl 分别依赖
+/// 目录名必须是 std/ 与 pkg/：编译器只认 root == "std" 的包为受信任的标准库
+/// （compiler/drive/query_v2.blood: qv2_std_pkg_id）。
+/// 成员逐个列出（不用 pkg/**）：pkg/http 下的 h3 与 pkg/tls 下的 openssl 分别依赖
 /// 没 vendor 进来的 quic 和 OpenSSL，列入会拖进无关代码。
 Workspace {
     members: [
-        "vendor/std",
-        "vendor/pkg/http",
-        "vendor/pkg/http/tls",
-        "vendor/pkg/tls",
-        "vendor/pkg/tls/io",
-        "vendor/pkg/schedule",
-        "vendor/pkg/html",
-        "vendor/pkg/jni",
+        "std",
+        "pkg/http",
+        "pkg/http/tls",
+        "pkg/tls",
+        "pkg/tls/io",
+        "pkg/schedule",
+        "pkg/html",
+        "pkg/jni",
         "app",
     ]
     // http 的传递依赖要 root 的 Grant 批准（docs/guide/packages.md）。

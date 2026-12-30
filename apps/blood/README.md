@@ -18,10 +18,10 @@ arm64）上能不能跑起来。**
 
 ```
 apps/blood/
-  workspace.blood        各成员：vendor/std、vendor/pkg/*、app
+  workspace.blood        各成员：std、pkg/*、app
   app/                   kymido 后端本身（package.blood + src/main.blood）
-  vendor/                Blood v0.0.26 的 std/ 与 pkg/{http,schedule,tls,html,jni}（vendor-blood.sh 生成，不入库）
-  vendor-blood.sh        从 Blood checkout 复制 vendor/ 的脚本
+  std/ 与 pkg/           Blood v0.0.26 的 std 与 pkg/{http,schedule,tls,html,jni}（vendor-blood.sh 生成，不入库）
+  vendor-blood.sh        从 Blood checkout 复制 std/ 与 pkg/ 的脚本
   run-elftest.sh         在手机 Termux 里直接执行 APK 里的 .so（绕开 Android 安装器）
 android-e2e/             最小 APK：一个 Activity + libkymido.so + 前端静态资源
 .github/workflows/blood-apk.yml

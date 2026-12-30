@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# 把 Blood 官方仓库（v0.0.26）里构建所需的 std/ 与 pkg/ 复制到 vendor/。
-# vendor/ 不入库；本脚本与固定的 Blood 版本标签一起进仓库，保证可复现。
+# 把 Blood 官方仓库（v0.0.26）里构建所需的 std/ 与 pkg/ 复制到本目录。
+# std/ 与 pkg/ 不入库；本脚本与固定的 Blood 版本标签一起进仓库，保证可复现。
+#
+# 目录名必须叫 std/ 与 pkg/：编译器只认 root == "std" 的包为受信任的标准库。
 #
 # 用法：apps/blood/vendor-blood.sh [BLOOD_SRC_DIR]
 #   BLOOD_SRC_DIR 是 Blood 仓库 checkout（默认 ../blood-ref/blood-src 或 $BLOOD_SRC）。
@@ -9,22 +11,19 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 src=${1:-${BLOOD_SRC:-$here/../../../blood-ref/blood-src}}
 tag=${BLOOD_TAG:-v0.0.26}
-dst=$here/vendor
+dst=$here
 
 if [ ! -d "$src/std" ]; then
 	echo "找不到 $src/std；先 checkout Blood $tag 或传入 BLOOD_SRC" >&2
 	exit 1
 fi
 
-rm -rf "$dst"
+rm -rf "$dst/std" "$dst/pkg"
 mkdir -p "$dst/pkg"
 # std/：去掉测试文件即可，其余原样。
 cp -R "$src/std" "$dst/std"
 find "$dst/std" -name '*_tests.blood' -delete
 find "$dst/std" -name '*.md' -delete
-for p in http schedule tls html jni; do
-	mkdir -p "$dst/pkg/$(dirname "$p")" 2>/dev/null || true
-done
 # pkg/tls/io 是 tls 下的子包，按目录复制整个 tls 即可。
 cp -R "$src/pkg/http" "$dst/pkg/http"
 cp -R "$src/pkg/schedule" "$dst/pkg/schedule"
@@ -69,5 +68,5 @@ for p in root.rglob("package.blood"):
     p.write_text("".join(out))
 PY
 
-echo "vendored Blood $tag into $dst"
-du -sh "$dst"
+echo "vendored Blood $tag into $dst/{std,pkg}"
+du -sh "$dst/std" "$dst/pkg"
