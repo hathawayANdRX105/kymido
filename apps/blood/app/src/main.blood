@@ -578,9 +578,36 @@ priv fn serve_blocking(port: u16, log_path: str) -> i32 needs { http.App, std.sy
         http.serve(port)?
         true
     } catch {
-        _ => false,
+        http.RouteConflict.Duplicate { path, .. } => {
+            trace(log_path, "路由重复：${path}")
+            false
+        },
+        http.RouteConflict.AmbiguousParam { first_path, second_path, .. } => {
+            trace(log_path, "路由参数名不一致：${first_path} vs ${second_path}")
+            false
+        },
+        http.RouteConflict.AmbiguousAffix { first_path, second_path, .. } => {
+            trace(log_path, "路由后缀重叠：${first_path} vs ${second_path}")
+            false
+        },
+        http.RouteConflict.DuplicateRouteId { id } => {
+            trace(log_path, "路由 id 重复：${id}")
+            false
+        },
+        http.RouteConflict.InvalidPattern { path, reason, .. } => {
+            trace(log_path, "路由模式非法：${path} — ${reason}")
+            false
+        },
+        http.RouteConflict.BacktrackLimitExceeded { worst_visits, .. } => {
+            trace(log_path, "路由回溯超限：${worst_visits}")
+            false
+        },
+        std.sys.IoError { kind, path } => {
+            trace(log_path, "监听失败：${kind} ${path}")
+            false
+        },
     }
-    if outcome { 0i32 } else { trace(log_path, "http.serve 抛错，服务未启动"); 1i32 }
+    if outcome { 0i32 } else { 1i32 }
 }
 
 /// 本地运行：`blood run kymido_server`。main 里的 std.sys.Host 自动装配全部宿主服务。
