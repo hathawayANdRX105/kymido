@@ -168,7 +168,7 @@ pub fn owner_of(url: str) -> str {
             .None => (),
         }
     }
-    if host.len() > 0u64 { host } else { "local".clone() }
+    if host.len() > 0u64 { host.clone() } else { "local".clone() }
 }
 
 /// 给密钥做掩码：sk-abcd…wxyz。空串返回 "（未配置）"。
