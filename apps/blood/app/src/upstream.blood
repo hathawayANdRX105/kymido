@@ -81,6 +81,18 @@ pub fn config_from_env() -> UpstreamConfig needs { std.sys.Env } {
     }
 }
 
+/// 把调用方给的 url/model 套进默认配置（空串就沿用默认值）。
+pub fn config_of(url: str, model: str) -> UpstreamConfig {
+    let cfg = UpstreamConfig {}
+    UpstreamConfig {
+        base_url: if url.len() > 0u64 { url } else { cfg.base_url.clone() },
+        model: if model.len() > 0u64 { model } else { cfg.model.clone() },
+        max_tokens: cfg.max_tokens,
+        timeout_ms: cfg.timeout_ms,
+    }
+}
+
+/// 从环境变量读配置（桌面/CI 用）。
 pub fn api_key() -> str needs { std.sys.Env } {
     std.sys.Env.var("KYMIDO_UPSTREAM_KEY") ?? ""
 }

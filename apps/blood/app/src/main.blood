@@ -265,7 +265,16 @@ priv const N_PRESET_DELETE: u32 = 225
 
 // ── 应用层 ────────────────────────────────────────────────
 
-layer Web: http.App needs { std.sys.Fs, std.sys.Env, std.sys.Clock, http.Client } {
+/// 上游配置。layer 是带参构造：`provide { Web(cfg) }`。
+/// 空 key 表示没配模型，prompt 退回占位回复。
+@derive(std.Json)
+struct Upstream {
+    key: str = "",
+    url: str = "",
+    model: str = "",
+}
+
+layer Web(upstream: Upstream): http.App needs { std.sys.Fs, std.sys.Env, std.sys.Clock, http.Client } {
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
         b.add(http.Method.Get, "/healthz", R_HEALTH)?
 
@@ -364,7 +373,7 @@ layer Web: http.App needs { std.sys.Fs, std.sys.Env, std.sys.Clock, http.Client 
             let cwd: str = json_field_str(req, "cwd") ?? home_dir()
             http.Response.json(200u16, create_session(cwd))
         } else if id == R_PROMPT {
-            prompt_reply(req)
+            prompt_reply(req, upstream.clone())
         } else if id == R_WORKSPACES {
             http.Response.json(200u16, StrItems { items: Vec.new<str>(), total: 0u64 })
         } else if id == R_MODELS || id == R_CHANNELS || id == R_PRESETS {
@@ -422,10 +431,10 @@ struct DoneEvent {
 ///
 /// 真流式（边生成边显示）需要 `http.Exchange`，与现在的 `http.App` 不兼容，
 /// 所以这里拿到完整回复后一次性发出：前端按行拆，行为一致。
-priv fn prompt_reply(req: http.Request) -> http.Response
+priv fn prompt_reply(req: http.Request, upstream: Upstream) -> http.Response
     needs { http.Client, std.sys.Env } {
     let text: str = json_field_str(req, "text") ?? ""
-    let key: str = kymido_upstream.api_key()
+    let key: str = upstream.key.clone()
     let lines: str = ""
 
     append_line(mut lines, StartEvent { kind: "response_start", attempt_id: 1u64 })
@@ -437,7 +446,8 @@ priv fn prompt_reply(req: http.Request) -> http.Response
         reply.push(text.clone())
         reply.push("\n\n在环境变量里设置 KYMIDO_UPSTREAM_KEY 后，这里会是模型的真实回复。")
     } else {
-        let cfg: kymido_upstream.UpstreamConfig = kymido_upstream.config_from_env()
+        let cfg: kymido_upstream.UpstreamConfig = kymido_upstream.config_of(
+            upstream.url.clone(), upstream.model.clone())
         let result: kymido_upstream.TurnResult = kymido_upstream.run_turn(cfg, key, text.clone())
         reply.push(result.text.clone())
         failed = !result.ok
@@ -641,10 +651,15 @@ pub fn main() -> u8 needs { std.sys.Host } {
     std.sys.Stdio.eprintln("kymido blood: http://127.0.0.1:${port}")
     // 桌面/自检运行时日志写到 stderr，CI 能直接看到路由冲突的具体原因。
     let log_path: str = std.sys.Env.var("KYMIDO_LOG") ?? ""
+    let upstream: Upstream = Upstream {
+        key: std.sys.Env.var("KYMIDO_UPSTREAM_KEY") ?? "",
+        url: std.sys.Env.var("KYMIDO_UPSTREAM_URL") ?? "",
+        model: std.sys.Env.var("KYMIDO_UPSTREAM_MODEL") ?? "",
+    }
     let rc: i32 = provide {
         http.DnsLookup,
         http.ClientFetch(http.ClientFetchConfig.default()),
-        Web,
+        Web(upstream),
     } {
         serve_blocking(port, log_path)
     }
@@ -667,7 +682,8 @@ pub fn jni_version(env: u64, cls: u64) -> i32 {
 /// Java 在后台线程调用：阻塞 serve 到进程结束。
 /// @export 没有 needs，宿主服务在这里显式 provide。
 @export("Java_com_kymido_blood_Native_start")
-pub fn jni_start(env: u64, cls: u64, port: i32, log_path: [u8]) -> i32 {
+pub fn jni_start(env: u64, cls: u64, port: i32, log_path: [u8],
+                upstream_key: [u8], upstream_url: [u8], upstream_model: [u8]) -> i32 {
     let _ = env
     let _ = cls
     let p: u16 = if port > 0 { port.to_u16() } else { DEFAULT_PORT }
@@ -675,13 +691,17 @@ pub fn jni_start(env: u64, cls: u64, port: i32, log_path: [u8]) -> i32 {
         .Ok(v) => v,
         .Err(_) => "",
     }
+    // APK 进程没有环境变量，所以上游配置由 Java 侧传入。
+    let key: str = match (try std.bytes.to_str(upstream_key)) { .Ok(v) => v, .Err(_) => "" }
+    let url: str = match (try std.bytes.to_str(upstream_url)) { .Ok(v) => v, .Err(_) => "" }
+    let model: str = match (try std.bytes.to_str(upstream_model)) { .Ok(v) => v, .Err(_) => "" }
     // std.sys.Host 就是上面那一长串宿主层的 bundle；ClientFetch 需要其中的
     // Fs/Env/Stdio/Net/Poll/Clock/Dns/TlsRoots/Random，逐个列容易漏。
     provide {
         std.sys.Host,
         http.DnsLookup,
         http.ClientFetch(http.ClientFetchConfig.default()),
-        Web,
+        Web(Upstream { key: key.clone(), url: url.clone(), model: model.clone() }),
     } {
         trace(path, "jni_start 进入，准备 serve")
         let rc: i32 = serve_blocking(p, path)

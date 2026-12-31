@@ -14,6 +14,7 @@ import android.view.ViewGroup;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -51,6 +52,14 @@ public class MainActivity extends Activity {
     private static final int PORT = 3123;
     private static final String BASE_URL = "http://127.0.0.1:" + PORT;
     private static final String LOG_NAME = "kymido-boot.log";
+    /** 上游配置存在 SharedPreferences：密钥不进代码、不打进 APK。 */
+    private static final String PREFS = "kymido";
+    private static final String PREF_KEY = "upstream_key";
+    private static final String PREF_URL = "upstream_url";
+    private static final String PREF_MODEL = "upstream_model";
+    /** 默认上游：key 由用户在界面上填。 */
+    private static final String DEFAULT_URL = "https://api.hcnsec.cn";
+    private static final String DEFAULT_MODEL = "auto";
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private LinearLayout root;
@@ -64,11 +73,13 @@ public class MainActivity extends Activity {
     /** 传给 native 的日志路径：和 Java 侧同一个文件，两边按时间顺序交错。 */
     private String logPath;
     private Uri publicLogUri;
+    private android.content.SharedPreferences prefs;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         privateLog = new File(getFilesDir(), LOG_NAME);
         logPath = privateLog.getAbsolutePath();
 
@@ -93,12 +104,19 @@ public class MainActivity extends Activity {
             logScroll = new ScrollView(this);
             logScroll.addView(logView, new ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            LinearLayout buttons = new LinearLayout(this);
+            buttons.setOrientation(LinearLayout.HORIZONTAL);
             Button reload = new Button(this);
             reload.setText("重新加载页面");
             reload.setOnClickListener(v -> loadInWebView());
+            Button settings = new Button(this);
+            settings.setText("模型设置");
+            settings.setOnClickListener(v -> showUpstreamDialog());
+            buttons.addView(reload, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            buttons.addView(settings, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             root.addView(statusView);
             root.addView(logScroll);
-            root.addView(reload);
+            root.addView(buttons);
             setContentView(root);
         } catch (Throwable error) {
             stage("阶段0 UI 构造失败：" + error);
@@ -155,7 +173,13 @@ public class MainActivity extends Activity {
             Thread server = new Thread(() -> {
                 stage("阶段4 服务线程进入，准备 http.serve(" + PORT + ")");
                 try {
-                    int rc = Native.start(PORT, logPath.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    byte[] key = prefs.getString(PREF_KEY, "").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    byte[] url = prefs.getString(PREF_URL, DEFAULT_URL).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    byte[] model = prefs.getString(PREF_MODEL, DEFAULT_MODEL).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    if (key.length == 0) {
+                        stage("  没有配置上游密钥：prompt 将返回占位回复（界面上可以填）");
+                    }
+                    int rc = Native.start(PORT, logPath.getBytes(java.nio.charset.StandardCharsets.UTF_8), key, url, model);
                     stage("服务线程正常退出 rc=" + rc);
                     setStatus("服务已退出（rc=" + rc + "）");
                 } catch (Throwable error) {
@@ -298,6 +322,57 @@ public class MainActivity extends Activity {
     }
 
     // ── 日志：界面 + 私有文件 + 公共 Download ─────────────
+
+    /**
+     * 上游模型配置：地址、模型名、密钥。
+     * 密钥存在 SharedPreferences（本 App 私有），不打进 APK、不写日志。
+     * 改完要把服务重启一次才生效（native 侧在 start 时读配置）。
+     */
+    private void showUpstreamDialog() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int) (20 * getResources().getDisplayMetrics().density);
+        box.setPadding(pad, pad, pad, pad);
+
+        TextView urlLabel = new TextView(this);
+        urlLabel.setText("上游地址");
+        EditText urlInput = new EditText(this);
+        urlInput.setText(prefs.getString(PREF_URL, DEFAULT_URL));
+
+        TextView modelLabel = new TextView(this);
+        modelLabel.setText("模型名");
+        EditText modelInput = new EditText(this);
+        modelInput.setText(prefs.getString(PREF_MODEL, DEFAULT_MODEL));
+
+        TextView keyLabel = new TextView(this);
+        keyLabel.setText("API 密钥（sk- 开头）");
+        EditText keyInput = new EditText(this);
+        keyInput.setText(prefs.getString(PREF_KEY, ""));
+        keyInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+
+        box.addView(urlLabel);
+        box.addView(urlInput);
+        box.addView(modelLabel);
+        box.addView(modelInput);
+        box.addView(keyLabel);
+        box.addView(keyInput);
+
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("模型设置")
+                .setView(box)
+                .setPositiveButton("保存", (d, w) -> {
+                    prefs.edit()
+                            .putString(PREF_URL, urlInput.getText().toString().trim())
+                            .putString(PREF_MODEL, modelInput.getText().toString().trim())
+                            .putString(PREF_KEY, keyInput.getText().toString().trim())
+                            .apply();
+                    stage("模型设置已保存；重启 App 生效");
+                    setStatus("设置已保存，重启 App 生效");
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
 
     private void setStatus(String text) {
         ui.post(() -> statusView.setText("kymido blood · " + text));
