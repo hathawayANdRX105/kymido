@@ -106,11 +106,14 @@ pub fn run_turn(cfg: UpstreamConfig, key: str, prompt: str) -> TurnResult needs 
         stream: false,
     })
 
-    // with_bearer / with_json 会失败（无效头字段），包成 Result 再 ?。
+    // 注意用 with_json_body 而不是 with_json：
+    // with_json<T> 会把值再 encode 一次，传字符串进去就变成 JSON string（上游收不到字段）。
+    // with_bearer 会失败（无效头字段），所以包成 Opention 再判。
     let req = match (try {
         let base = http.ClientRequest.post(url)
         let with_auth = base.with_bearer(key)?
-        Option.Some { value: with_auth.with_json(body) }
+        let typed = with_auth.with_header("content-type", "application/json")?
+        Option.Some { value: typed.with_json_body(body) }
     } catch {
         _ => Option<http.ClientRequest>.None,
     }) {
