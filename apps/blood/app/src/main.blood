@@ -183,7 +183,7 @@ priv fn read_sessions() -> Vec<SessionRow> needs { std.sys.Fs, std.sys.Env } {
 
 priv fn write_sessions(sessions: Vec<SessionRow>) needs { std.sys.Fs, std.sys.Env } {
     let path: str = std.path.join(data_dir(), "sessions.json")
-    let text: str = std.json.encode(SessionsBody { sessions })
+    let text: str = std.json.encode(SessionsBody { sessions: sessions.clone() })
     let _ = try { std.sys.write_text(path, text)? } catch { _ => () }
 }
 
@@ -265,7 +265,7 @@ priv const N_PRESET_DELETE: u32 = 225
 
 // ── 应用层 ────────────────────────────────────────────────
 
-layer Web: http.App needs { std.sys.Fs, std.sys.Env } {
+layer Web: http.App needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
         b.add(http.Method.Get, "/healthz", R_HEALTH)?
 
@@ -445,7 +445,7 @@ priv fn append_text(mut out: str, chunk: str) {
 /// 一行一个 JSON（std.json.encode 负责全部转义）。
 priv fn append_line<T: std.Json>(mut out: str, value: T) {
     out.push(std.json.encode(value))
-    out.push('\n')
+    out.push("\n")
 }
 
 priv fn not_implemented(req: http.Request) -> http.Response {
