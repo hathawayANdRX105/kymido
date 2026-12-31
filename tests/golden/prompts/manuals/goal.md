@@ -17,7 +17,7 @@ Call `goal` when the task is clear and takes more than a step or two. A simple q
 
 Example, one call per line:
 ```json
-{"action":"set","title":"the task this session is doing"}
-{"action":"focus_next","title":"the next sub-task"}
+{"action":"set","title":"Fix the login timeout"}
+{"action":"focus_next","title":"Read the auth client"}
 ```
 To end the session, call the `done` tool, not `goal`.
