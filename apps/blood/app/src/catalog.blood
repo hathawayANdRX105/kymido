@@ -143,32 +143,68 @@ pub fn for_upstream(url: str, model: str, masked: str, has_key: bool) -> (Aliase
 }
 
 /// 从 URL 取一个短名字当 owner（渠道分组名）：https://api.hcnsec.cn → hcnsec
+///
+/// 逐字节扫，不用切片 —— 切片返回 view，赋回 str 变量要所有权转换，得不偿失。
 pub fn owner_of(url: str) -> str {
-    let host: str = url.clone()
-    // 去掉 scheme
-    if host.starts_with("https://") {
-        host = host[8u64..]
-    } else if host.starts_with("http://") {
-        host = host[7u64..]
+    let host: str = host_of(url)
+    if host.len() == 0u64 {
+        return "local".clone()
     }
-    // 去掉 path
-    match (try { std.text.find(host, "/")? } catch { _ => host.len() }) {
-        cut => if cut < host.len() { host = host[0u64..cut] },
+    // 取倒数第二段：api.hcnsec.cn → hcnsec；没有点就整段返回
+    let seg: str = second_last_segment(host.clone())
+    if seg.len() > 0u64 { seg } else { host }
+}
+
+/// 取出 URL 的 host 部分（去掉 scheme、path、端口、userinfo）。
+priv fn host_of(url: str) -> str {
+    let start: u64 = 0u64
+    if url.starts_with("https://") {
+        start = 8u64
+    } else if url.starts_with("http://") {
+        start = 7u64
     }
-    // 去掉端口
-    match (try { std.text.find(host, ":")? } catch { _ => host.len() }) {
-        cut => if cut < host.len() { host = host[0u64..cut] },
+    let out: str = ""
+    let i: u64 = start
+    let n: u64 = url.len()
+    while i < n {
+        let c: u8 = std.text.byte(url.clone(), i)
+        // '/' 后面是 path，':' 后面是端口，'@' 之前是 userinfo（没见过就跳过）
+        if c == '/' || c == ':' {
+            break
+        }
+        out.push_byte(c)
+        i += 1u64
     }
-    // 取倒数第二段之前的主体：api.hcnsec.cn → hcnsec
-    let parts: Vec<str> = std.text.split(host.clone(), ".")
-    if parts.len() >= 2u64 {
-        let idx: u64 = parts.len() - 2u64
-        match parts.get_view(idx) {
-            .Some(v) => return v.to_owned(),
-            .None => (),
+    out
+}
+
+/// 用 '.' 分割，取倒数第二段。没有点返回空串。
+priv fn second_last_segment(host: str) -> str {
+    let n: u64 = host.len()
+    let dots: u64 = 0u64
+    let right: u64 = n
+    let left: u64 = 0u64
+    let i: u64 = n
+    while i > 0u64 {
+        i -= 1u64
+        if std.text.byte(host.clone(), i) == 46u8 {
+            dots += 1u64
+            if dots == 1u64 {
+                right = i
+            } else if dots == 2u64 {
+                left = i + 1u64
+                break
+            }
         }
     }
-    if host.len() > 0u64 { host.clone() } else { "local".clone() }
+    if dots == 0u64 {
+        return "".clone()
+    }
+    let out: str = ""
+    for j in left..right {
+        out.push_byte(std.text.byte(host.clone(), j))
+    }
+    out
 }
 
 /// 给密钥做掩码：sk-abcd…wxyz。空串返回 "（未配置）"。
