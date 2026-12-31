@@ -99,7 +99,7 @@ pub fn for_upstream(url: str, model: str, masked: str, has_key: bool) -> (Aliase
         base_url: url.clone(),
         llm_icon: Option.None,
         upstream: Option.Some { value: model.clone() },
-        masked_key: masked,
+        masked_key: masked.clone(),
         capabilities: Vec.new<str>(),
         speed: 0u64,
         usage_count: 0u64,
