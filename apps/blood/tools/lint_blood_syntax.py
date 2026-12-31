@@ -22,6 +22,19 @@ def strip_strings_and_comments(line: str) -> str:
     n = len(line)
     while i < n:
         c = line[i]
+        if c == "\'":
+            # 字符字面量：'x' 或 '\\n'，到下一个 ' 结束
+            i += 1
+            while i < n:
+                if line[i] == "\\":
+                    i += 2
+                    continue
+                if line[i] == "\'":
+                    i += 1
+                    break
+                i += 1
+            out.append("''")
+            continue
         if c == '"':
             i += 1
             while i < n:

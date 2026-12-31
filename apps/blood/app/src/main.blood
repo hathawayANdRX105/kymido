@@ -67,6 +67,14 @@ struct StrItems {
 @derive(std.Json)
 struct RecentDirs { dirs: Vec<str> }
 
+/// `POST /api/harness/session` 的响应。注意这个端点的线上字段是**下划线**
+/// （`HarnessSession` 接口），与 `WireSession` 的驼峰不同。
+@derive(std.Json)
+struct CreatedSession {
+    session_id: str,
+    cwd: str,
+}
+
 // ── 请求体与持久化 ────────────────────────────────────────
 
 /// 从 JSON 请求体里取一个字符串字段；没有请求体、不是 JSON、或字段不是字符串都给 None。
@@ -159,9 +167,50 @@ priv fn forget_recent_dir(path: str) needs { std.sys.Fs, std.sys.Env } {
     write_recent_dirs(kept)
 }
 
-/// 会话列表：还没做会话持久化，先返回空。
-priv fn read_sessions() -> Vec<SessionRow> {
-    Vec.new<SessionRow>()
+/// 会话列表：从 sessions.json 读。文件不存在就是空列表。
+priv fn read_sessions() -> Vec<SessionRow> needs { std.sys.Fs, std.sys.Env } {
+    let path: str = std.path.join(data_dir(), "sessions.json")
+    let text: str = match (try { std.sys.Fs.read_text(path)? } catch { _ => "" }) {
+        "" => return Vec.new<SessionRow>(),
+        v => v,
+    }
+    let body: SessionsBody = match (try std.json.decode<SessionsBody>(text)) {
+        .Ok(v) => v,
+        .Err(_) => return Vec.new<SessionRow>(),
+    }
+    body.sessions
+}
+
+priv fn write_sessions(sessions: Vec<SessionRow>) needs { std.sys.Fs, std.sys.Env } {
+    let path: str = std.path.join(data_dir(), "sessions.json")
+    let text: str = std.json.encode(SessionsBody { sessions })
+    let _ = try { std.sys.write_text(path, text)? } catch { _ => () }
+}
+
+/// 生成一个新的会话 id（时间戳 + 进程内序号，足够本地区分）。
+priv fn new_session_id() -> str needs { std.sys.Clock } {
+    let ns: u64 = std.sys.Clock.now()
+    "s-${ns}"
+}
+
+/// `POST /api/harness/session`：建一个会话并落盘。
+priv fn create_session(cwd: str) -> CreatedSession needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    let id: str = new_session_id()
+    let existing: Vec<SessionRow> = read_sessions()
+    existing.push(SessionRow {
+        session_id: id.clone(),
+        cwd: cwd.clone(),
+        repo_root: Option.None,
+        title: Option.None,
+        archived: false,
+        pinned: false,
+        status: "idle".clone(),
+        last_stop: Option.None,
+        last_active_at: Option.None,
+        workspace_id: Option.None,
+    })
+    write_sessions(existing)
+    CreatedSession { session_id: id, cwd }
 }
 
 // ── 路由号（同一路由表内全局唯一） ────────────────────────
@@ -183,6 +232,7 @@ priv const R_RECENT_REMEMBER: u32 = 10
 priv const R_RECENT_FORGET: u32 = 11
 priv const R_SESSION_CREATE: u32 = 12
 priv const R_WORKSPACES: u32 = 13
+priv const R_PROMPT: u32 = 14
 priv const R_STATIC: u32 = 100
 
 // 尚未实现（一律 501）：路径先占位，路由表才能把它们和静态请求分开。
@@ -201,7 +251,6 @@ priv const N_SESSION_CHECKOUT: u32 = 210
 priv const N_SESSION_REWIND: u32 = 211
 priv const N_SESSION_FORK: u32 = 212
 priv const N_WORKSPACE_CREATE: u32 = 213
-priv const N_PROMPT: u32 = 214
 priv const N_CANCEL: u32 = 215
 priv const N_MODEL_CREATE: u32 = 216
 priv const N_MODEL_UPDATE: u32 = 217
@@ -245,7 +294,7 @@ layer Web: http.App needs { std.sys.Fs, std.sys.Env } {
         b.add(http.Method.Post, "/api/harness/session/rewind", N_SESSION_REWIND)?
         b.add(http.Method.Post, "/api/harness/session/fork", N_SESSION_FORK)?
         b.add(http.Method.Post, "/api/harness/workspaces", N_WORKSPACE_CREATE)?
-        b.add(http.Method.Post, "/api/harness/prompt", N_PROMPT)?
+        b.add(http.Method.Post, "/api/harness/prompt", R_PROMPT)?
         b.add(http.Method.Post, "/api/harness/cancel", N_CANCEL)?
 
         // 模型目录
@@ -312,8 +361,12 @@ layer Web: http.App needs { std.sys.Fs, std.sys.Env } {
                 forget_recent_dir(p)
             }
             http.Response.json(200u16, RecentDirs { dirs: read_recent_dirs() })
-        } else if id == R_SESSION_CREATE || id == R_WORKSPACES {
-            // 还没做会话模型：先给前端一个形状对的空答复，让界面能继续渲染。
+        } else if id == R_SESSION_CREATE {
+            let cwd: str = json_field_str(req, "cwd") ?? home_dir()
+            http.Response.json(200u16, create_session(cwd))
+        } else if id == R_PROMPT {
+            prompt_reply(req)
+        } else if id == R_WORKSPACES {
             http.Response.json(200u16, StrItems { items: Vec.new<str>(), total: 0u64 })
         } else if id == R_MODELS || id == R_CHANNELS || id == R_PRESETS {
             http.Response.json(200u16, StrItems { items: Vec.new<str>(), total: 0u64 })
@@ -325,7 +378,76 @@ layer Web: http.App needs { std.sys.Fs, std.sys.Env } {
     }
 }
 
-/// 已注册但没实现的端点：501 + 明确说缺哪个路径，而不是让前端对着 405 猜。
+// ── NDJSON 事件（用 std.json.encode 生成，不手写转义） ─────────
+
+@derive(std.Json)
+struct TextEvent {
+    @std.Json(rename: "type")
+    kind: str,
+    text: str,
+    attempt_id: u64,
+}
+
+@derive(std.Json)
+struct FinalEvent {
+    @std.Json(rename: "type")
+    kind: str,
+    text: str,
+    attempt_id: u64,
+}
+
+@derive(std.Json)
+struct StartEvent {
+    @std.Json(rename: "type")
+    kind: str,
+    attempt_id: u64,
+}
+
+@derive(std.Json)
+struct DoneEvent {
+    @std.Json(rename: "type")
+    kind: str,
+    @std.Json(rename: "stop_reason")
+    stop_reason: str,
+}
+
+/// `POST /api/harness/prompt`：假数据版。
+///
+/// 真正的流式 NDJSON 需要 `http.Exchange`（另一套应用层，与现在的 http.App 不兼容）。
+/// 这里先一次性把整段 NDJSON 发完：前端按 `\n` 拆再逐行 parse，所以只要换行正确，
+/// 行为就一致。先把「发消息 → 收到事件 → 渲染出文字」跑通，上游模型之后再接。
+priv fn prompt_reply(req: http.Request) -> http.Response {
+    let text: str = json_field_str(req, "text") ?? ""
+    let lines: str = ""
+
+    append_line(mut lines, StartEvent { kind: "response_start", attempt_id: 1u64 })
+
+    let echoed: str = "收到：${text}"
+    append_text(mut lines, echoed)
+    append_text(mut lines, "\n\n这是 kymido blood 后端发出的假数据流。")
+    append_text(mut lines, "它证明 Blood 编译的 .so 能收请求、能生成 NDJSON，")
+    append_text(mut lines, "前端能逐行解析并渲染。")
+    append_text(mut lines, "\n\n接入真模型后，这里会是模型的回复。")
+
+    let full: str = "收到：${text}\n\n这是 kymido blood 后端发出的假数据流。它证明 Blood 编译的 .so 能收请求、能生成 NDJSON，前端能逐行解析并渲染。\n\n接入真模型后，这里会是模型的回复。"
+    append_line(mut lines, FinalEvent { kind: "final", text: full, attempt_id: 1u64 })
+    append_line(mut lines, DoneEvent { kind: "done", stop_reason: "end_turn" })
+
+    let res: http.Response = http.Response.text(200u16, lines)
+    res.content_type = "application/x-ndjson; charset=utf-8".clone()
+    res
+}
+
+priv fn append_text(mut out: str, chunk: str) {
+    append_line(mut out, TextEvent { kind: "text", text: chunk, attempt_id: 1u64 })
+}
+
+/// 一行一个 JSON（std.json.encode 负责全部转义）。
+priv fn append_line<T: std.Json>(mut out: str, value: T) {
+    out.push(std.json.encode(value))
+    out.push('\n')
+}
+
 priv fn not_implemented(req: http.Request) -> http.Response {
     let path: str = match (try std.bytes.to_str(req.path())) {
         .Ok(v) => v,
