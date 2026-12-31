@@ -79,7 +79,8 @@ priv fn json_field_str(req: http.Request, key: str) -> Option<str> {
         .Ok(v) => v,
         .Err(_) => return .None,
     }
-    match doc.get(key) {
+    let field: std.json.Value = match (try { doc.get(key)? } catch { _ => return .None })
+    match field {
         std.json.Value.Str { value } => .Some(value.clone()),
         _ => .None,
     }
@@ -126,7 +127,7 @@ priv fn write_recent_dirs(dirs: Vec<str>) needs { std.sys.Fs, std.sys.Env } {
     let text: str = ""
     for d in dirs {
         text.push(d.clone())
-        text.push('\n')
+        text.push("\n")
     }
     let _ = try { std.sys.write_text(path, text)? } catch { _ => () }
 }
@@ -135,10 +136,11 @@ priv fn write_recent_dirs(dirs: Vec<str>) needs { std.sys.Fs, std.sys.Env } {
 priv fn remember_recent_dir(path: str) needs { std.sys.Fs, std.sys.Env } {
     let existing: Vec<str> = read_recent_dirs()
     let out: Vec<str> = Vec.new<str>()
-    out.push(path)
+    out.push(path.clone())
     for d in existing {
-        if d != path && out.len() < 20u64 {
-            out.push(d)
+        let same: bool = d == path
+        if !same && out.len() < 20u64 {
+            out.push(move d)
         }
     }
     write_recent_dirs(out)
@@ -147,8 +149,9 @@ priv fn remember_recent_dir(path: str) needs { std.sys.Fs, std.sys.Env } {
 priv fn forget_recent_dir(path: str) needs { std.sys.Fs, std.sys.Env } {
     let kept: Vec<str> = Vec.new<str>()
     for d in read_recent_dirs() {
-        if d != path {
-            kept.push(d)
+        let same: bool = d == path
+        if !same {
+            kept.push(move d)
         }
     }
     write_recent_dirs(kept)
@@ -326,7 +329,7 @@ priv fn not_implemented(req: http.Request) -> http.Response {
         .Ok(v) => v,
         .Err(_) => "/",
     }
-    let body: str = "kymido blood: 这个端点还没实现：" + path
+    let body: str = "kymido blood: 这个端点还没实现：${path}\n"
     let res: http.Response = http.Response.text(501u16, body)
     res.content_type = "text/plain; charset=utf-8".clone()
     res
