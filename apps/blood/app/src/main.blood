@@ -79,9 +79,11 @@ priv fn json_field_str(req: http.Request, key: str) -> Option<str> {
         .Ok(v) => v,
         .Err(_) => return .None,
     }
-    let field: std.json.Value = match (try { doc.get(key)? } catch { _ => return .None })
+    let field: Option<std.json.Value> = try { Option.Some { value: doc.get(key)? } } catch {
+        _ => Option.None,
+    }
     match field {
-        std.json.Value.Str { value } => .Some(value.clone()),
+        .Some(std.json.Value.Str { value }) => .Some(value.clone()),
         _ => .None,
     }
 }
