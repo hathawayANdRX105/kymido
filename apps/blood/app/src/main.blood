@@ -210,7 +210,7 @@ priv fn create_session(cwd: str) -> CreatedSession needs { std.sys.Fs, std.sys.E
         workspace_id: Option.None,
     })
     write_sessions(existing)
-    CreatedSession { session_id: id, cwd }
+    CreatedSession { session_id: id, cwd: cwd.clone() }
 }
 
 // ── 路由号（同一路由表内全局唯一） ────────────────────────
@@ -439,7 +439,7 @@ priv fn prompt_reply(req: http.Request) -> http.Response {
 }
 
 priv fn append_text(mut out: str, chunk: str) {
-    append_line(mut out, TextEvent { kind: "text", text: chunk, attempt_id: 1u64 })
+    append_line(mut out, TextEvent { kind: "text", text: chunk.clone(), attempt_id: 1u64 })
 }
 
 /// 一行一个 JSON（std.json.encode 负责全部转义）。
