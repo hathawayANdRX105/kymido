@@ -38,14 +38,17 @@ def goal_reminder(
     target_line: str = "",
     recent_focuses: Sequence[str] = (),
 ) -> str | None:
-    """goal/focus 条件提醒：还没调用过 goal、或距上次 goal 调用已过 interval 个工具调用时返回一段。
+    """goal/focus 条件提醒：有进行中的工作时（active target/focus，或已发生过工具调用）才返回一段。
 
-    返回 None 表示不需要提醒（刚调过 goal）。提醒文本说明机制与数值（预算多少、能延多少）；
-    `target_line` 是主线目标一行，`recent_focuses` 是最近 20 个焦点的一行式文本（只有状态+标题，
-    不含工具调用与思考）。
+    纯对话不提醒：空历史或只有输入文本时返回 None（简单回答不需要 goal）。
+    有 active target/focus、或 records 里已有非 goal 的工具调用时，若还没调过 goal、
+    或距上次 goal 调用已过 interval 个工具调用，就返回提醒。提醒文本说明机制与数值
+    （预算多少、能延多少）；`target_line` 是主线目标一行，`recent_focuses` 是最近 20 个
+    焦点的一行式文本（只有状态+标题，不含工具调用与思考）。
     """
     goal_calls = 0
     tool_calls_since = 0
+    work_calls = 0
     for record in records:
         part = record.part
         if not isinstance(part, ToolCallPart):
@@ -55,6 +58,10 @@ def goal_reminder(
             tool_calls_since = 0
         else:
             tool_calls_since += 1
+            work_calls += 1
+    active_work = target_line.startswith("target: active") or any(" active:" in line for line in recent_focuses)
+    if work_calls == 0 and not active_work:
+        return None
     if goal_calls > 0 and tool_calls_since < interval:
         return None
     text = prompt_registry.render("reminders/goal_tracking", budget_tools=budget_tools, extend_tools=extend_tools)

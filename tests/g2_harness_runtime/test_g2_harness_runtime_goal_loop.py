@@ -157,19 +157,23 @@ def test_focus_budget_guard_blocks_then_extend_once_then_new_focus(tmp_path) -> 
 
 
 def test_goal_reminder_only_when_goal_not_recently_used(tmp_path) -> None:
-    """条件提醒：还没调用 goal 时 system prompt 有提示；刚调用过 goal 后（间隔内）没有。"""
+    """条件提醒：纯对话首请求不提醒；发生过工具调用且没调过 goal 才提醒；刚调过 goal 后（间隔内）不提醒。"""
     storage = Storage.open(str(tmp_path / "sessions.db"))
     try:
         agent = _agent(storage)
         model = _ScriptModel([
+            Response("", tool_calls=(_bash("b1"),)),
             Response("", tool_calls=(_call("g1", action="set", title="main goal"),)),
             Response("report", tool_calls=(_done("g2"),)),
         ])
         reason = agent.run(model, [_EchoTool()], "hi", Observer(), Control(), Env("."))
         assert isinstance(reason, Completed)
-        assert "Work tracking with the `goal` tool" in model.requests[0].system
-        # 第二次请求前刚调过 goal（set）→ 不再提醒。
-        assert "Work tracking with the `goal` tool" not in model.requests[1].system
+        # 首请求：纯输入、没有任何工具调用 → 不提醒（简单对话不需要 goal）。
+        assert "Work tracking with the `goal` tool" not in model.requests[0].system
+        # 第二次请求：已经有一次 bash 工具调用、还没调过 goal → 提醒。
+        assert "Work tracking with the `goal` tool" in model.requests[1].system
+        # 第三次请求：刚调过 goal（set）→ 不再提醒。
+        assert "Work tracking with the `goal` tool" not in model.requests[2].system
     finally:
         storage.close()
 
