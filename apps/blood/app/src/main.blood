@@ -675,15 +675,10 @@ pub fn jni_start(env: u64, cls: u64, port: i32, log_path: [u8]) -> i32 {
         .Ok(v) => v,
         .Err(_) => "",
     }
+    // std.sys.Host 就是上面那一长串宿主层的 bundle；ClientFetch 需要其中的
+    // Fs/Env/Stdio/Net/Poll/Clock/Dns/TlsRoots/Random，逐个列容易漏。
     provide {
-        std.sys.SystemFs,
-        std.sys.SystemEnv,
-        std.sys.SystemStdio,
-        std.sys.Net.Live,
-        std.sys.Poll.Live,
-        std.sys.Clock.Live,
-        std.sys.Dns.Live,
-        std.sys.TlsRoots.Live,
+        std.sys.Host,
         http.DnsLookup,
         http.ClientFetch(http.ClientFetchConfig.default()),
         Web,
