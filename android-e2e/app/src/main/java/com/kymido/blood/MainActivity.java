@@ -173,13 +173,13 @@ public class MainActivity extends Activity {
             Thread server = new Thread(() -> {
                 stage("阶段4 服务线程进入，准备 http.serve(" + PORT + ")");
                 try {
-                    byte[] key = prefs.getString(PREF_KEY, "").getBytes(java.nio.charset.StandardCharsets.UTF_8);
-                    byte[] url = prefs.getString(PREF_URL, DEFAULT_URL).getBytes(java.nio.charset.StandardCharsets.UTF_8);
-                    byte[] model = prefs.getString(PREF_MODEL, DEFAULT_MODEL).getBytes(java.nio.charset.StandardCharsets.UTF_8);
-                    if (key.length == 0) {
+                    // 上游配置写文件给 native 读（JNI 只传标量，理由见 Native.java）。
+                    boolean hasUpstream = writeUpstreamConf();
+                    if (!hasUpstream) {
                         stage("  没有配置上游密钥：prompt 将返回占位回复（界面上可以填）");
                     }
-                    int rc = Native.start(PORT, logPath.getBytes(java.nio.charset.StandardCharsets.UTF_8), key, url, model);
+                    int flags = 1 | (hasUpstream ? 2 : 0);
+                    int rc = Native.start(PORT, flags);
                     stage("服务线程正常退出 rc=" + rc);
                     setStatus("服务已退出（rc=" + rc + "）");
                 } catch (Throwable error) {
@@ -264,6 +264,30 @@ public class MainActivity extends Activity {
         File target = new File(getFilesDir(), "web");
         deleteTree(target);
         return copyTree("web", target);
+    }
+
+    /**
+     * 把上游配置写成 filesDir/upstream.conf（三行：key / url / model）。
+     * native 侧在 start 时读它，所以改完配置要重启 App 才生效。
+     * 返回 true 表示密钥非空。
+     */
+    private boolean writeUpstreamConf() {
+        String key = prefs.getString(PREF_KEY, "").trim();
+        String url = prefs.getString(PREF_URL, DEFAULT_URL).trim();
+        String model = prefs.getString(PREF_MODEL, DEFAULT_MODEL).trim();
+        if (url.isEmpty()) url = DEFAULT_URL;
+        if (model.isEmpty()) model = DEFAULT_MODEL;
+        File conf = new File(getFilesDir(), "upstream.conf");
+        try (FileOutputStream out = new FileOutputStream(conf)) {
+            out.write((key + "\n" + url + "\n" + model + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            out.getFD().sync();
+        } catch (Throwable error) {
+            stage("  写 upstream.conf 失败：" + error);
+            return false;
+        }
+        // 只记录是否配了密钥，绝不打印密钥本身。
+        stage("  上游配置：url=" + url + " model=" + model + " key=" + (key.isEmpty() ? "（未配置）" : "已配置"));
+        return !key.isEmpty();
     }
 
     private int copyTree(String assetPath, File target) throws IOException {

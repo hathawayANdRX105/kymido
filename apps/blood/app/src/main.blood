@@ -424,6 +424,37 @@ struct DoneEvent {
 /// 真正的流式 NDJSON 需要 `http.Exchange`（另一套应用层，与现在的 http.App 不兼容）。
 /// 这里先一次性把整段 NDJSON 发完：前端按 `\n` 拆再逐行 parse，所以只要换行正确，
 /// 行为就一致。先把「发消息 → 收到事件 → 渲染出文字」跑通，上游模型之后再接。
+// ── APK 侧的配置来源（JNI 只传标量，配置走文件） ─────────
+
+/// 日志文件路径：filesDir/kymido-boot.log，与 Java 侧同一个文件。
+priv fn log_file_path() -> str needs { std.sys.Fs } {
+    let dir: str = data_dir()
+    // data_dir() 返回 /data/user/0/<pkg>/files，正是 filesDir
+    std.path.join(dir, "kymido-boot.log")
+}
+
+/// 读 upstream.conf。格式：三行，依次是 key / url / model；缺行按空处理。
+/// Java 侧从 SharedPreferences 写这个文件，所以密钥不进 APK 也不走 JNI 数组。
+priv fn read_upstream_conf() -> (str, str, str) needs { std.sys.Fs } {
+    let path: str = std.path.join(data_dir(), "upstream.conf")
+    let text: str = match (try { std.sys.Fs.read_text(path)? } catch { _ => "" }) {
+        "" => return ("".clone(), "".clone(), "".clone()),
+        v => v,
+    }
+    let lines: Vec<str> = std.text.split(text, "\n")
+    let key: str = line_at(lines.clone(), 0u64)
+    let url: str = line_at(lines.clone(), 1u64)
+    let model: str = line_at(lines, 2u64)
+    (key, url, model)
+}
+
+priv fn line_at(lines: Vec<str>, i: u64) -> str {
+    match lines.get_view(i) {
+        .Some(v) => std.text.trim(v).clone(),
+        .None => "".clone(),
+    }
+}
+
 /// `POST /api/harness/prompt`：把这一轮发给模型，把结果转成 NDJSON。
 ///
 /// 没有配 `KYMIDO_UPSTREAM_KEY` 时退回假数据 —— 这样 APK 在没密钥时也能启动、
@@ -681,20 +712,21 @@ pub fn jni_version(env: u64, cls: u64) -> i32 {
 
 /// Java 在后台线程调用：阻塞 serve 到进程结束。
 /// @export 没有 needs，宿主服务在这里显式 provide。
+/// JNI 边界只传标量。
+///
+/// 原来想用 `[u8]` 传日志路径和三个上游字段，但那在 JNI 下是错的：
+/// `@export` 的 `[u8]` 按 C ABI 展开成 `(ptr, size_t)` 两个参数，而 JNI 的
+/// `byte[]` 是单个 `jbyteArray` 对象引用 —— 参数对不上，必然崩。
+/// 所以改成：Java 把配置写进 filesDir/upstream.conf，这里按路径读。
+///
+/// 参数：port、port 里的日志文件是否启用（0/1）、是否读 upstream.conf（0/1）。
 @export("Java_com_kymido_blood_Native_start")
-pub fn jni_start(env: u64, cls: u64, port: i32, log_path: [u8],
-                upstream_key: [u8], upstream_url: [u8], upstream_model: [u8]) -> i32 {
+pub fn jni_start(env: u64, cls: u64, port: i32, flags: i32) -> i32 {
     let _ = env
     let _ = cls
     let p: u16 = if port > 0 { port.to_u16() } else { DEFAULT_PORT }
-    let path: str = match (try std.bytes.to_str(log_path)) {
-        .Ok(v) => v,
-        .Err(_) => "",
-    }
-    // APK 进程没有环境变量，所以上游配置由 Java 侧传入。
-    let key: str = match (try std.bytes.to_str(upstream_key)) { .Ok(v) => v, .Err(_) => "" }
-    let url: str = match (try std.bytes.to_str(upstream_url)) { .Ok(v) => v, .Err(_) => "" }
-    let model: str = match (try std.bytes.to_str(upstream_model)) { .Ok(v) => v, .Err(_) => "" }
+    let path: str = if (flags & 1) != 0 { log_file_path() } else { "".clone() }
+    let (key, url, model) = if (flags & 2) != 0 { read_upstream_conf() } else { ("".clone(), "".clone(), "".clone()) }
     // std.sys.Host 就是上面那一长串宿主层的 bundle；ClientFetch 需要其中的
     // Fs/Env/Stdio/Net/Poll/Clock/Dns/TlsRoots/Random，逐个列容易漏。
     provide {

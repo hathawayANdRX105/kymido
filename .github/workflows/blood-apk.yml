@@ -205,6 +205,42 @@ jobs:
           print(f'NDJSON {len(lines)} 行，事件顺序 {kinds}')
           PY
 
+      # JNI 签名对账：Blood 的 @export 按 C ABI 展开参数，而 Java 的 native 方法按 JNI
+      # 传参。两边参数个数不一致时运行时必崩，且只在真机上暴露。这里静态对账。
+      - name: JNI signature parity
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import re, pathlib, subprocess, sys
+
+          java = pathlib.Path('android-e2e/app/src/main/java/com/kymido/blood/Native.java').read_text()
+          decls = re.findall(r'native\s+\w+\s+(\w+)\s*\(([^)]*)\)', java)
+          java_params = {name: len([p for p in params.split(',') if p.strip()]) for name, params in decls}
+          print('Java native 方法:', java_params)
+
+          blood = pathlib.Path('apps/blood/app/src/main.blood').read_text()
+          exports = {}
+          for m in re.finditer(r'@export\("Java_com_kymido_blood_Native_(\w+)"\)\s*\npub fn \w+\(([^)]*)\)', blood):
+              name, params = m.group(1), m.group(2)
+              # 去掉换行后按逗号数参数
+              count = len([p for p in params.replace('\n', ' ').split(',') if p.strip()])
+              exports[name] = count
+          print('Blood @export:', exports)
+
+          # JNI 方法在 native 侧永远多两个参数：JNIEnv* 和 jclass/jobject
+          bad = []
+          for name, jcount in java_params.items():
+              if name not in exports:
+                  bad.append(f'{name}: Java 有，Blood 没有导出')
+                  continue
+              if exports[name] != jcount + 2:
+                  bad.append(f'{name}: Java {jcount} 个参数，Blood {exports[name]} 个（应为 {jcount + 2}）')
+          if bad:
+              for b in bad: print('::error::' + b)
+              sys.exit(1)
+          print('JNI 签名对账通过')
+          PY
+
       - name: Inspect libkymido.so
         run: |
           set -euo pipefail
