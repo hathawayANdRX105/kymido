@@ -164,7 +164,7 @@ pub fn owner_of(url: str) -> str {
     if parts.len() >= 2u64 {
         let idx: u64 = parts.len() - 2u64
         match parts.get_view(idx) {
-            .Some(v) => return v.clone(),
+            .Some(v) => return v.to_owned(),
             .None => (),
         }
     }
