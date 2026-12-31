@@ -142,7 +142,7 @@ priv fn remember_recent_dir(path: str) needs { std.sys.Fs, std.sys.Env } {
     for d in existing {
         let same: bool = d == path
         if !same && out.len() < 20u64 {
-            out.push(move d)
+            out.push(d.clone())
         }
     }
     write_recent_dirs(out)
@@ -153,7 +153,7 @@ priv fn forget_recent_dir(path: str) needs { std.sys.Fs, std.sys.Env } {
     for d in read_recent_dirs() {
         let same: bool = d == path
         if !same {
-            kept.push(move d)
+            kept.push(d.clone())
         }
     }
     write_recent_dirs(kept)
