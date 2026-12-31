@@ -419,11 +419,6 @@ struct DoneEvent {
     stop_reason: str,
 }
 
-/// `POST /api/harness/prompt`：假数据版。
-///
-/// 真正的流式 NDJSON 需要 `http.Exchange`（另一套应用层，与现在的 http.App 不兼容）。
-/// 这里先一次性把整段 NDJSON 发完：前端按 `\n` 拆再逐行 parse，所以只要换行正确，
-/// 行为就一致。先把「发消息 → 收到事件 → 渲染出文字」跑通，上游模型之后再接。
 // ── APK 侧的配置来源（JNI 只传标量，配置走文件） ─────────
 
 /// 日志文件路径：filesDir/kymido-boot.log，与 Java 侧同一个文件。
@@ -462,6 +457,10 @@ priv fn line_at(lines: Vec<str>, i: u64) -> str {
 ///
 /// 真流式（边生成边显示）需要 `http.Exchange`，与现在的 `http.App` 不兼容，
 /// 所以这里拿到完整回复后一次性发出：前端按行拆，行为一致。
+/// `POST /api/harness/prompt`：把这一轮发给模型，把结果转成 NDJSON。
+///
+/// 没有配密钥时退回占位回复，APK 在没配置时也能启动。
+/// 真流式需要 `http.Exchange`（与 http.App 不兼容），所以拿到完整回复后一次性发出。
 priv fn prompt_reply(req: http.Request, upstream: Upstream) -> http.Response
     needs { http.Client, std.sys.Env } {
     let text: str = json_field_str(req, "text") ?? ""
