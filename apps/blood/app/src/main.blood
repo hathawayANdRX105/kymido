@@ -539,15 +539,25 @@ priv fn not_implemented(req: http.Request) -> http.Response {
 // handle / pipe_chunk / on_send 都跑在 reactor 同一个线程上，所以跨调用状态
 // 只需要一个捕获的 Mutex（这是为了让编译器同意"可变状态"，不是真的跨线程）。
 priv struct StreamState {
-    /// 下一个 flight id / attempt id 计数（同一个 reactor 里递增即可）。
+    /// 下一个 flight id 计数（同一个 reactor 里递增即可）。
     seq: u64,
+}
+
+/// layer 构造/销毁要经这两个 `from {}` 函数：这与 `pipe_state_new` / `pipe_state_drop`
+/// 同形，避免 `layer_step` 契约拒绝 layer 体内直接调 Mutex 构造。
+priv fn stream_state_new() -> std.sync.Mutex<StreamState> from {} {
+    std.sync.Mutex.new<StreamState>(StreamState { seq: 0u64 })
+}
+
+priv fn stream_state_drop(slot: std.sync.Mutex<StreamState>) from {} {
+    let _ = std.sync.Mutex.into_inner<StreamState>(slot)
 }
 
 /// 我们的 Exchange：prompt 路由返回 Outcome.Pipe（上游 stream:true），
 /// 其它路由委托给现有的 http.App（走 Outcome.Reply，行为不变）。
 layer KymidoExchange(upstream: Upstream): http.Exchange needs { http.App } {
-    let state: std.sync.Mutex<StreamState> = std.sync.Mutex.new<StreamState>(StreamState { seq: 0u64 })
-    defer std.sync.Mutex.into_inner<StreamState>(move state)
+    let state: std.sync.Mutex<StreamState> = stream_state_new()
+    defer stream_state_drop(move state)
 
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
         http.App.routes(mut b)?

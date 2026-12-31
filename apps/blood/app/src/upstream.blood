@@ -106,7 +106,7 @@ pub fn stream_request(cfg: UpstreamConfig, key: str, prompt: str) -> Option<http
     let url: str = "${cfg.base_url}/v1/chat/completions"
     let body: str = std.json.encode(ChatRequest {
         model: cfg.model.clone(),
-        messages: [ChatMessage { role: "user".clone(), content: prompt }],
+        messages: [ChatMessage { role: "user".clone(), content: prompt.clone() }],
         max_tokens: cfg.max_tokens,
         stream: true,
     })
