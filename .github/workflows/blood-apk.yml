@@ -99,7 +99,7 @@ jobs:
         working-directory: apps/blood
         run: |
           set -euo pipefail
-          blood build kymido_server --release -o /tmp/kymido-host
+          blood build kymido_server.main --release -o /tmp/kymido-host
           mkdir -p /tmp/webroot && echo '<!doctype html><html><body>ok</body></html>' > /tmp/webroot/index.html
           export KYMIDO_WEB_ROOT=/tmp/webroot
           export KYMIDO_DATA_DIR=/tmp/kymido-data
