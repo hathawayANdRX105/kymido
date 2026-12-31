@@ -30,6 +30,7 @@ from g1_harness_storage.checkpoint.types import (
     Origin as CheckpointOrigin,
 )
 from g1_harness_tools.assembly.gating import FLAG_COMPACTED, ToolGate, ToolsetSpec
+from g1_harness_tools.done import DoneTool
 from g1_harness_tools.goal import GoalTool, focus_budget_reason
 from g1_harness_tools.help import HelpTool
 from g1_harness_tools.session_history import SESSION_HISTORY_NAME, SessionHistoryTool
@@ -50,7 +51,7 @@ def build_default_toolset_spec(
     options: Options | None = None,
     records: Callable[[], list[Record]] | None = None,
 ) -> ToolsetSpec:
-    """默认工具集声明：goal 恒在（不声明门控）；session_history 由压缩状态解锁。
+    """默认工具集声明：goal 与 done 恒在（不声明门控）；session_history 由压缩状态解锁。
 
     静态工具由调用方在 run 时传入；spec 只带额外工具与门控规则。历史与分段
     读取都走 Storage（延迟求值，工具被调用时才读库）。goal 是双层任务声明
@@ -87,6 +88,8 @@ def build_default_toolset_spec(
         tools=(),
         extra_tools=(
             GoalTool(storage, agent_id, extend_max=extend_max, head=live_head, budget_tools=budget, prompts=prompt_registry),
+            # done：结束会话的显式声明，常驻工具，不走门控（简单对话直接 done）。
+            DoneTool(storage, agent_id, head=live_head, prompts=prompt_registry),
             SessionHistoryTool(history_loader, prompts=prompt_registry),
             # help：常驻工具，不走门控（不受压缩状态影响）。
             HelpTool(prompts=prompt_registry),

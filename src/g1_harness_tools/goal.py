@@ -6,16 +6,17 @@ switch 记录落库后成为压缩时段的边界锚点。focus 与 record 挂�
 entries 里是一条 tool_call/tool_result，focus 行的 until_id 是 record seq，所以
 「某段工作对应哪些记录」能靠 seq 区间查出来（压缩与查询都吃这份数据）。
 
-命令按层分组，避免「名词当动作」的伪命令（target 层 5 个、focus 层 2 个）：
+命令按层分组，避免「名词当动作」的伪命令（target 层 4 个、focus 层 2 个）：
 - `set(title, brief?)`：设主线目标（已有 active 拒绝）；
 - `update(title?, brief?)`：改标题/简介；
 - `cancel`：放弃主线目标（写一行 target[cancelled]，之后可 set 新目标；不结束 turn）；
-- `done`：完成协议——结束 turn 并收尾目标与 active 焦点。它是唯一的完成调用：
-  `complete_task` 已并入 goal、不再是独立工具；
 - `show(limit?, offset?)`：列 target + 最近 limit 条焦点（默认 20，offset 从最新
   往回跳，带总数）；
 - `focus_next(title, brief?)`：切到下一个焦点（旧 active 自动 superseded，写 switch 记录）；
 - `focus_extend(count?)`：一次性延长当前焦点预算（每焦点一次，count 0..extend_max）。
+
+`done` 不在这里：结束会话是独立的 `done` 工具（g1_harness_tools.done），
+它调 `close_active()` 收尾 active 的 target/focus；goal 只做工作追踪。
 
 focus 的切换是线性的（同时只有一个 active focus）——但**focus 本身有持久 id**：
 分配后写进 segments 行文本（`focus#3[active] 标题 | 简介`），active / superseded /
@@ -127,7 +128,10 @@ def parse_segment_line(item_type: str, text: str) -> SegmentLine | None:
 
 
 class GoalTool:
-    """任务状态工具：target 的 set/update/cancel/done/show + focus 的 focus_next / focus_extend。"""
+    """任务状态工具：target 的 set/update/cancel/show + focus 的 focus_next / focus_extend。
+
+    `done` 动作已移出：结束会话是独立的 done 工具；它通过 `close_active()`
+    收尾 active 的 target/focus。"""
 
     name = GOAL_NAME
     risk = Risk.WRITE
@@ -136,8 +140,8 @@ class GoalTool:
             Property(
                 "action",
                 Kind.STRING,
-                "set | update | cancel | done | show | focus_next | focus_extend",
-                enum_values=("set", "update", "cancel", "done", "show", "focus_next", "focus_extend"),
+                "set | update | cancel | show | focus_next | focus_extend",
+                enum_values=("set", "update", "cancel", "show", "focus_next", "focus_extend"),
             ),
             Property("title", Kind.STRING, "target title for set and update, next focus title for focus_next"),
             Property("brief", Kind.STRING, "one-line brief for set, update and focus_next"),
@@ -302,11 +306,11 @@ class GoalTool:
         self._append_rows([(ITEM_FOCUS, _render_row(ITEM_FOCUS, STATUS_SUPERSEDED, title, "", fid), head)])
         return title
 
-    # ---- 动作：target 的 set / update / cancel / done / show；focus 只有 focus_next ----
+    # ---- 动作：target 的 set / update / cancel / show；focus 只有 focus_next ----
     def _action_set(self, args: dict[str, Any]) -> str:
-        """set：设主线目标；已有 active 目标时拒绝（先 done 或 cancel）。"""
+        """set：设主线目标；已有 active 目标时拒绝（先 cancel，或 done 结束会话）。"""
         if self._active_goal() is not None:
-            raise ToolError("a target is already active. Close it with done, or cancel it first")
+            raise ToolError("a target is already active. Cancel it first, or end the session with done")
         title = arg_string(args, "title")
         if not title:
             raise ToolError("set requires title")
@@ -355,8 +359,11 @@ class GoalTool:
         self._append_rows(batch)
         return " and ".join(parts)
 
-    def _action_done(self) -> str:
-        """done：完成协议——结束 turn 并收尾主线目标与当前 active 焦点（唯一完成调用）。"""
+    def close_active(self) -> str:
+        """收尾 active 的主线目标与当前 active 焦点（写 done 行）；done 工具调它。
+
+        没有 active 的 target/focus 也成功（返回一行说明）——简单对话直接 done 不需要 goal。
+        """
         parts: list[str] = []
         head = self._head()
         active_goal = self._active_goal()
@@ -497,8 +504,6 @@ class GoalTool:
                     return make_result(call, self._action_update(args))
                 case "cancel":
                     return make_result(call, self._action_cancel(args))
-                case "done":
-                    return make_result(call, self._action_done())
                 case "show":
                     return make_result(call, self._action_show(args))
                 case "focus_next":
@@ -506,7 +511,7 @@ class GoalTool:
                 case "focus_extend":
                     return make_result(call, self._action_focus_extend(args))
                 case _:
-                    raise ToolError("action must be set | update | cancel | done | show | focus_next | focus_extend")
+                    raise ToolError("action must be set | update | cancel | show | focus_next | focus_extend")
         except (ToolError, ArgsError) as exc:
             return make_result(call, f"goal failed: {exc}", failed=True)
 
@@ -522,8 +527,8 @@ def _extend_amount(text: str) -> int:
         return 0
 
 
-# 会重置预算计数的 goal 动作：换目标 / 换焦点 / 放弃 / 收尾。
-_BUDGET_RESET_ACTIONS = ("set", "focus_next", "cancel", "done")
+# 会重置预算计数的 goal 动作：换目标 / 换焦点 / 放弃。
+_BUDGET_RESET_ACTIONS = ("set", "focus_next", "cancel")
 # 会追加预算的 goal 动作（一次性延长）。
 _BUDGET_EXTEND_ACTION = "focus_extend"
 

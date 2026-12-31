@@ -22,6 +22,7 @@ REQUIRED_KEYS = {
     "reminders/empty_arguments",
     "reminders/tool_failures",
     "reminders/complete_accepted",
+    "tools/done",
     "tools/goal",
     "tools/session_history",
     "tools/context",

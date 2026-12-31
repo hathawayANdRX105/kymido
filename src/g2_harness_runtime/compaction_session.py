@@ -11,7 +11,7 @@
   不毒化）；被拒时 commit 工具返回 failed 结果把原因回给模型。
 - 轮数上限：最多 `max_rounds` 次模型请求；耗尽 / 取消 / 模型失败 → 整体放弃，
   返回 None，主历史保持不变（压缩失败不阻塞对话的既有语义）。
-- 内部会话的完成信号是 commit（不是 goal done / complete_task）。
+- 内部会话的完成信号是 commit（不是 done 工具）。
 
 失败语义对齐 S3/S5 现状：Cancelled 上抛，其余失败返回 None。
 """

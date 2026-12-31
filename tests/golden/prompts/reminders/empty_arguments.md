@@ -1,1 +1,1 @@
-`goal(action="done")` takes nothing but `action`: pass exactly {"action":"done"} and call it alone.
+`done` takes no arguments. Call it alone, with the final report as that response's text.

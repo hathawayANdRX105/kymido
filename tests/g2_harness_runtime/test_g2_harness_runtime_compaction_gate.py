@@ -55,14 +55,14 @@ def test_gate_unlocks_after_compaction_and_relocks_after_rewind(tmp_path) -> Non
         agent.context_options = agent.context_options.__class__(window_tokens=1000)
         _seed(agent)
         spec = build_default_toolset_spec(1, storage)
-        assert [tool.name for tool in spec.resolve(_flags(agent))] == ["goal", "help"]
+        assert [tool.name for tool in spec.resolve(_flags(agent))] == ["goal", "done", "help"]
         model = _OneShotSummaryModel("compacted summary")
         compact_if_needed(model, agent.records, 4, 80_000, agent.context_options, Control(), agent.append, prompts=prompt_registry)
         assert last_summary(agent.records) is not None
-        assert [tool.name for tool in spec.resolve(_flags(agent))] == ["goal", "session_history", "help"]
+        assert [tool.name for tool in spec.resolve(_flags(agent))] == ["goal", "done", "session_history", "help"]
         # rewind 掉检查点所在边界，flags 重新为假。
         agent.rollback_to(0)
-        assert [tool.name for tool in spec.resolve(_flags(agent))] == ["goal", "help"]
+        assert [tool.name for tool in spec.resolve(_flags(agent))] == ["goal", "done", "help"]
     finally:
         storage.close()
 
@@ -96,19 +96,20 @@ def test_compaction_session_artifacts_persist_and_query_back(tmp_path) -> None:
         spec = build_default_toolset_spec(1, storage)
         # 压缩状态来自 Summary：这里直接置 flags 模拟压缩后。
         tools = spec.resolve({FLAG_COMPACTED: True})
-        assert [tool.name for tool in tools] == ["goal", "session_history", "help"]
-        result = tools[1].invoke(Call(id="q", name="session_history", arguments='{"action": "summary"}'), None)  # type: ignore[arg-type]
+        assert [tool.name for tool in tools] == ["goal", "done", "session_history", "help"]
+        history_tool = next(tool for tool in tools if tool.name == "session_history")
+        result = history_tool.invoke(Call(id="q", name="session_history", arguments='{"action": "summary"}'), None)  # type: ignore[arg-type]
         assert result.failed is False
         # overview 是 Summary 原文（定稿）的大纲：段名 + 首行 —— 与模型看到的摘要对得上。
         assert "summary until=6" in result.output
         assert "Objective: summarize" in result.output
         assert "Completed: - user asked" in result.output
-        result = tools[1].invoke(Call(id="q2", name="session_history", arguments='{"action": "read", "seq": 2}'), None)  # type: ignore[arg-type]
+        result = history_tool.invoke(Call(id="q2", name="session_history", arguments='{"action": "read", "seq": 2}'), None)  # type: ignore[arg-type]
         assert result.failed is False
         assert result.output.startswith("[seq=2] assistant")
-        listed = tools[1].invoke(Call(id="q3", name="session_history", arguments='{"action": "list", "limit": 3}'), None)  # type: ignore[arg-type]
+        listed = history_tool.invoke(Call(id="q3", name="session_history", arguments='{"action": "list", "limit": 3}'), None)  # type: ignore[arg-type]
         assert "history: 7 total" in listed.output and "[seq=1]" in listed.output
-        queried = tools[1].invoke(Call(id="q4", name="session_history", arguments='{"action": "query", "pattern": "summarize"}'), None)  # type: ignore[arg-type]
+        queried = history_tool.invoke(Call(id="q4", name="session_history", arguments='{"action": "query", "pattern": "summarize"}'), None)  # type: ignore[arg-type]
         assert "[seq=7] summary:" in queried.output
     finally:
         storage.close()

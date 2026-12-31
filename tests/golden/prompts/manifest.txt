@@ -22,6 +22,7 @@ system/compacted
 system/core
 tools/bash
 tools/context
+tools/done
 tools/goal
 tools/grep
 tools/help

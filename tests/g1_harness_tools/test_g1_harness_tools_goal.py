@@ -1,7 +1,8 @@
-"""goal 工具（target + focus 任务状态）与 segments 存储的测试。
+"""goal 工具（target + focus 任务状态）与 done 工具（结束会话）的测试。
 
-target 的 5 个命令：set / update / cancel / done / show；
+target 的 4 个命令：set / update / cancel / show；
 focus 只有 1 个命令：focus_next（切到下一个焦点；extend 一次性延长预算）。
+done 是独立工具（无参数）：收尾 active goal/focus，没有也成功。
 """
 
 import json
@@ -11,6 +12,7 @@ import pytest
 from g0_core.harness_types.record import Record
 from g0_core.harness_types.tool_contract import Call, Env
 from g1_harness_storage import Storage
+from g1_harness_tools.done import DoneTool
 from g1_harness_tools.goal import GoalTool
 from g1_prompt import registry as prompt_registry
 
@@ -22,6 +24,16 @@ def _call(action: str, **extra: object) -> Call:
         rendered = str(value) if isinstance(value, int) and not isinstance(value, bool) else json.dumps(value)
         parts.append(f'"{key}": {rendered}')
     return Call(id="c1", name="goal", arguments="{" + ", ".join(parts) + "}")
+
+
+def _done(storage: Storage, agent_id: int) -> Call:
+    """构造一次 done 工具调用（无参数）。"""
+    return Call(id="d1", name="done", arguments="{}")
+
+
+def _done_tool(storage: Storage, agent_id: int) -> DoneTool:
+    """done 工具（收尾 active goal/focus；无参数）。"""
+    return DoneTool(storage, agent_id, prompts=prompt_registry)
 
 
 @pytest.fixture
@@ -54,7 +66,7 @@ def test_target_set_done_lifecycle(storage: Storage) -> None:
     assert result.failed and "already active" in result.output
     rows = storage.load_segments(1)
     assert rows[0].item_type == "goal" and "target[active]" in rows[0].text and "refactor parser" in rows[0].text
-    result = tool.invoke(_call("done"), env)
+    result = _done_tool(storage, 1).invoke(_done(storage, 1), env)
     assert not result.failed and "target done" in result.output
     assert tool.invoke(_call("set", title="second target"), env).failed is False
     rows = storage.load_segments(1)
@@ -64,8 +76,8 @@ def test_target_set_done_lifecycle(storage: Storage) -> None:
 def test_done_without_active_is_allowed(storage: Storage) -> None:
     """没有 active 目标时 done 仍然成功（只表示 turn 完成）。"""
     _seed_history(storage, 2, 2)
-    tool = GoalTool(storage, 2, prompts=prompt_registry)
-    result = tool.invoke(_call("done"), Env(cwd="."))
+    tool = _done_tool(storage, 2)
+    result = tool.invoke(_done(storage, 2), Env(cwd="."))
     assert not result.failed and "no active target" in result.output
 
 
@@ -146,10 +158,10 @@ def test_done_closes_target_and_active_focus(storage: Storage) -> None:
     _seed_history(storage, 11, 4)
     tool = GoalTool(storage, 11, prompts=prompt_registry)
     env = Env(cwd=".")
-    assert tool.invoke(_call("done"), env).failed is False
+    assert _done_tool(storage, 11).invoke(_done(storage, 11), env).failed is False
     assert tool.invoke(_call("set", title="main"), env).failed is False
     assert tool.invoke(_call("focus_next", title="sub"), env).failed is False
-    result = tool.invoke(_call("done"), env)
+    result = _done_tool(storage, 11).invoke(_done(storage, 11), env)
     assert not result.failed and "target done: main" in result.output and "sub" in result.output, result.output
     rows = storage.load_segments(11)
     assert any(row.item_type == "goal" and "[done]" in row.text for row in rows)
@@ -224,7 +236,7 @@ def test_focus_ids_are_persistent_and_never_reused(storage: Storage) -> None:
     assert "focus#1[active] alpha" in texts
     assert "focus#1[superseded] alpha" in texts
     assert "focus#2[active] beta" in texts
-    assert tool.invoke(_call("done"), env).failed is False
+    assert _done_tool(storage, 16).invoke(_done(storage, 16), env).failed is False
     texts = [row.text for row in storage.load_segments(16) if row.item_type == "focus"]
     assert "focus#2[done] beta" in texts
     # 新焦点拿 #3，不重用 #1/#2。

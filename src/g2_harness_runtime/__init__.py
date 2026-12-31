@@ -3,6 +3,7 @@
 from . import agent_loop, completion, reminders, runtime, scheduler, tool_dispatch, workspace
 from .agent_loop import Agent, AgentError, Turn
 from .completion import (
+    DONE_NAME,
     MAX_PROTOCOL_CORRECTIONS,
     MAX_TRANSIENT_RETRIES,
     ResponseVerdict,

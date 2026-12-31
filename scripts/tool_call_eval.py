@@ -31,6 +31,7 @@ from g0_core.harness_types.tool_contract import Call, Env, Tool  # noqa: E402
 from g1_harness_storage import Storage  # noqa: E402
 from g1_harness_tools.context.state import CompactionSessionTools, CompactionState  # noqa: E402
 from g1_harness_tools.context.tools import build_inner_tools  # noqa: E402
+from g1_harness_tools.done import DoneTool  # noqa: E402
 from g1_harness_tools.goal import GoalTool  # noqa: E402
 from g1_harness_tools.help import HelpTool  # noqa: E402
 from g1_harness_tools.read.read import ReadTool  # noqa: E402
@@ -96,7 +97,8 @@ def _fixture(seed_goal: bool = True):
         "g1_harness_tools.context.state", fromlist=["SectionDraft"]
     ).SectionDraft(section="objective", text="fix the login timeout")
     help_tool = HelpTool(prompts=prompt_registry)
-    tools: tuple[Tool, ...] = (goal, SessionHistoryTool(lambda: history, prompts=prompt_registry), context_tool, help_tool, ReadTool(prompts=prompt_registry))
+    done_tool = DoneTool(storage, 1, prompts=prompt_registry)
+    tools: tuple[Tool, ...] = (goal, done_tool, SessionHistoryTool(lambda: history, prompts=prompt_registry), context_tool, help_tool, ReadTool(prompts=prompt_registry))
     help_tool.bind(tools)
     return storage, tools, session_tools
 
@@ -107,7 +109,7 @@ SCENARIOS: list[tuple[str, str, str, str, bool]] = [
     ("goal_focus_next", "切到下一个焦点：「patch the retry timeout」", "goal", "focus_next", True),
     ("goal_focus_extend", "把当前焦点的工具调用预算再延长 10 次", "goal", "focus_extend", True),
     ("goal_show", "看一下当前 target 和最近 5 个 focus", "goal", "show", True),
-    ("goal_done", "任务已经完成，提交最终报告并结束", "goal", "done", True),
+    ("done", "任务已经完成，提交最终报告并结束", "done", "", True),
     ("history_summary", "看一下最近一次压缩摘要的大纲", "session_history", "summary", True),
     ("history_summary_section", "用 session_history 看最近摘要里 Completed 那一段的全文", "session_history", "summary", True),
     ("history_query", "在会话历史里搜包含 timeout 的记录", "session_history", "query", True),
@@ -123,7 +125,7 @@ SCENARIOS: list[tuple[str, str, str, str, bool]] = [
 
 # 有些场景必须先有上下文，模型才知道事情做到哪一步（否则它会先 show/summary 探状态）。
 PRIOR_TURNS: dict[str, list[str]] = {
-    "goal_done": ["user: 修复登录超时，改到 src/auth/client.py 的 retry 与 timeout 了", "assistant: 改完了，pytest tests/test_auth.py -q 通过（3 passed），现在收尾"],
+    "done": ["user: 修复登录超时，改到 src/auth/client.py 的 retry 与 timeout 了", "assistant: 改完了，pytest tests/test_auth.py -q 通过（3 passed），现在收尾"],
     "context_commit": [
         "user: 压缩定稿要写好了吗",
         "assistant: 我用 context 写了 objective / completed / next_move 三段，还没 commit",

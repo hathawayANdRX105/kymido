@@ -59,6 +59,7 @@ from g0_core.harness_types.state import View as StateView
 from . import checkpointing, compaction_session
 from .checkpointing import Frame as CheckpointFrame
 from .completion import (
+    DONE_NAME,
     MAX_PROTOCOL_CORRECTIONS,
     MAX_TRANSIENT_RETRIES,
     ResponseVerdict,
@@ -619,7 +620,7 @@ class Agent:
         if self.toolset_spec is not None:
             flags = {FLAG_COMPACTED: last_summary(self.records) is not None}
             tools = resolve_turn_tools(self.toolset_spec, tools, flags)
-        # 完成调用就是 goal(action="done")：goal 是常驻工具，没有额外的控制工具要注入。
+        # 完成调用是独立的 done 工具（常驻），没有额外的控制工具要注入。
         ctx.sent_tools = prepare_tools(tools)
         # 常驻工具（help）要看本 turn 真正可用的工具表：把 sent_tools 绑给它。
         for item in ctx.sent_tools:
@@ -812,7 +813,7 @@ class Agent:
             case ResponseVerdict.REJECTED:
                 self._emit_reset(observer, ctx.attempt)
             case ResponseVerdict.HELD:
-                pass  # 正文被扣住，等完成调用（goal done）定稿
+                pass  # 正文被扣住，等完成调用（done）定稿
             case ResponseVerdict.ACCEPTED if ctx.terminal is not None:
                 proxy.flush_final(response)  # 终止响应只交付最终报告
             case ResponseVerdict.ACCEPTED:
@@ -989,9 +990,9 @@ class Agent:
                             observer.on_tool(("call", call))
                         message = complete_accepted()
                         failed = False
-                        if call.name == GOAL_NAME:
-                            # goal(action="done")：执行 goal 工具把 active goal/focus 标 done。
-                            tool = next((item for item in ctx.sent_tools if item.name == GOAL_NAME), None)
+                        if call.name == DONE_NAME:
+                            # done：执行 done 工具收尾 active goal/focus（没有也不报错）。
+                            tool = next((item for item in ctx.sent_tools if item.name == DONE_NAME), None)
                             if tool is not None:
                                 res = tool.invoke(call, Env("."))
                                 message = res.output

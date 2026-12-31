@@ -10,7 +10,7 @@ from g2_harness_runtime.agent_loop import (
     Agent,
 )
 from g2_harness_runtime.reminders import reminder_tool_failures
-from g2_harness_runtime.completion import GOAL_COMPLETE_ACTION
+from g2_harness_runtime.completion import DONE_NAME
 
 
 class _ScriptModel:
@@ -63,8 +63,8 @@ def _probe(call_id: str, n: int) -> Call:
 
 
 def _complete() -> Call:
-    """完成调用：goal action=done。"""
-    return Call("done", "goal", '{"action":"done"}')
+    """完成调用：done 工具（无参数）。"""
+    return Call("done", DONE_NAME, "{}")
 
 
 def test_three_consecutive_tool_failures_add_reminder() -> None:

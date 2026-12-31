@@ -1,13 +1,13 @@
-"""g2_harness_runtime.completion：完成协议纯规则（goal action=done 是唯一完成调用）。
+"""g2_harness_runtime.completion：完成协议纯规则（done 是唯一完成调用）。
 
-complete_task 已并入 goal，不再是独立工具；本文件只测 goal done 的识别与参数校验。
+done 是独立工具（无参数、常驻）；本文件只测 done 的识别与参数校验。
 """
 
 from __future__ import annotations
 
 from g0_core.harness_types.tool_contract import Call, Parameters, Risk
 from g2_harness_runtime.completion import (
-    GOAL_COMPLETE_ACTION,
+    DONE_NAME,
     completion_arguments_ok,
     first_completion_call,
     has_visible_text,
@@ -16,9 +16,9 @@ from g2_harness_runtime.completion import (
 )
 
 
-def _done(call_id: str = "done", arguments: str = '{"action":"done"}') -> Call:
-    """完成调用：goal action=done。"""
-    return Call(call_id, "goal", arguments)
+def _done(call_id: str = "done", arguments: str = "{}") -> Call:
+    """完成调用：done 工具（无参数）。"""
+    return Call(call_id, DONE_NAME, arguments)
 
 
 def test_has_visible_text_requires_readable_characters() -> None:
@@ -29,23 +29,24 @@ def test_has_visible_text_requires_readable_characters() -> None:
     assert has_visible_text("报告")
 
 
-def test_is_completion_call_only_accepts_goal_done() -> None:
-    """完成调用识别：goal action=done 是，其他 goal 动作与其他工具都不是。"""
-    assert GOAL_COMPLETE_ACTION == "done"
+def test_is_completion_call_only_accepts_done() -> None:
+    """完成调用识别：done 是，其他工具都不是（goal 不再是完成调用）。"""
+    assert DONE_NAME == "done"
     assert is_completion_call(_done())
-    assert not is_completion_call(Call("c", "goal", '{"action":"show"}'))
-    assert not is_completion_call(Call("c", "goal", "{}"))
-    assert not is_completion_call(Call("c", "read", '{"action":"done"}'))
-    assert not is_completion_call(Call("c", "goal", "not json"))
+    assert is_completion_call(_done(arguments=""))
+    assert not is_completion_call(Call("c", "goal", '{"action":"done"}'))
+    assert not is_completion_call(Call("c", "read", "{}"))
+    assert not is_completion_call(Call("c", "done_x", "{}"))
 
 
-def test_completion_arguments_must_be_exactly_done() -> None:
-    """参数校验：必须且只能是 {"action":"done"}；多字段或别的动作都不合法。"""
-    assert completion_arguments_ok(_done())
-    assert not completion_arguments_ok(Call("c", "goal", '{"action":"done","brief":"x"}'))
-    assert not completion_arguments_ok(Call("c", "goal", '{"action":"focus_next"}'))
-    assert not completion_arguments_ok(Call("c", "goal", "{}"))
-    assert not completion_arguments_ok(Call("c", "goal", "nope"))
+def test_completion_arguments_must_be_empty() -> None:
+    """参数校验：done 无参数——空串、空对象合法；多字段或非对象拒绝。"""
+    assert completion_arguments_ok(_done("c", ""))
+    assert completion_arguments_ok(_done("c", "{}"))
+    assert completion_arguments_ok(_done("c", "  "))
+    assert not completion_arguments_ok(_done("c", '{"report":"x"}'))
+    assert not completion_arguments_ok(_done("c", "not json"))
+    assert not completion_arguments_ok(_done("c", "[1]"))
 
 
 def test_first_completion_call_finds_index() -> None:
@@ -55,7 +56,7 @@ def test_first_completion_call_finds_index() -> None:
 
 
 def test_prepare_tools_keeps_the_table_unchanged() -> None:
-    """prepare_tools 原样返回（没有控制工具要注入；goal 已在工具表里）。"""
+    """prepare_tools 原样返回（done 是常驻工具，已在工具表里，没有额外的控制工具要注入）。"""
 
     class Read:
         name = "read"

@@ -22,7 +22,7 @@ from g0_core.harness_types.record import (
 
 # 工具名 → 展示类别。真实名字始终保留在事件与历史的 name 字段里。
 TOOL_KINDS: dict[str, str] = {
-    # goal 的完成调用（action=done）在 tool_kind 里按参数判成 completion，见 _is_goal_complete。
+    "done": "completion",
     "goal": "other",
     "read": "read",
     "grep": "search",
@@ -44,21 +44,9 @@ def encode_event(value: dict[str, Any]) -> bytes:
     return (json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
 
 
-def _is_goal_complete(arguments: str | None) -> bool:
-    """goal 调用是否是完成动作（goal(action="done") 也算 completion 类）。"""
-    if not arguments:
-        return False
-    try:
-        parsed = json.loads(arguments)
-    except (ValueError, TypeError):
-        return False
-    return isinstance(parsed, dict) and parsed.get("action") == "done"
-
-
 def tool_kind(name: str, arguments: str | None = None) -> str:
-    """工具名 → 展示类别（未知工具归为 other；goal(action="done") 归 completion）。"""
-    if name == "goal" and _is_goal_complete(arguments):
-        return "completion"
+    """工具名 → 展示类别（未知工具归为 other；done 归 completion）。"""
+    del arguments  # 只按工具名判：done 就是完成调用
     return TOOL_KINDS.get(name, "other")
 
 
