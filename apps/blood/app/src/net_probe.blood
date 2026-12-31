@@ -22,6 +22,7 @@ pub fn main() -> u8 needs { std.sys.Host } {
     // 所以 provide 它，函数里 needs { http.Client } 即可。
     let report: ProbeReport = provide {
         std.sys.Host,
+        http.DnsLookup,
         http.ClientFetch(http.ClientFetchConfig.default()),
     } {
         probe(target)
@@ -39,8 +40,8 @@ priv fn probe(url: str) -> ProbeReport needs { http.Client } fails { http.Client
     let resp: http.ClientResponse = try {
         http.Client.execute(req)?
     } catch {
-        http.ClientError { .. } => {
-            return ProbeReport { ok: false, status: 0u16, bytes: 0u64, detail: "请求失败（DNS/TCP/TLS 之一）".clone() }
+        e => {
+            return ProbeReport { ok: false, status: 0u16, bytes: 0u64, detail: "${e}" }
         },
     }
 
