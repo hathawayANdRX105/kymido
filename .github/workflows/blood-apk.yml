@@ -93,6 +93,62 @@ jobs:
           set -euo pipefail
           blood build kymido_server --release --emit cdylib --target android-arm64 -o /tmp/libkymido.so
 
+      # 路由表自检：用 host 目标起一次服务，能起来就说明路由表没有冲突。
+      # 没有这步的话，路由冲突只会在手机上表现为 rc=1，很难定位。
+      - name: Route self-check (host)
+        working-directory: apps/blood
+        run: |
+          set -euo pipefail
+          blood build kymido_server --release -o /tmp/kymido-host
+          mkdir -p /tmp/webroot && echo '<!doctype html><html><body>ok</body></html>' > /tmp/webroot/index.html
+          export KYMIDO_WEB_ROOT=/tmp/webroot
+          export KYMIDO_DATA_DIR=/tmp/kymido-data
+          # 后台跑，3 秒内 /healthz 应答就算路由表 OK
+          /tmp/kymido-host & SERVER=$!
+          ok=0
+          for i in $(seq 1 30); do
+            if curl -fsS --max-time 1 http://127.0.0.1:3123/healthz > /tmp/healthz.txt 2>/dev/null; then ok=1; break; fi
+            sleep 0.1
+          done
+          kill $SERVER 2>/dev/null || true
+          wait $SERVER 2>/dev/null || true
+          if [ "$ok" != "1" ]; then
+            echo '::error::路由表自检失败：服务没能起来（看上面的 stderr）'
+            exit 1
+          fi
+          echo "healthz: $(cat /tmp/healthz.txt)"
+
+      # prompt 端点的 NDJSON 形状：逐行都是合法 JSON，且以 done 收尾
+      - name: Prompt NDJSON self-check (host)
+        working-directory: apps/blood
+        run: |
+          set -euo pipefail
+          export KYMIDO_WEB_ROOT=/tmp/webroot
+          export KYMIDO_DATA_DIR=/tmp/kymido-data
+          /tmp/kymido-host & SERVER=$!
+          for i in $(seq 1 30); do
+            curl -fsS --max-time 1 http://127.0.0.1:3123/healthz >/dev/null 2>&1 && break
+            sleep 0.1
+          done
+          SID=$(curl -fsS -X POST -d '{"cwd":"/tmp"}' http://127.0.0.1:3123/api/harness/session | python3 -c 'import json,sys; print(json.load(sys.stdin)["session_id"])')
+          echo "session: $SID"
+          curl -fsS -X POST -d "{\"session_id\":\"$SID\",\"text\":\"hi\"}" \
+            http://127.0.0.1:3123/api/harness/prompt > /tmp/ndjson.txt
+          kill $SERVER 2>/dev/null || true
+          wait $SERVER 2>/dev/null || true
+          python3 - <<'PY'
+          import json, pathlib, sys
+          lines = [l for l in pathlib.Path('/tmp/ndjson.txt').read_text().splitlines() if l.strip()]
+          assert lines, 'NDJSON 是空的'
+          kinds = []
+          for line in lines:
+              kinds.append(json.loads(line)['type'])
+          assert kinds[0] == 'response_start', kinds
+          assert kinds[-1] == 'done', kinds
+          assert 'text' in kinds, kinds
+          print(f'NDJSON {len(lines)} 行，事件顺序 {kinds}')
+          PY
+
       - name: Inspect libkymido.so
         run: |
           set -euo pipefail
