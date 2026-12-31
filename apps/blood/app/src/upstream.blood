@@ -97,6 +97,32 @@ pub fn api_key() -> str needs { std.sys.Env } {
     std.sys.Env.var("KYMIDO_UPSTREAM_KEY") ?? ""
 }
 
+/// 构造一个 `stream: true` 的上游请求（只造不发；由 Outcome.Pipe 交给 PipeLane 发送）。
+/// 没有密钥返回 .None。
+pub fn stream_request(cfg: UpstreamConfig, key: str, prompt: str) -> Option<http.ClientRequest> {
+    if key.len() == 0u64 {
+        return .None
+    }
+    let url: str = "${cfg.base_url}/v1/chat/completions"
+    let body: str = std.json.encode(ChatRequest {
+        model: cfg.model.clone(),
+        messages: [ChatMessage { role: "user".clone(), content: prompt }],
+        max_tokens: cfg.max_tokens,
+        stream: true,
+    })
+    match (try {
+        let base = http.ClientRequest.post(url)
+        let with_auth = base.with_bearer(key)?
+        let typed = with_auth.with_header("content-type", "application/json")?
+        Option.Some { value: typed.with_json_body(body) }
+    } catch {
+        _ => Option<http.ClientRequest>.None,
+    }) {
+        .Some { value } => .Some(value),
+        .None => .None,
+    }
+}
+
 // ── 一次回合 ──────────────────────────────────────────────
 
 /// 把 `prompt` 发给上游，返回它的回复文本。

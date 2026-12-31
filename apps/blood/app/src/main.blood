@@ -534,6 +534,61 @@ priv fn not_implemented(req: http.Request) -> http.Response {
     res
 }
 
+// ── Exchange：prompt 走 Outcome.Pipe，其余照旧 ───────────
+//
+// handle / pipe_chunk / on_send 都跑在 reactor 同一个线程上，所以跨调用状态
+// 只需要一个捕获的 Mutex（这是为了让编译器同意"可变状态"，不是真的跨线程）。
+priv struct StreamState {
+    /// 下一个 flight id / attempt id 计数（同一个 reactor 里递增即可）。
+    seq: u64,
+}
+
+/// 我们的 Exchange：prompt 路由返回 Outcome.Pipe（上游 stream:true），
+/// 其它路由委托给现有的 http.App（走 Outcome.Reply，行为不变）。
+layer KymidoExchange(upstream: Upstream): http.Exchange needs { http.App } {
+    let state: std.sync.Mutex<StreamState> = std.sync.Mutex.new<StreamState>(StreamState { seq: 0u64 })
+    defer std.sync.Mutex.into_inner<StreamState>(move state)
+
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        http.App.routes(mut b)?
+    }
+
+    fn handle(meta: http.RequestMeta, mut req: http.Request, body: http.CompletedBody) -> http.Outcome {
+        // 有密钥、是 prompt → 交给 PipeLane（stream:true 上游）
+        if meta.route_id == R_PROMPT && upstream.key.len() > 0u64 {
+            let text: str = json_field_str(req, "text") ?? ""
+            let model: str = json_field_str(req, "model") ?? upstream.model.clone()
+            let cfg: kymido_upstream.UpstreamConfig = kymido_upstream.config_of(
+                upstream.url.clone(), model)
+            let flight: u64 = std.sync.Mutex.with<StreamState, u64>(state, |mut st: StreamState| -> u64 {
+                st.seq += 1u64
+                st.seq
+            })
+            match kymido_upstream.stream_request(cfg, upstream.key.clone(), text) {
+                .Some(move req_up) => {
+                    let _ = body
+                    return http.Outcome.Pipe {
+                        upstream: req_up,
+                        flight: http.FlightId.new(flight),
+                    }
+                },
+                // 没造出请求（理论走不到，密钥已在前面判过）→ 回落到一次性回复
+                .None => (),
+            }
+        }
+        let _ = body
+        http.Outcome.Reply(http.App.handle(mut req))
+    }
+
+    fn pipe_chunk(_meta: http.RequestMeta, _flight: http.FlightId, chunk: [u8], done: bool, mut out: std.bytes.Bytes) -> http.PullStep {
+        // 现在先原样透传：这一步只验证 Pipe 通道能被触发（PipeLane.None 时应为 501）。
+        if chunk.len() > 0u64 {
+            out.push_bytes(chunk)
+        }
+        if done { http.PullStep.Done } else { http.PullStep.More }
+    }
+}
+
 // ── 路径、目录与静态文件 ──────────────────────────────────
 
 priv fn home_dir() -> str needs { std.sys.Env } {
@@ -711,10 +766,11 @@ pub fn main() -> u8 needs { std.sys.Host } {
     let rc: i32 = provide {
         http.DnsLookup,
         http.ClientFetch(http.ClientFetchConfig.default()),
-        Web(upstream),
-        // serve_exchange 的四个依赖：适配层 + 三个空 lane。
-        // PipeLane.None 表示还没有真流式上游（prompt 暂时仍是一次性回复）。
-        http.Exchange.FromApp,
+        Web(upstream.clone()),
+        // serve_exchange 的依赖：Exchange 实现 + 三个空 lane。
+        // PipeLane.None：这一版只验证 Pipe 触发路径（prompt 会得到 501），
+        // 下一步换 PipeLane.Live 才真正打上游。
+        KymidoExchange(upstream),
         http.Ticker.None,
         http.SseHub.None,
         http.WorkerLane.None,
@@ -766,7 +822,7 @@ pub fn jni_start(env: u64, cls: u64, port: i32, flags: i32) -> i32 {
             http.DnsLookup,
             http.ClientFetch(http.ClientFetchConfig.default()),
             Web(Upstream { key: key.clone(), url: url.clone(), model: model.clone() }),
-            http.Exchange.FromApp,
+            KymidoExchange(Upstream { key: key.clone(), url: url.clone(), model: model.clone() }),
             http.Ticker.None,
             http.SseHub.None,
             http.WorkerLane.None,
