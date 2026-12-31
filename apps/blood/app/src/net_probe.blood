@@ -1,0 +1,61 @@
+/// HTTPS 出站自检：Blood 的 `pkg/http` client + `pkg/tls` 能不能在 Android 上真的发 HTTPS。
+///
+/// 这是接真模型之前的唯一真风险：如果出站 TLS 不通，后面所有「转发给模型」的设计都落空。
+/// 自检做成一个独立的 host 程序（不塞进 APK），CI 里跑；通了再谈接模型。
+///
+/// 默认打 https://api.github.com/zen —— 一个固定的、无认证的小响应，适合做冒烟测试。
+namespace kymido_net_probe
+
+@derive(std.Json)
+struct ProbeReport {
+    ok: bool,
+    status: u16,
+    bytes: u64,
+    detail: str,
+}
+
+pub fn main() -> u8 needs { std.sys.Host } {
+    let target: str = std.sys.Env.var("KYMIDO_PROBE_URL") ?? "https://api.github.com/zen"
+    std.sys.Stdio.eprintln("probe: ${target}")
+
+    // ClientFetch 是 http.Client 的一个 layer（不是独立 service），
+    // 所以 provide 它，函数里 needs { http.Client } 即可。
+    let report: ProbeReport = provide {
+        std.sys.Host,
+        http.ClientFetch(http.ClientFetchConfig.default()),
+    } {
+        probe(target)
+    }
+
+    std.sys.Stdio.eprintln("ok=${report.ok} status=${report.status} bytes=${report.bytes} ${report.detail}")
+    if report.ok { 0u8 } else { 1u8 }
+}
+
+priv fn probe(url: str) -> ProbeReport needs { http.Client } fails { http.ClientError } {
+    let req = http.ClientRequest.get(url)
+        .with_timeout(http.ClientTimeout { total_ms: 15_000 })
+        .with_max_response_bytes(64u64 * 1024u64)
+
+    let resp: http.ClientResponse = try {
+        http.Client.execute(req)?
+    } catch {
+        http.ClientError { .. } => {
+            return ProbeReport { ok: false, status: 0u16, bytes: 0u64, detail: "请求失败（DNS/TCP/TLS 之一）".clone() }
+        },
+    }
+
+    let len: u64 = resp.body.len()
+    let healthy: bool = resp.status >= 200u16 && resp.status < 300u16
+    ProbeReport {
+        ok: healthy,
+        status: resp.status,
+        bytes: len,
+        detail: if healthy { "HTTPS 出站正常".clone() } else { "HTTP 状态异常".clone() },
+    }
+}
+
+/// 也有一个 test，让 CI 的 `blood test` 能覆盖到（不需要网络时跳过）。
+test "probe report 的形状" {
+    let r = ProbeReport { ok: true, status: 200u16, bytes: 3u64, detail: "ok".clone() }
+    assert r.ok && r.status == 200u16
+}

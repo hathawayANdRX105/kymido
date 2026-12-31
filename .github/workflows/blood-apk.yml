@@ -93,6 +93,16 @@ jobs:
           set -euo pipefail
           blood build kymido_server --release --emit cdylib --target android-arm64 -o /tmp/libkymido.so
 
+      # HTTPS 出站自检：接真模型前必须先证明 pkg/http + pkg/tls 能出站。
+      # 不通的话，所有「转发给模型」的设计都落空，所以要在这里拦下。
+      - name: HTTPS egress self-check (host)
+        working-directory: apps/blood
+        run: |
+          set -euo pipefail
+          blood build kymido_net_probe.main --release -o /tmp/kymido-probe
+          /tmp/kymido-probe
+          echo "::notice::HTTPS 出站可用，可以接真模型"
+
       # 路由表自检：用 host 目标起一次服务，能起来就说明路由表没有冲突。
       # 没有这步的话，路由冲突只会在手机上表现为 rc=1，很难定位。
       - name: Route self-check (host)
