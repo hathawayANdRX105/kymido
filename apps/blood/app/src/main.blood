@@ -64,7 +64,106 @@ struct StrItems {
     total: u64,
 }
 
+@derive(std.Json)
+struct RecentDirs { dirs: Vec<str> }
+
+// ── 请求体与持久化 ────────────────────────────────────────
+
+/// 从 JSON 请求体里取一个字符串字段；没有请求体、不是 JSON、或字段不是字符串都给 None。
+priv fn json_field_str(req: http.Request, key: str) -> Option<str> {
+    let raw: [u8] = req.body_bytes()
+    if raw.len() == 0u64 {
+        return .None
+    }
+    let doc: std.json.Value = match (try std.json.decode_value_bytes(raw, 32u64)) {
+        .Ok(v) => v,
+        .Err(_) => return .None,
+    }
+    match doc.get(key) {
+        std.json.Value.Str { value } => .Some(value.clone()),
+        _ => .None,
+    }
+}
+
+/// 数据目录：KYMIDO_DATA_DIR，否则 filesDir（APK 内由 Java 传 env 不合适，所以落到包目录）。
+priv fn data_dir() -> str needs { std.sys.Env, std.sys.Fs } {
+    let configured: str = std.sys.Env.var("KYMIDO_DATA_DIR") ?? ""
+    if configured.len() > 0u64 {
+        return configured
+    }
+    // APK 内：/data/user/0/<pkg>/files
+    match package_name() {
+        .Some(pkg) => {
+            let full: str = ""
+            full.push("/data/user/0/")
+            full.push(pkg)
+            full.push("/files")
+            full
+        },
+        .None => ".".clone(),
+    }
+}
+
+/// 读最近目录列表（一行一个路径）。文件不存在或读不到就是空列表。
+priv fn read_recent_dirs() -> Vec<str> needs { std.sys.Fs, std.sys.Env } {
+    let path: str = std.path.join(data_dir(), "recent-dirs.txt")
+    let text: str = match (try { std.sys.Fs.read_text(path)? } catch { _ => "" }) {
+        "" => return Vec.new<str>(),
+        v => v,
+    }
+    let out: Vec<str> = Vec.new<str>()
+    for line in std.text.split(text, "\n") {
+        let trimmed: str = std.text.trim(line)
+        if trimmed.len() > 0u64 {
+            out.push(trimmed)
+        }
+    }
+    out
+}
+
+priv fn write_recent_dirs(dirs: Vec<str>) needs { std.sys.Fs, std.sys.Env } {
+    let path: str = std.path.join(data_dir(), "recent-dirs.txt")
+    let text: str = ""
+    for d in dirs {
+        text.push(d.clone())
+        text.push('\n')
+    }
+    let _ = try { std.sys.write_text(path, text)? } catch { _ => () }
+}
+
+/// 记住一个目录：去重后放到最前，最多留 20 个。
+priv fn remember_recent_dir(path: str) needs { std.sys.Fs, std.sys.Env } {
+    let existing: Vec<str> = read_recent_dirs()
+    let out: Vec<str> = Vec.new<str>()
+    out.push(path)
+    for d in existing {
+        if d != path && out.len() < 20u64 {
+            out.push(d)
+        }
+    }
+    write_recent_dirs(out)
+}
+
+priv fn forget_recent_dir(path: str) needs { std.sys.Fs, std.sys.Env } {
+    let kept: Vec<str> = Vec.new<str>()
+    for d in read_recent_dirs() {
+        if d != path {
+            kept.push(d)
+        }
+    }
+    write_recent_dirs(kept)
+}
+
+/// 会话列表：还没做会话持久化，先返回空。
+priv fn read_sessions() -> Vec<SessionRow> {
+    Vec.new<SessionRow>()
+}
+
 // ── 路由号（同一路由表内全局唯一） ────────────────────────
+//
+// 约定：R_* 是已实现的，N_* 是路径已注册、但业务还没实现的。
+// 把没实现的路径也注册上，是为了让它们返回 501（带路径名），而不是掉进
+// 静态通配路由后得到误导性的 405。
 
 priv const R_HEALTH: u32 = 1
 priv const R_STATUS: u32 = 2
@@ -74,20 +173,95 @@ priv const R_DIRS_POST: u32 = 5
 priv const R_MODELS: u32 = 6
 priv const R_CHANNELS: u32 = 7
 priv const R_PRESETS: u32 = 8
-priv const R_STATIC: u32 = 9
+priv const R_RECENT_DIRS: u32 = 9
+priv const R_RECENT_REMEMBER: u32 = 10
+priv const R_RECENT_FORGET: u32 = 11
+priv const R_SESSION_CREATE: u32 = 12
+priv const R_WORKSPACES: u32 = 13
+priv const R_STATIC: u32 = 100
+
+// 尚未实现（一律 501）：路径先占位，路由表才能把它们和静态请求分开。
+priv const N_BASE: u32 = 200
+
+priv const N_SESSION_RENAME: u32 = 201
+priv const N_SESSION_ARCHIVE: u32 = 202
+priv const N_SESSION_UNARCHIVE: u32 = 203
+priv const N_SESSION_PIN: u32 = 204
+priv const N_SESSION_UNPIN: u32 = 205
+priv const N_SESSION_DELETE: u32 = 206
+priv const N_SESSION_HISTORY: u32 = 207
+priv const N_SESSION_ENTRY: u32 = 208
+priv const N_SESSION_READ: u32 = 209
+priv const N_SESSION_CHECKOUT: u32 = 210
+priv const N_SESSION_REWIND: u32 = 211
+priv const N_SESSION_FORK: u32 = 212
+priv const N_WORKSPACE_CREATE: u32 = 213
+priv const N_PROMPT: u32 = 214
+priv const N_CANCEL: u32 = 215
+priv const N_MODEL_CREATE: u32 = 216
+priv const N_MODEL_UPDATE: u32 = 217
+priv const N_MODEL_DELETE: u32 = 218
+priv const N_CHANNEL_CREATE: u32 = 219
+priv const N_CHANNEL_UPDATE: u32 = 220
+priv const N_CHANNEL_DELETE: u32 = 221
+priv const N_CHANNEL_FETCH_MODELS: u32 = 222
+priv const N_PRESET_CREATE: u32 = 223
+priv const N_PRESET_UPDATE: u32 = 224
+priv const N_PRESET_DELETE: u32 = 225
 
 // ── 应用层 ────────────────────────────────────────────────
 
 layer Web: http.App needs { std.sys.Fs, std.sys.Env } {
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
         b.add(http.Method.Get, "/healthz", R_HEALTH)?
+
+        // harness
         b.add(http.Method.Get, "/api/harness/status", R_STATUS)?
         b.add(http.Method.Get, "/api/harness/sessions", R_SESSIONS)?
+        b.add(http.Method.Post, "/api/harness/session", R_SESSION_CREATE)?
         b.add(http.Method.Get, "/api/harness/dirs", R_DIRS_GET)?
         b.add(http.Method.Post, "/api/harness/dirs", R_DIRS_POST)?
+        b.add(http.Method.Get, "/api/harness/recent-dirs", R_RECENT_DIRS)?
+        b.add(http.Method.Post, "/api/harness/recent-dirs/remember", R_RECENT_REMEMBER)?
+        b.add(http.Method.Post, "/api/harness/recent-dirs/forget", R_RECENT_FORGET)?
+        b.add(http.Method.Get, "/api/harness/workspaces", R_WORKSPACES)?
+
+        // harness：会话操作与对话流（未实现）
+        b.add(http.Method.Post, "/api/harness/session/rename", N_SESSION_RENAME)?
+        b.add(http.Method.Post, "/api/harness/session/archive", N_SESSION_ARCHIVE)?
+        b.add(http.Method.Post, "/api/harness/session/unarchive", N_SESSION_UNARCHIVE)?
+        b.add(http.Method.Post, "/api/harness/session/pin", N_SESSION_PIN)?
+        b.add(http.Method.Post, "/api/harness/session/unpin", N_SESSION_UNPIN)?
+        b.add(http.Method.Post, "/api/harness/session/delete", N_SESSION_DELETE)?
+        b.add(http.Method.Post, "/api/harness/session/history", N_SESSION_HISTORY)?
+        b.add(http.Method.Post, "/api/harness/session/entry", N_SESSION_ENTRY)?
+        b.add(http.Method.Post, "/api/harness/session/read", N_SESSION_READ)?
+        b.add(http.Method.Post, "/api/harness/session/checkout", N_SESSION_CHECKOUT)?
+        b.add(http.Method.Post, "/api/harness/session/rewind", N_SESSION_REWIND)?
+        b.add(http.Method.Post, "/api/harness/session/fork", N_SESSION_FORK)?
+        b.add(http.Method.Post, "/api/harness/workspaces", N_WORKSPACE_CREATE)?
+        b.add(http.Method.Post, "/api/harness/prompt", N_PROMPT)?
+        b.add(http.Method.Post, "/api/harness/cancel", N_CANCEL)?
+
+        // 模型目录
         b.add(http.Method.Get, "/api/models", R_MODELS)?
+        b.add(http.Method.Post, "/api/models", N_MODEL_CREATE)?
         b.add(http.Method.Get, "/api/channel", R_CHANNELS)?
+        b.add(http.Method.Post, "/api/channel", N_CHANNEL_CREATE)?
+        b.add(http.Method.Post, "/api/channel/fetch_models", N_CHANNEL_FETCH_MODELS)?
         b.add(http.Method.Get, "/api/presets", R_PRESETS)?
+        b.add(http.Method.Post, "/api/presets", N_PRESET_CREATE)?
+
+        // 带 {key} 的路径：单个模型的增删改（未实现）
+        b.add(http.Method.Post, "/api/models/{key}", N_MODEL_UPDATE)?
+        b.add(http.Method.Put, "/api/models/{key}", N_MODEL_UPDATE)?
+        b.add(http.Method.Delete, "/api/models/{key}", N_MODEL_DELETE)?
+        b.add(http.Method.Put, "/api/channel/{key}", N_CHANNEL_UPDATE)?
+        b.add(http.Method.Delete, "/api/channel/{key}", N_CHANNEL_DELETE)?
+        b.add(http.Method.Put, "/api/presets/{key}", N_PRESET_UPDATE)?
+        b.add(http.Method.Delete, "/api/presets/{key}", N_PRESET_DELETE)?
+
+        // 前端静态资源与 SPA 回退
         b.add(http.Method.Get, "/*path", R_STATIC)?
     }
 
@@ -101,16 +275,61 @@ layer Web: http.App needs { std.sys.Fs, std.sys.Env } {
         } else if id == R_STATUS {
             http.Response.json(200u16, HarnessStatus { enabled: true, connected: true })
         } else if id == R_SESSIONS {
-            http.Response.json(200u16, SessionsBody { sessions: Vec.new<SessionRow>() })
-        } else if id == R_DIRS_GET || id == R_DIRS_POST {
+            http.Response.json(200u16, SessionsBody { sessions: read_sessions() })
+        } else if id == R_DIRS_GET {
             let home: str = home_dir()
             http.Response.json(200u16, DirListing { home: home.clone(), path: home.clone(), dirs: list_dirs(home) })
+        } else if id == R_DIRS_POST {
+            let asked: Option<str> = json_field_str(req, "path")
+            match asked {
+                .Some(path) => http.Response.json(200u16, DirListing {
+                    home: home_dir(),
+                    path: path.clone(),
+                    dirs: list_dirs(path),
+                }),
+                .None => http.Response.json(200u16, DirListing {
+                    home: home_dir(),
+                    path: home_dir(),
+                    dirs: list_dirs(home_dir()),
+                }),
+            }
+        } else if id == R_RECENT_DIRS {
+            http.Response.json(200u16, RecentDirs { dirs: read_recent_dirs() })
+        } else if id == R_RECENT_REMEMBER {
+            let path: Option<str> = json_field_str(req, "path")
+            if path is .Some(p) {
+                remember_recent_dir(p)
+            }
+            http.Response.json(200u16, RecentDirs { dirs: read_recent_dirs() })
+        } else if id == R_RECENT_FORGET {
+            let path: Option<str> = json_field_str(req, "path")
+            if path is .Some(p) {
+                forget_recent_dir(p)
+            }
+            http.Response.json(200u16, RecentDirs { dirs: read_recent_dirs() })
+        } else if id == R_SESSION_CREATE || id == R_WORKSPACES {
+            // 还没做会话模型：先给前端一个形状对的空答复，让界面能继续渲染。
+            http.Response.json(200u16, StrItems { items: Vec.new<str>(), total: 0u64 })
         } else if id == R_MODELS || id == R_CHANNELS || id == R_PRESETS {
             http.Response.json(200u16, StrItems { items: Vec.new<str>(), total: 0u64 })
+        } else if id >= N_BASE {
+            not_implemented(req)
         } else {
             static_reply(req)
         }
     }
+}
+
+/// 已注册但没实现的端点：501 + 明确说缺哪个路径，而不是让前端对着 405 猜。
+priv fn not_implemented(req: http.Request) -> http.Response {
+    let path: str = match (try std.bytes.to_str(req.path())) {
+        .Ok(v) => v,
+        .Err(_) => "/",
+    }
+    let body: str = "kymido blood: 这个端点还没实现：" + path
+    let res: http.Response = http.Response.text(501u16, body)
+    res.content_type = "text/plain; charset=utf-8".clone()
+    res
 }
 
 // ── 路径、目录与静态文件 ──────────────────────────────────
