@@ -646,13 +646,16 @@ priv fn listen_port() -> u16 needs { std.sys.Env } {
 
 /// 把 port 上的服务跑起来，返回 0 正常退出、1 失败。
 /// 不自己 provide Web：provide 只能在 root（main / test / 顶层 @export）里写。
-priv fn serve_blocking(port: u16, log_path: str) -> i32 needs { http.App, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Fs, std.sys.Stdio } {
+/// 走 http.Exchange（serve_exchange）而不是 http.serve：为了后面 prompt 的真流式
+/// （Outcome.Pipe）。Exchange.FromApp 把现有 http.App 适配过来，路由一行不改。
+/// 现在还没给 prompt 返回 Pipe，所以行为与之前完全一致。
+priv fn serve_blocking(port: u16, log_path: str) -> i32 needs { http.Exchange, http.Ticker, http.SseHub, http.WorkerLane, http.PipeLane, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Fs, std.sys.Stdio } {
     trace(log_path, "serve_blocking 开始，端口 ${port}")
     std.sys.Stdio.eprintln("serve_blocking 开始，端口 ${port}")
     let outcome: bool = try {
-        trace(log_path, "http.serve 进入（成功返回后不再回来）")
-        std.sys.Stdio.eprintln("http.serve 进入（成功返回后不再回来）")
-        http.serve(port)?
+        trace(log_path, "http.serve_exchange 进入（成功返回后不再回来）")
+        std.sys.Stdio.eprintln("http.serve_exchange 进入（成功返回后不再回来）")
+        http.serve_exchange(port)?
         true
     } catch {
         http.RouteConflict.Duplicate { path, .. } => {
@@ -709,6 +712,13 @@ pub fn main() -> u8 needs { std.sys.Host } {
         http.DnsLookup,
         http.ClientFetch(http.ClientFetchConfig.default()),
         Web(upstream),
+        // serve_exchange 的四个依赖：适配层 + 三个空 lane。
+        // PipeLane.None 表示还没有真流式上游（prompt 暂时仍是一次性回复）。
+        http.Exchange.FromApp,
+        http.Ticker.None,
+        http.SseHub.None,
+        http.WorkerLane.None,
+        http.PipeLane.None,
     } {
         serve_blocking(port, log_path)
     }
@@ -756,6 +766,11 @@ pub fn jni_start(env: u64, cls: u64, port: i32, flags: i32) -> i32 {
             http.DnsLookup,
             http.ClientFetch(http.ClientFetchConfig.default()),
             Web(Upstream { key: key.clone(), url: url.clone(), model: model.clone() }),
+            http.Exchange.FromApp,
+            http.Ticker.None,
+            http.SseHub.None,
+            http.WorkerLane.None,
+            http.PipeLane.None,
         } {
             trace(path, "jni_start 进入，准备 serve")
             let rc: i32 = serve_blocking(p, path)
