@@ -306,8 +306,7 @@ layer Web: http.App needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {
         b.add(http.Method.Get, "/api/presets", R_PRESETS)?
         b.add(http.Method.Post, "/api/presets", N_PRESET_CREATE)?
 
-        // 带 {key} 的路径：单个模型的增删改（未实现）
-        b.add(http.Method.Post, "/api/models/{key}", N_MODEL_UPDATE)?
+        // 带 {key} 的路径：单个模型的增删改（未实现；Python 后端也没有 POST）
         b.add(http.Method.Put, "/api/models/{key}", N_MODEL_UPDATE)?
         b.add(http.Method.Delete, "/api/models/{key}", N_MODEL_DELETE)?
         b.add(http.Method.Put, "/api/channel/{key}", N_CHANNEL_UPDATE)?
