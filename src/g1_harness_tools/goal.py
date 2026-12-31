@@ -174,6 +174,7 @@ class GoalTool:
         self._storage = storage
         self._agent_id = agent_id
         self._extend_max = extend_max
+        self._budget_tools = budget_tools
         self._head_fn = head
         self._prompts = prompts
         # 描述里的预算/extend 上限跟着配置走（{{变量}} 由注入的 catalog 渲染）。
@@ -191,6 +192,11 @@ class GoalTool:
     def description(self) -> str:
         """工具描述（prompts/tools/goal.md，预算数值已渲染进模板）。"""
         return self._description
+
+    @property
+    def manual(self) -> str:
+        """help 查询用的完整手册（prompts/manuals/goal.md，预算数值已渲染）。"""
+        return self._prompts.render("manuals/goal", budget=self._budget_tools, extend_max=self._extend_max)
 
     # ---- 落库辅助 ----
     def _head(self) -> int:

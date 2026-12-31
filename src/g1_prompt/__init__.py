@@ -3,6 +3,7 @@
 from .prompt import (
     Prompt,
     PromptRenderError,
+    default_render,
     default_text,
     goal_reminder,
     history_compacted_note,

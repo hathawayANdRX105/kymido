@@ -65,7 +65,9 @@ def test_templates_only_declared_placeholders() -> None:
     """模板变量名是已知集合：goal 描述只许 {{budget}}/{{extend_max}}，提醒只许数字位。"""
     loaded = prompt_registry.load()
     allowed = {
+        "system/core": {"cwd", "date"},
         "tools/goal": {"budget", "extend_max"},
+        "manuals/goal": {"budget", "extend_max"},
         "reminders/goal_tracking": {"budget_tools", "extend_tools"},
         "compaction/declared_block": {"lines"},
         "compaction/prior_block": {"prior"},
@@ -118,7 +120,8 @@ def test_golden_snapshot(tmp_path) -> None:
     rendered = {
         key: (
             prompt_registry.render(key, budget=30, extend_max=20, budget_tools=30, extend_tools=20,
-                                   lines="L", prior="P", goal_state="G", rendered="R")
+                                   lines="L", prior="P", goal_state="G", rendered="R",
+                                   cwd="/work/demo", date="2026-01-01")
         )
         for key in loaded
     }

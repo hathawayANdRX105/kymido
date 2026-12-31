@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from datetime import date
 
 from . import registry as prompt_registry
 from g0_core.harness_types.record import Record, ToolCallPart
@@ -19,9 +20,20 @@ _GOAL_TOOL = "goal"
 # 系统提示文本在本包 prompts/（key=文件路径，见 registry）；
 # 下面三个是取用函数，调用时才读缓存，所以 prompt 文本改完 reload 就生效。
 
+
+def _today() -> str:
+    """今天的本地日期（YYYY-MM-DD），渲染进 Environment 章节。"""
+    return date.today().isoformat()
+
+
+def default_render(view: View) -> str:
+    """默认系统提示（prompts/system/core.md）：按会话视图渲染 cwd 与今天的日期。"""
+    return prompt_registry.render("system/core", cwd=view.cwd or ".", date=_today())
+
+
 def default_text() -> str:
-    """默认系统提示（prompts/system/core.md）。"""
-    return prompt_registry.text("system/core")
+    """默认系统提示在空视图下的文本（无 cwd、今天的日期）。"""
+    return default_render(View(session_id=0, turn_id=0, cwd="", records=[]))
 
 
 def history_compacted_note() -> str:
@@ -95,12 +107,12 @@ class Prompt:
     """
 
     text_fn: Callable[[], str] = field(default_factory=lambda: default_text)
-    render_fn: Callable[[View], str] | None = None
+    render_fn: Callable[[View], str] | None = field(default_factory=lambda: default_render)
 
     @classmethod
     def of(cls, text: str) -> Prompt:
         """静态文本构造（自定义固定提示，不跟注册表）。"""
-        return cls(text_fn=lambda: text)
+        return cls(text_fn=lambda: text, render_fn=None)
 
     @classmethod
     def default(cls) -> Prompt:

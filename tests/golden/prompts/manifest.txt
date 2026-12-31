@@ -12,6 +12,15 @@ compaction/stage3_system
 compaction/stage5_instruction
 compaction/stage5_system
 compaction/state_block
+manuals/bash
+manuals/done
+manuals/goal
+manuals/grep
+manuals/help
+manuals/pwsh
+manuals/read
+manuals/session_history
+manuals/write
 reminders/batch_rejected
 reminders/complete_accepted
 reminders/empty_arguments

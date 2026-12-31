@@ -77,10 +77,26 @@ class HelpTool:
         lines.extend(f"- {tool.name}: {_first_sentence(tool.description)}" for tool in self._tools)
         return "\n".join(lines)
 
-    @staticmethod
-    def _describe(tool: Tool) -> str:
-        """一个工具的完整描述 + 参数表（名字、类型、必需/可省、枚举值、说明）。"""
-        lines = [tool.name, tool.description, ""]
+    def _manual(self, tool: Tool) -> str | None:
+        """工具的手册全文；没有手册返回 None。
+
+        push 描述（tools/*.md，随 tools 数组发出去的那一句）只写目的与何时用，
+        完整用法、示例、参数语义在这里，help(action="query") 才返回它。
+        工具可以自带 `manual` 属性（带配置数值的渲染结果，如 goal），否则读
+        prompts/manuals/<name>.md。
+        """
+        own = getattr(tool, "manual", None)
+        if isinstance(own, str):
+            return own
+        try:
+            return self._prompts.text(f"manuals/{tool.name}")
+        except KeyError:
+            return None
+
+    def _describe(self, tool: Tool) -> str:
+        """一个工具的完整用法 + 参数表（名字、类型、必需/可省、枚举值、说明）。"""
+        manual = self._manual(tool)
+        lines = [tool.name, manual if manual is not None else tool.description, ""]
         params = tool.parameters
         if not params.properties:
             lines.append("Parameters: none")

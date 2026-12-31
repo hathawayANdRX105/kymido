@@ -18,10 +18,14 @@ def test_static_prompt_renders_text() -> None:
     assert Prompt.of("hello system").render(_view([])) == "hello system"
 
 
-def test_default_prompt_is_default_text() -> None:
-    """默认 Prompt 的文本取自 prompts/system/core.md。"""
-    assert Prompt.default().render(_view([])) == default_text()
-    assert Prompt().text == default_text()
+def test_default_prompt_renders_environment_from_view() -> None:
+    """默认 Prompt 按会话视图渲染：cwd 与今天的日期来自 View，不是写死的文本。"""
+    rendered = Prompt.default().render(_view([]))
+    assert "Working directory: `/tmp`" in rendered
+    assert "Today: " in rendered
+    assert rendered != default_text()  # default_text 是空视图（cwd "."）的文本
+    assert "Working directory: `.`" in Prompt().text
+    assert "Working directory: `/tmp`" in Prompt().render(_view([]))
 
 
 def test_dynamic_prompt_reads_view() -> None:
