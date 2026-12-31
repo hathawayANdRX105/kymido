@@ -635,10 +635,10 @@ def focus_budget_reason(
         return None
     warn = (
         f"focus budget exhausted: focus {title} has used {used} tool calls against a budget of {total}. "
-        "Split the work and move on: call `goal(action=\"focus_next\", title=...)` for the next focus."
+        "Split the work and move on: call `goal(action=\"focus_next\", title=\"the next sub-task\")`."
     )
     if extended:
         warn += " The one-time `focus_extend` was already used, so you must move to the next focus now."
     else:
-        warn += f" Or call `goal(action=\"focus_extend\", count=...)` once for up to {extend_max} more tool calls."
+        warn += f" Or call `goal(action=\"focus_extend\", count={extend_max})` once for up to {extend_max} more tool calls."
     return warn
