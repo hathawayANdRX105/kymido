@@ -422,7 +422,7 @@ struct DoneEvent {
 // ── APK 侧的配置来源（JNI 只传标量，配置走文件） ─────────
 
 /// 日志文件路径：filesDir/kymido-boot.log，与 Java 侧同一个文件。
-priv fn log_file_path() -> str needs { std.sys.Fs } {
+priv fn log_file_path() -> str needs { std.sys.Fs, std.sys.Env } {
     let dir: str = data_dir()
     // data_dir() 返回 /data/user/0/<pkg>/files，正是 filesDir
     std.path.join(dir, "kymido-boot.log")
@@ -430,7 +430,7 @@ priv fn log_file_path() -> str needs { std.sys.Fs } {
 
 /// 读 upstream.conf。格式：三行，依次是 key / url / model；缺行按空处理。
 /// Java 侧从 SharedPreferences 写这个文件，所以密钥不进 APK 也不走 JNI 数组。
-priv fn read_upstream_conf() -> (str, str, str) needs { std.sys.Fs } {
+priv fn read_upstream_conf() -> (str, str, str) needs { std.sys.Fs, std.sys.Env } {
     let path: str = std.path.join(data_dir(), "upstream.conf")
     let text: str = match (try { std.sys.Fs.read_text(path)? } catch { _ => "" }) {
         "" => return ("".clone(), "".clone(), "".clone()),
@@ -724,19 +724,24 @@ pub fn jni_start(env: u64, cls: u64, port: i32, flags: i32) -> i32 {
     let _ = env
     let _ = cls
     let p: u16 = if port > 0 { port.to_u16() } else { DEFAULT_PORT }
-    let path: str = if (flags & 1) != 0 { log_file_path() } else { "".clone() }
-    let (key, url, model) = if (flags & 2) != 0 { read_upstream_conf() } else { ("".clone(), "".clone(), "".clone()) }
-    // std.sys.Host 就是上面那一长串宿主层的 bundle；ClientFetch 需要其中的
-    // Fs/Env/Stdio/Net/Poll/Clock/Dns/TlsRoots/Random，逐个列容易漏。
+    // 读配置和写日志都要宿主服务（Fs/Env），所以必须在 provide 里面做。
+    // Web 是个 layer，要在同一份 provide 里构造，所以配置得先拿到 —— 用两层 provide。
     provide {
-        std.sys.Host,
-        http.DnsLookup,
-        http.ClientFetch(http.ClientFetchConfig.default()),
-        Web(Upstream { key: key.clone(), url: url.clone(), model: model.clone() }),
+        std.sys.SystemFs,
+        std.sys.SystemEnv,
     } {
-        trace(path, "jni_start 进入，准备 serve")
-        let rc: i32 = serve_blocking(p, path)
-        trace(path, "jni_start 返回 rc=${rc}")
-        rc
+        let path: str = if (flags & 1) != 0 { log_file_path() } else { "".clone() }
+        let (key, url, model) = if (flags & 2) != 0 { read_upstream_conf() } else { ("".clone(), "".clone(), "".clone()) }
+        provide {
+            std.sys.Host,
+            http.DnsLookup,
+            http.ClientFetch(http.ClientFetchConfig.default()),
+            Web(Upstream { key: key.clone(), url: url.clone(), model: model.clone() }),
+        } {
+            trace(path, "jni_start 进入，准备 serve")
+            let rc: i32 = serve_blocking(p, path)
+            trace(path, "jni_start 返回 rc=${rc}")
+            rc
+        }
     }
 }
