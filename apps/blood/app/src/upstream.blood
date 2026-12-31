@@ -161,8 +161,8 @@ pub fn run_turn(cfg: UpstreamConfig, key: str, prompt: str) -> TurnResult needs 
     }
 
     let used_model: str = parsed.model ?? cfg.model.clone()
-    let choice: Choice = match parsed.choices.get_view(0u64) {
-        .Some(c) => c.clone(),
+    let choice: Choice = match parsed.choices.get(0u64) {
+        .Some(move c) => c,
         .None => {
             return TurnResult { ok: false, text: "上游没有返回任何 choice".clone(), model: used_model }
         },
