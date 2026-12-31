@@ -1,0 +1,187 @@
+/// 模型目录：把"配置里那个上游模型"呈现成前端要的别名行与渠道行。
+///
+/// 为什么需要这个：前端聊天页的模型选择器只认两个接口 ——
+/// `GET /api/models`（别名表）和 `GET /api/channel`（渠道表）。
+/// 它们返回空数组时，底部「选择模型」是空的，发不出带模型的请求。
+///
+/// 这里不做多供应商/多别名管理（那是主项目 kymido 的事），只把配置里的
+/// 那一个上游暴露成一条别名 + 一条渠道，让界面可用。
+namespace kymido_catalog
+
+/// 一条别名（GET /api/models 的一行）。
+/// 字段名与 `ui/api/aliases.ts` 的 `ModelAliasDto` 一一对应，全是下划线。
+@derive(std.Json)
+pub struct Alias {
+    pub key: str,
+    pub name: str,
+    pub description: str,
+    pub owner: str,
+    pub model_type: str,
+    pub base_url: str,
+    pub llm_icon: Option<str>,
+    pub upstream: Option<str>,
+    pub masked_key: str,
+    pub capabilities: Vec<str>,
+    pub speed: u64,
+    pub usage_count: u64,
+    pub max_tokens: u64,
+    pub is_vision: bool,
+    pub is_tool: bool,
+    pub status: u64,
+    pub context_window: Option<u64>,
+    pub created_at: str,
+    pub updated_at: str,
+}
+
+@derive(std.Json)
+pub struct AliasesPage {
+    pub items: Vec<Alias>,
+    pub total: u64,
+}
+
+/// 渠道里的一个模型条目。
+@derive(std.Json)
+pub struct ChannelModel {
+    pub model: str,
+    pub alias: Option<str>,
+}
+
+/// 一条渠道（GET /api/channel 的一行）。
+@derive(std.Json)
+pub struct Channel {
+    pub key: str,
+    pub name: str,
+    pub channel_type: str,
+    pub base_url: str,
+    pub key_count: u64,
+    pub keys: Option<Vec<str>>,
+    pub models: Vec<ChannelModel>,
+    pub groups: Vec<str>,
+    pub weight: u64,
+    pub status: u64,
+    pub test_model: Option<str>,
+    pub remark: str,
+    pub created_at: str,
+    pub updated_at: str,
+}
+
+@derive(std.Json)
+pub struct ChannelsPage {
+    pub items: Vec<Channel>,
+    pub total: u64,
+}
+
+/// 没有配置上游时返回空页，界面显示「暂无模型」。
+pub fn empty_aliases() -> AliasesPage {
+    AliasesPage { items: Vec.new<Alias>(), total: 0u64 }
+}
+
+pub fn empty_channels() -> ChannelsPage {
+    ChannelsPage { items: Vec.new<Channel>(), total: 0u64 }
+}
+
+/// 把配置里的上游呈现成一条别名 + 一条渠道。
+/// `key` 为空表示没配密钥，此时返回空页（界面提示去配置）。
+/// `masked` 是给人看的掩码（只留前后几位），绝不返回明文密钥。
+pub fn for_upstream(url: str, model: str, masked: str, has_key: bool) -> (AliasesPage, ChannelsPage) {
+    if !has_key || model.len() == 0u64 {
+        return (empty_aliases(), empty_channels())
+    }
+
+    let owner: str = owner_of(url)
+    let now: str = "" // 时间字段这次不填，前端不依赖它排序
+    let alias: Alias = Alias {
+        key: model.clone(),
+        name: model.clone(),
+        description: "kymido blood 直连的上游模型".clone(),
+        owner: owner.clone(),
+        model_type: "chat".clone(),
+        base_url: url.clone(),
+        llm_icon: Option.None,
+        upstream: Option.Some { value: model.clone() },
+        masked_key: masked,
+        capabilities: Vec.new<str>(),
+        speed: 0u64,
+        usage_count: 0u64,
+        max_tokens: 8192u64,
+        is_vision: false,
+        is_tool: false,
+        status: 1u64,
+        context_window: Option.Some { value: 128000u64 },
+        created_at: now.clone(),
+        updated_at: now.clone(),
+    }
+
+    let aliases: Vec<Alias> = Vec.new<Alias>()
+    aliases.push(alias.clone())
+
+    let models: Vec<ChannelModel> = Vec.new<ChannelModel>()
+    models.push(ChannelModel { model: model.clone(), alias: Option.Some { value: model.clone() } })
+
+    let channels: Vec<Channel> = Vec.new<Channel>()
+    channels.push(Channel {
+        key: owner.clone(),
+        name: owner,
+        channel_type: "openai".clone(),
+        base_url: url,
+        key_count: 1u64,
+        keys: Option.None,
+        models,
+        groups: Vec.new<str>(),
+        weight: 1u64,
+        status: 1u64,
+        test_model: Option.Some { value: model },
+        remark: "kymido blood".clone(),
+        created_at: now.clone(),
+        updated_at: now,
+    })
+
+    (
+        AliasesPage { items: aliases, total: 1u64 },
+        ChannelsPage { items: channels, total: 1u64 },
+    )
+}
+
+/// 从 URL 取一个短名字当 owner（渠道分组名）：https://api.hcnsec.cn → hcnsec
+pub fn owner_of(url: str) -> str {
+    let host: str = url.clone()
+    // 去掉 scheme
+    if host.starts_with("https://") {
+        host = host[8u64..]
+    } else if host.starts_with("http://") {
+        host = host[7u64..]
+    }
+    // 去掉 path
+    match (try { std.text.find(host, "/")? } catch { _ => host.len() }) {
+        cut => if cut < host.len() { host = host[0u64..cut] },
+    }
+    // 去掉端口
+    match (try { std.text.find(host, ":")? } catch { _ => host.len() }) {
+        cut => if cut < host.len() { host = host[0u64..cut] },
+    }
+    // 取倒数第二段之前的主体：api.hcnsec.cn → hcnsec
+    let parts: Vec<str> = std.text.split(host.clone(), ".")
+    if parts.len() >= 2u64 {
+        let idx: u64 = parts.len() - 2u64
+        match parts.get_view(idx) {
+            .Some(v) => return v.clone(),
+            .None => (),
+        }
+    }
+    if host.len() > 0u64 { host } else { "local".clone() }
+}
+
+/// 给密钥做掩码：sk-abcd…wxyz。空串返回 "（未配置）"。
+pub fn mask(key: str) -> str {
+    let n: u64 = key.len()
+    if n == 0u64 {
+        return "".clone()
+    }
+    if n <= 8u64 {
+        return "••••".clone()
+    }
+    let head: str = key[0u64..4u64]
+    let tail_start: u64 = n - 4u64
+    let tail: str = key[tail_start..]
+    "${head}…${tail}"
+}

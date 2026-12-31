@@ -376,7 +376,13 @@ layer Web(upstream: Upstream): http.App needs { std.sys.Fs, std.sys.Env, std.sys
             prompt_reply(req, upstream.clone())
         } else if id == R_WORKSPACES {
             http.Response.json(200u16, StrItems { items: Vec.new<str>(), total: 0u64 })
-        } else if id == R_MODELS || id == R_CHANNELS || id == R_PRESETS {
+        } else if id == R_MODELS {
+            let (aliases, _) = catalog_for(upstream.clone())
+            http.Response.json(200u16, aliases)
+        } else if id == R_CHANNELS {
+            let (_, channels) = catalog_for(upstream.clone())
+            http.Response.json(200u16, channels)
+        } else if id == R_PRESETS {
             http.Response.json(200u16, StrItems { items: Vec.new<str>(), total: 0u64 })
         } else if id >= N_BASE {
             not_implemented(req)
@@ -417,6 +423,17 @@ struct DoneEvent {
     kind: str,
     @std.Json(rename: "stop_reason")
     stop_reason: str,
+}
+
+/// 把上游配置整理成前端要的模型目录（别名 + 渠道）。
+priv fn catalog_for(upstream: Upstream) -> (kymido_catalog.AliasesPage, kymido_catalog.ChannelsPage) {
+    let has_key: bool = upstream.key.len() > 0u64
+    kymido_catalog.for_upstream(
+        upstream.url.clone(),
+        upstream.model.clone(),
+        kymido_catalog.mask(upstream.key.clone()),
+        has_key,
+    )
 }
 
 // ── APK 侧的配置来源（JNI 只传标量，配置走文件） ─────────
@@ -466,6 +483,8 @@ priv fn prompt_reply(req: http.Request, upstream: Upstream) -> http.Response
     let text: str = json_field_str(req, "text") ?? ""
     let key: str = upstream.key.clone()
     let lines: str = ""
+    // 前端把用户在「选择模型」里选的模型随请求带来；没带就用配置里的默认。
+    let chosen_model: str = json_field_str(req, "model") ?? upstream.model.clone()
 
     append_line(mut lines, StartEvent { kind: "response_start", attempt_id: 1u64 })
 
@@ -477,7 +496,7 @@ priv fn prompt_reply(req: http.Request, upstream: Upstream) -> http.Response
         reply.push("\n\n在环境变量里设置 KYMIDO_UPSTREAM_KEY 后，这里会是模型的真实回复。")
     } else {
         let cfg: kymido_upstream.UpstreamConfig = kymido_upstream.config_of(
-            upstream.url.clone(), upstream.model.clone())
+            upstream.url.clone(), chosen_model.clone())
         let result: kymido_upstream.TurnResult = kymido_upstream.run_turn(cfg, key, text.clone())
         reply.push(result.text.clone())
         failed = !result.ok

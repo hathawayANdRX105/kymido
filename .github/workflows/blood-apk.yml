@@ -128,6 +128,50 @@ jobs:
           fi
           echo "healthz: $(cat /tmp/healthz.txt)"
 
+      # 模型目录：前端模型选择器只认 /api/models 和 /api/channel。
+      # 返回空数组时底部「选择模型」是空的，发不出带模型的请求。
+      - name: Model catalog self-check (host)
+        working-directory: apps/blood
+        env:
+          KYMIDO_UPSTREAM_KEY: ${{ secrets.HSCNE_API_KEY }}
+          KYMIDO_UPSTREAM_URL: https://api.hcnsec.cn
+          KYMIDO_UPSTREAM_MODEL: auto
+        run: |
+          set -euo pipefail
+          if [ -z "${KYMIDO_UPSTREAM_KEY:-}" ]; then
+            echo "::warning::没有密钥，跳过（无密钥时目录应为空）"
+            exit 0
+          fi
+          export KYMIDO_WEB_ROOT=/tmp/webroot
+          export KYMIDO_DATA_DIR=/tmp/kymido-data
+          /tmp/kymido-host & SERVER=$!
+          for i in $(seq 1 30); do
+            curl -fsS --max-time 1 http://127.0.0.1:3123/healthz >/dev/null 2>&1 && break
+            sleep 0.1
+          done
+          curl -fsS 'http://127.0.0.1:3123/api/models?page=1&size=100' > /tmp/models.json
+          curl -fsS 'http://127.0.0.1:3123/api/channel?page=1&size=100' > /tmp/channels.json
+          kill $SERVER 2>/dev/null || true
+          wait $SERVER 2>/dev/null || true
+          python3 - <<'PY'
+          import json, pathlib
+          models = json.loads(pathlib.Path('/tmp/models.json').read_text())
+          channels = json.loads(pathlib.Path('/tmp/channels.json').read_text())
+          assert models['total'] == 1, f"别名应为 1 条，实际 {models['total']}"
+          alias = models['items'][0]
+          for field in ['key', 'name', 'owner', 'model_type', 'base_url', 'masked_key',
+                        'max_tokens', 'is_vision', 'is_tool', 'status', 'speed',
+                        'usage_count', 'capabilities', 'created_at', 'updated_at']:
+              assert field in alias, f"别名缺少字段 {field}"
+          assert alias['masked_key'] and 'sk-' not in alias['masked_key'], '密钥没被掩码'
+          assert alias['name'] == 'auto', alias['name']
+          assert channels['total'] == 1, f"渠道应为 1 条，实际 {channels['total']}"
+          ch = channels['items'][0]
+          assert ch['models'], '渠道里没有模型'
+          assert ch['models'][0]['model'] == 'auto'
+          print(f"别名 {alias['name']} @ {alias['owner']}，掩码 {alias['masked_key']}；渠道 {ch['key']} 有 {len(ch['models'])} 个模型")
+          PY
+
       # prompt 端点打真上游（有 secret 时）：这是接模型后的端到端验证。
       - name: Prompt against real upstream (host)
         working-directory: apps/blood
