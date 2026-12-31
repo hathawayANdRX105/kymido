@@ -565,10 +565,10 @@ layer KymidoExchange(upstream: Upstream): http.Exchange needs { http.App } {
                 st.seq
             })
             match kymido_upstream.stream_request(cfg, upstream.key.clone(), text) {
-                .Some(move req_up) => {
+                .Some(req_up) => {
                     let _ = body
                     return http.Outcome.Pipe {
-                        upstream: req_up,
+                        upstream: move req_up,
                         flight: http.FlightId.new(flight),
                     }
                 },
