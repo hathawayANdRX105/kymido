@@ -682,6 +682,7 @@ pub fn jni_start(env: u64, cls: u64, port: i32, log_path: [u8]) -> i32 {
         std.sys.Net.Live,
         std.sys.Poll.Live,
         std.sys.Clock.Live,
+        std.sys.Dns.Live,
         http.DnsLookup,
         http.ClientFetch(http.ClientFetchConfig.default()),
         Web,

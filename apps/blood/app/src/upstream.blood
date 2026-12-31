@@ -112,7 +112,7 @@ pub fn run_turn(cfg: UpstreamConfig, key: str, prompt: str) -> TurnResult needs 
         let with_auth = base.with_bearer(key)?
         Option.Some { value: with_auth.with_json(body) }
     } catch {
-        _ => Option.None,
+        _ => Option<http.ClientRequest>.None,
     }) {
         .Some { value } => value,
         .None => {
