@@ -163,7 +163,7 @@ jobs:
                         'max_tokens', 'is_vision', 'is_tool', 'status', 'speed',
                         'usage_count', 'capabilities', 'created_at', 'updated_at']:
               assert field in alias, f"别名缺少字段 {field}"
-          assert alias['masked_key'] and 'sk-' not in alias['masked_key'], '密钥没被掩码'
+          assert '****' in alias['masked_key'], f"密钥没被掩码: {alias['masked_key']}"
           assert alias['name'] == 'auto', alias['name']
           assert channels['total'] == 1, f"渠道应为 1 条，实际 {channels['total']}"
           ch = channels['items'][0]

@@ -207,17 +207,28 @@ priv fn second_last_segment(host: str) -> str {
     out
 }
 
-/// 给密钥做掩码：sk-abcd…wxyz。空串返回 "（未配置）"。
+/// 给密钥做掩码，与主项目 `g0_core.secrets.mask_secret` 同格式：
+/// 短密钥（≤10）全星号，长密钥保留头 6 尾 4（如 sk-abc****wxyz）。
+/// 空串返回空串（表示没有配置）。
 pub fn mask(key: str) -> str {
     let n: u64 = key.len()
     if n == 0u64 {
         return "".clone()
     }
-    if n <= 8u64 {
-        return "••••".clone()
+    if n <= 10u64 {
+        let stars: str = ""
+        for _ in 0u64..n {
+            stars.push("*")
+        }
+        return stars
     }
-    let head: str = key[0u64..4u64]
-    let tail_start: u64 = n - 4u64
-    let tail: str = key[tail_start..]
-    "${head}…${tail}"
+    let head: str = ""
+    for i in 0u64..6u64 {
+        head.push_byte(std.text.byte(key.clone(), i))
+    }
+    let tail: str = ""
+    for i in n - 4u64..n {
+        tail.push_byte(std.text.byte(key.clone(), i))
+    }
+    "${head}****${tail}"
 }
