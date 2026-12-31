@@ -549,7 +549,7 @@ priv fn stream_state_new() -> std.sync.Mutex<StreamState> from {} {
     std.sync.Mutex.new<StreamState>(StreamState { seq: 0u64 })
 }
 
-priv fn stream_state_drop(slot: std.sync.Mutex<StreamState>) from {} {
+priv fn stream_state_drop(move slot: std.sync.Mutex<StreamState>) from {} {
     let _ = std.sync.Mutex.into_inner<StreamState>(slot)
 }
 
