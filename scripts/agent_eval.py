@@ -297,6 +297,8 @@ def score(records: list[Record], trace: Trace, reason: object) -> dict:
         "waste_calls": waste,
         "elapsed_s": round(trace.elapsed, 1),
         "assistant_texts": len([t for t in assistant if isinstance(t, str)]),
+        # 空白正文的 assistant 响应数：本来会落成空消息（已修，这里钉住不复发）。
+        "blank_text_responses": sum(1 for r in trace.requests if not (r.get("text") or "").strip()),
     }
 
 

@@ -1000,7 +1000,7 @@ class Agent:
                 if has_visible_text(response.text):
                     self.append(ctx.turn_id, Final(response.text))
                 return
-            if response.text:
+            if has_visible_text(response.text):
                 self.append(ctx.turn_id, Assistant(response.text))
             for call in response.tool_calls:
                 self.append(ctx.turn_id, ToolCallPart(call))

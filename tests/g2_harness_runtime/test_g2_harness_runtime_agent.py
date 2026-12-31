@@ -754,3 +754,22 @@ def test_run_turn_rolls_back_when_append_fails(tmp_path: Path) -> None:
         assert loaded[4].id == 6 and loaded[4].part == Input("after failure")
     finally:
         storage.close()
+
+def test_blank_assistant_text_is_not_recorded() -> None:
+    """空白正文不落成 assistant 记录：协议要求 assistant 消息要么有内容、要么有 tool_calls。
+
+    模型常在有 tool_calls 的响应里带 "\n\n" 正文。旧代码用 `if response.text:`
+    判断，于是这些空白落成独立记录，回放时变成既无内容也无 tool_calls 的
+    assistant 消息——OpenAI 规范写明 content 只有在带 tool_calls 时才可省。
+    """
+    script = ScriptModel([Response("\n\n"), Response("\n\n")])
+    agent = Agent(1)
+    run_turn(agent, script)
+    assert [type(r.part).__name__ for r in agent.records] == ["Input", "TurnEnd"]
+
+    # 带 tool_calls 的空白正文同样不落 Assistant（tool_call 自己成记录）。
+    # done 缺报告会被拒并纠正，脚本耗尽后以 Failed 收尾；关键是没有空的 Assistant。
+    script2 = ScriptModel([Response("\n\n", tool_calls=(_complete(),))])
+    agent2 = Agent(1)
+    run_turn(agent2, script2)
+    assert all(type(r.part).__name__ != "Assistant" for r in agent2.records)
