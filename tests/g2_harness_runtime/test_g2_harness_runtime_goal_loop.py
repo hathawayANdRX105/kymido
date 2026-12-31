@@ -1,5 +1,5 @@
 """goal 工具接入主循环的测试：gate 解锁的工具有效、goal(complete) 完成协议、
-focus 预算 FocusGuard 与一次性 extend、goal 条件提醒、压缩 prompt 的 goal/focus 状态块。"""
+focus 预算 FocusGuard、goal 条件提醒、压缩 prompt 的 goal/focus 状态块。"""
 
 from __future__ import annotations
 
@@ -125,10 +125,10 @@ def test_goal_complete_terminates_turn_and_closes_goal_and_focus(tmp_path) -> No
         storage.close()
 
 
-def test_focus_budget_guard_blocks_then_extend_once_then_new_focus(tmp_path) -> None:
-    """focus 预算：超预算的非 goal 调用被 FocusGuard 拒绝；extend 可用一次；新 focus 重置计数。"""
+def test_focus_budget_guard_blocks_then_new_focus_resets(tmp_path) -> None:
+    """focus 预算：超预算的非 goal 调用被 FocusGuard 拒绝；换 focus 重置计数。"""
     storage = Storage.open(str(tmp_path / "sessions.db"))
-    options = Options(focus_budget_tools=1, focus_extend_tools=5)
+    options = Options(focus_budget_tools=1)
     try:
         agent = _agent(storage, options)
         model = _ScriptModel([
@@ -136,22 +136,17 @@ def test_focus_budget_guard_blocks_then_extend_once_then_new_focus(tmp_path) -> 
             Response("", tool_calls=(_call("g2", action="focus_next", title="f1"),)),
             Response("", tool_calls=(_bash("b1"),)),  # used 1 <= 1：放行
             Response("", tool_calls=(_bash("b2"),)),  # used 2 > 1：拒绝
-            Response("", tool_calls=(_call("g3", action="focus_extend", count=5),)),  # 一次性延长
-            Response("", tool_calls=(_bash("b3"),)),  # used 3 <= 6：放行
-            Response("", tool_calls=(_call("g4", action="focus_extend", count=1),)),  # 第二次 extend 拒绝
-            Response("", tool_calls=(_call("g5", action="focus_next", title="f2"),)),  # 新 focus：重置
-            Response("", tool_calls=(_bash("b4"),)),  # used 1 <= 1：放行
-            Response("report", tool_calls=(_done("g6"),)),
+            Response("", tool_calls=(_call("g3", action="focus_next", title="f2"),)),  # 新 focus：重置
+            Response("", tool_calls=(_bash("b3"),)),  # used 1 <= 1：放行
+            Response("report", tool_calls=(_done("g4"),)),
         ])
         reason = agent.run(model, [_EchoTool()], "hi", Observer(), Control(), Env("."))
         assert isinstance(reason, Completed)
         results = {result.call_id: result for result in _results(agent)}
         assert results["b1"].failed is False
         assert results["b2"].failed and "focus budget exhausted" in results["b2"].output
-        assert results["g3"].failed is False and "extended" in results["g3"].output
+        assert results["g3"].failed is False and "focus set" in results["g3"].output
         assert results["b3"].failed is False
-        assert results["g4"].failed and "already extended once" in results["g4"].output
-        assert results["b4"].failed is False
     finally:
         storage.close()
 
@@ -197,13 +192,13 @@ def test_focus_budget_reason_ignores_goal_calls_and_no_active_focus(tmp_path) ->
         record(_call("g2", action="focus_next", title="f1"))  # start = 它的 seq（2）
         tool.invoke(records[-2].part.call, Env("."))
         tool.invoke(records[-1].part.call, Env("."))
-        assert focus_budget_reason(storage, 1, records, 1, 5, prompts=prompt_registry) is None  # used 0
+        assert focus_budget_reason(storage, 1, records, 1, prompts=prompt_registry) is None  # used 0
         record(_bash("b1"))
-        assert focus_budget_reason(storage, 1, records, 1, 5, prompts=prompt_registry) is None  # used 1 <= 1
+        assert focus_budget_reason(storage, 1, records, 1, prompts=prompt_registry) is None  # used 1 <= 1
         record(_call("g3", action="show"))  # goal 调用不计
-        assert focus_budget_reason(storage, 1, records, 1, 5, prompts=prompt_registry) is None
+        assert focus_budget_reason(storage, 1, records, 1, prompts=prompt_registry) is None
         record(_bash("b2"))
-        reason = focus_budget_reason(storage, 1, records, 1, 5, prompts=prompt_registry)
+        reason = focus_budget_reason(storage, 1, records, 1, prompts=prompt_registry)
         assert reason is not None and "focus budget exhausted" in reason
     finally:
         storage.close()

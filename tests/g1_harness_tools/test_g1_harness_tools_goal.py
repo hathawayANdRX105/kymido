@@ -1,7 +1,7 @@
 """goal 工具（target + focus 任务状态）与 done 工具（结束会话）的测试。
 
 target 的 4 个命令：set / update / cancel / show；
-focus 只有 1 个命令：focus_next（切到下一个焦点；extend 一次性延长预算）。
+focus 只有 1 个命令：focus_next（切到下一个焦点，并重置预算计数）。
 done 是独立工具（无参数）：收尾 active goal/focus，没有也成功。
 """
 
@@ -127,30 +127,10 @@ def test_focus_next_switches_and_writes_switch_note(storage: Storage) -> None:
 
 
 def test_focus_next_requires_title(storage: Storage) -> None:
-    """focus_next 没有 title：失败（extend 是单独的 focus_extend 命令）。"""
+    """focus_next 没有 title：失败（title 是这个焦点要做的子任务）。"""
     _seed_history(storage, 5, 2)
     tool = GoalTool(storage, 5, prompts=prompt_registry)
     assert tool.invoke(_call("focus_next"), Env(cwd=".")).failed
-
-
-def test_focus_extend_once_and_bounds(storage: Storage) -> None:
-    """focus_extend(count=…)：一次性延长当前焦点预算（0..extend_max）；第二次拒；新焦点重置。"""
-    _seed_history(storage, 6, 4)
-    tool = GoalTool(storage, 6, extend_max=5, prompts=prompt_registry)
-    env = Env(cwd=".")
-    assert tool.invoke(_call("focus_extend", count=2), env).failed  # 没有 active focus
-    assert tool.invoke(_call("focus_next", title="alpha"), env).failed is False
-    assert tool.invoke(_call("focus_extend", count=6), env).failed
-    assert tool.invoke(_call("focus_extend", count=-1), env).failed
-    result = tool.invoke(_call("focus_extend", count=3), env)
-    assert not result.failed and "alpha +3" in result.output
-    rows = storage.load_segments(6)
-    assert any(row.item_type == "extend" and "extend: alpha +3" in row.text for row in rows)
-    again = tool.invoke(_call("focus_extend", count=2), env)
-    assert again.failed and "already extended once" in again.output
-    # 下一个焦点可以重新 extend。
-    assert tool.invoke(_call("focus_next", title="beta"), env).failed is False
-    assert tool.invoke(_call("focus_extend", count=1), env).failed is False
 
 
 def test_done_closes_target_and_active_focus(storage: Storage) -> None:
@@ -294,7 +274,7 @@ def test_focus_budget_counts_from_focus_switch_call(storage: Storage) -> None:
     from g1_harness_tools.goal import focus_budget_reason, focus_progress
 
     _seed_history(storage, 19, 2)
-    tool = GoalTool(storage, 19, extend_max=5, prompts=prompt_registry)
+    tool = GoalTool(storage, 19, prompts=prompt_registry)
     env = Env(cwd=".")
     records: list[Record] = [Record(id=1, parent_id=None, turn_id=1, part=_I("task"))]
     seq = 2
@@ -313,15 +293,15 @@ def test_focus_budget_counts_from_focus_switch_call(storage: Storage) -> None:
     # 焦点 A 用掉 2 次工具调用。
     add(_C(_Call("c1", "bash", "{}")))
     add(_C(_Call("c2", "bash", "{}")))
-    assert focus_progress(records, 5)[0] == 2
-    assert focus_budget_reason(storage, 19, records, 2, 5, prompts=prompt_registry) is None  # 2 <= 2
+    assert focus_progress(records) == 2
+    assert focus_budget_reason(storage, 19, records, 2, prompts=prompt_registry) is None  # 2 <= 2
     # 切到焦点 B（新一轮 reset）：计数清零，budget=2 不超。
     goal_call("g3", "focus_next", title="B")
-    assert focus_progress(records, 5)[0] == 0
-    assert focus_budget_reason(storage, 19, records, 2, 5, prompts=prompt_registry) is None
+    assert focus_progress(records) == 0
+    assert focus_budget_reason(storage, 19, records, 2, prompts=prompt_registry) is None
     # B 用掉 3 次 → 超 2。
     for i in range(3):
         add(_C(_Call(f"b{i}", "bash", "{}")))
-    assert focus_progress(records, 5)[0] == 3
-    reason = focus_budget_reason(storage, 19, records, 2, 5, prompts=prompt_registry)
+    assert focus_progress(records) == 3
+    reason = focus_budget_reason(storage, 19, records, 2, prompts=prompt_registry)
     assert reason is not None and "focus budget exhausted" in reason

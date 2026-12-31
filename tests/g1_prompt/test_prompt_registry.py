@@ -62,13 +62,13 @@ def test_required_keys_exist_and_no_orphans() -> None:
 
 
 def test_templates_only_declared_placeholders() -> None:
-    """模板变量名是已知集合：goal 描述只许 {{budget}}/{{extend_max}}，提醒只许数字位。"""
+    """模板变量名是已知集合：goal 描述只许 {{budget}}，提醒只许数字位。"""
     loaded = prompt_registry.load()
     allowed = {
         "system/core": {"cwd", "date"},
-        "tools/goal": {"budget", "extend_max"},
-        "manuals/goal": {"budget", "extend_max"},
-        "reminders/goal_tracking": {"budget_tools", "extend_tools"},
+        "tools/goal": {"budget"},
+        "manuals/goal": {"budget"},
+        "reminders/goal_tracking": {"budget_tools"},
         "compaction/declared_block": {"lines"},
         "compaction/prior_block": {"prior"},
         "compaction/state_block": {"goal_state"},
@@ -84,11 +84,11 @@ def test_templates_only_declared_placeholders() -> None:
 
 def test_render_substitutes_and_validates() -> None:
     """渲染：缺变量在替换前就抛 KeyError；注入值自带 {{ 不算缺变量。"""
-    assert prompt_registry.render("reminders/goal_tracking", budget_tools=30, extend_tools=20) == (
-        prompt_registry.text("reminders/goal_tracking").replace("{{budget_tools}}", "30").replace("{{extend_tools}}", "20")
+    assert prompt_registry.render("reminders/goal_tracking", budget_tools=50) == (
+        prompt_registry.text("reminders/goal_tracking").replace("{{budget_tools}}", "50")
     )
     with pytest.raises(KeyError):
-        prompt_registry.render("reminders/goal_tracking", budget_tools=30)  # 缺 extend_tools
+        prompt_registry.render("reminders/goal_tracking")  # 缺 budget_tools
     # 注入值带花括号（对话内容可能有）：不误判为缺变量。
     out = prompt_registry.render("compaction/anchor_block", rendered='{"a": {"b": 1}} {{leftover')
     assert out.endswith('{"a": {"b": 1}} {{leftover')
@@ -119,7 +119,7 @@ def test_golden_snapshot(tmp_path) -> None:
     loaded = sorted(prompt_registry.load())
     rendered = {
         key: (
-            prompt_registry.render(key, budget=30, extend_max=20, budget_tools=30, extend_tools=20,
+            prompt_registry.render(key, budget=50, budget_tools=50,
                                    lines="L", prior="P", goal_state="G", rendered="R",
                                    cwd="/work/demo", date="2026-01-01")
         )

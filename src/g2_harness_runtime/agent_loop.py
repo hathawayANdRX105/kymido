@@ -762,7 +762,6 @@ class Agent:
                 note = goal_reminder(
                     self.records,
                     budget_tools=self.context_options.focus_budget_tools,
-                    extend_tools=self.context_options.focus_extend_tools,
                     interval=self.context_options.goal_reminder_interval,
                     target_line=target_line,
                     recent_focuses=recent,

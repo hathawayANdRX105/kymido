@@ -87,7 +87,7 @@ def _fixture(seed_goal: bool = True):
     storage.append_turn(1, records)
     summary_text = "Objective\nfix the login timeout\n\nCompleted\n- read src/auth/client.py\n\nNext Move\n1. patch the timeout"
     history = records + [Record(id=4, parent_id=3, turn_id=2, part=Summary(until=3, text=summary_text))]
-    goal = GoalTool(storage, 1, extend_max=20, prompts=prompt_registry)
+    goal = GoalTool(storage, 1, prompts=prompt_registry)
     if seed_goal:
         goal.invoke(Call(id="seed1", name="goal", arguments='{"action":"set","title":"fix the login timeout"}'), Env("."))
         goal.invoke(Call(id="seed2", name="goal", arguments='{"action":"focus_next","title":"read the auth client"}'), Env("."))
@@ -107,7 +107,6 @@ def _fixture(seed_goal: bool = True):
 SCENARIOS: list[tuple[str, str, str, str, bool]] = [
     ("goal_set", "把会话的主线目标（target）设为「fix the login timeout」，简介写「auth 模块」", "goal", "set", False),
     ("goal_focus_next", "切到下一个焦点：「patch the retry timeout」", "goal", "focus_next", True),
-    ("goal_focus_extend", "把当前焦点的工具调用预算再延长 10 次", "goal", "focus_extend", True),
     ("goal_show", "看一下当前 target 和最近 5 个 focus", "goal", "show", True),
     ("done", "任务已经完成，提交最终报告并结束", "done", "", True),
     ("history_summary", "看一下最近一次压缩摘要的大纲", "session_history", "summary", True),

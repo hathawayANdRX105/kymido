@@ -45,7 +45,6 @@ def goal_reminder(
     records: Sequence[Record],
     *,
     budget_tools: int,
-    extend_tools: int,
     interval: int = 12,
     target_line: str = "",
     recent_focuses: Sequence[str] = (),
@@ -76,7 +75,7 @@ def goal_reminder(
         return None
     if goal_calls > 0 and tool_calls_since < interval:
         return None
-    text = prompt_registry.render("reminders/goal_tracking", budget_tools=budget_tools, extend_tools=extend_tools)
+    text = prompt_registry.render("reminders/goal_tracking", budget_tools=budget_tools)
     if target_line:
         text += f"\n{target_line}"
     if recent_focuses:

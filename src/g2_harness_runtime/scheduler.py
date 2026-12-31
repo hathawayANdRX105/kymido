@@ -68,14 +68,13 @@ def build_default_toolset_spec(
             return list(records())
         return storage.load_history(agent_id)
 
-    budget = options.focus_budget_tools if options is not None else 30
-    extend_max = options.focus_extend_tools if options is not None else 20
+    budget = options.focus_budget_tools if options is not None else 50
 
     def focus_status() -> str | None:
         """active focus 超预算时的拒绝文本；没超/没 active focus 返回 None。"""
         if options is None or records is None:
             return None
-        return focus_budget_reason(storage, agent_id, records(), budget, extend_max, prompts=prompt_registry)
+        return focus_budget_reason(storage, agent_id, records(), budget, prompts=prompt_registry)
 
     def live_head() -> int:
         """当前会话 head：agent.records 的最后一条（turn 进行中还没落盘）。"""
@@ -87,7 +86,7 @@ def build_default_toolset_spec(
     return ToolsetSpec(
         tools=(),
         extra_tools=(
-            GoalTool(storage, agent_id, extend_max=extend_max, head=live_head, budget_tools=budget, prompts=prompt_registry),
+            GoalTool(storage, agent_id, head=live_head, budget_tools=budget, prompts=prompt_registry),
             # done：结束会话的显式声明，常驻工具，不走门控（简单对话直接 done）。
             DoneTool(storage, agent_id, head=live_head, prompts=prompt_registry),
             SessionHistoryTool(history_loader, prompts=prompt_registry),
