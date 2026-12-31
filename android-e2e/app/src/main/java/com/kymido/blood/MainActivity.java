@@ -181,31 +181,53 @@ public class MainActivity extends Activity {
         }
     }
 
+    /**
+     * 加载前端。必须在主线程建 WebView，但主线程不许发网络请求
+     * （Android 的 NetworkOnMainThreadException），所以 /healthz 的先探放到后台线程里做。
+     */
     private void loadInWebView() {
-        try {
-            if (!ping()) {
-                stage("WebView 没加载：healthz 不通过");
-                return;
-            }
-            if (webView == null) {
-                webView = new WebView(this);
-                webView.getSettings().setJavaScriptEnabled(true);
-                webView.getSettings().setDomStorageEnabled(true);
-                webView.setWebViewClient(new WebViewClient() {
-                    @Override
-                    public void onPageFinished(WebView view, String url) {
-                        stage("阶段6 WebView 已加载 " + url);
-                        logView.postDelayed(() -> { }, 10);
+        new Thread(() -> {
+            boolean up = ping();
+            ui.post(() -> {
+                if (!up) {
+                    stage("WebView 没加载：healthz 不通过");
+                    return;
+                }
+                try {
+                    if (webView == null) {
+                        webView = new WebView(this);
+                        webView.getSettings().setJavaScriptEnabled(true);
+                        webView.getSettings().setDomStorageEnabled(true);
+                        // SPA 用 history.pushState 换路由，不能让它去申请文件访问。
+                        webView.getSettings().setAllowFileAccess(false);
+                        webView.getSettings().setAllowContentAccess(false);
+                        // 视口按手机宽度来，不然前端按桌面宽排版。
+                        webView.getSettings().setLoadWithOverviewMode(true);
+                        webView.getSettings().setUseWideViewPort(false);
+                        webView.setWebViewClient(new WebViewClient() {
+                            @Override
+                            public void onPageFinished(WebView view, String url) {
+                                stage("阶段6 WebView 已加载 " + url);
+                            }
+
+                            @Override
+                            public void onReceivedError(WebView view, android.webkit.WebResourceRequest request,
+                                                        android.webkit.WebResourceError error) {
+                                stage("WebView 资源错误 " + request.getUrl() + "："
+                                        + error.getDescription());
+                            }
+                        });
+                        root.addView(webView, new LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
                     }
-                });
-                root.addView(webView, new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-            }
-            webView.loadUrl(BASE_URL + "/");
-            stage("  请求 WebView 加载 " + BASE_URL + "/");
-        } catch (Throwable error) {
-            stage("WebView 失败：" + error);
-        }
+                    webView.loadUrl(BASE_URL + "/");
+                    stage("  请求 WebView 加载 " + BASE_URL + "/");
+                } catch (Throwable error) {
+                    stage("WebView 失败：" + error);
+                    for (StackTraceElement frame : error.getStackTrace()) stage("  at " + frame);
+                }
+            });
+        }, "kymido-webview-ping").start();
     }
 
     /** 把 assets/web（Vite 产物）解到 files/web；每次启动覆盖。 */
