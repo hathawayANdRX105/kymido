@@ -1,0 +1,178 @@
+/// 模型转发：把一个用户回合转给 OpenAI 兼容的上游，拿回文本。
+///
+/// 设计取舍：
+/// - **非流式**。现在的 `http.App` 是缓冲式的（`handle` 返回完整 `Response`），
+///   做不了边生成边显示。真流式要迁到 `http.Exchange`，单独评估。
+/// - 凭据从环境变量读（`KYMIDO_UPSTREAM_KEY`），不写进代码也不落盘。
+/// - 上游地址与模型名也走环境变量，方便换供应商不用重新编译。
+namespace kymido_upstream
+
+/// 一次调用的配置。缺省值指向本地/测试用的占位，真跑时必须由环境变量覆盖。
+@derive(std.Json)
+pub struct UpstreamConfig {
+    pub base_url: str = "https://api.hcnsec.cn",
+    pub model: str = "auto",
+    pub max_tokens: u64 = 2000u64,
+    pub timeout_ms: u64 = 120_000u64,
+}
+
+/// 一次对话的结果。`ok=false` 时 `text` 里放的是给人看的错误说明。
+@derive(std.Json)
+pub struct TurnResult {
+    pub ok: bool,
+    pub text: str,
+    pub model: str,
+}
+
+// ── 线上格式（只取需要的字段） ────────────────────────────
+
+@derive(std.Json)
+struct ChatMessage {
+    role: str,
+    content: str,
+}
+
+@derive(std.Json)
+struct ChatRequest {
+    model: str,
+    messages: Vec<ChatMessage>,
+    max_tokens: u64,
+    stream: bool,
+}
+
+@derive(std.Json)
+struct ChoiceMessage {
+    content: Option<str>,
+    reasoning_content: Option<str>,
+}
+
+@derive(std.Json)
+struct Choice {
+    message: ChoiceMessage,
+    finish_reason: Option<str>,
+}
+
+@derive(std.Json)
+struct ChatResponse {
+    model: Option<str>,
+    choices: Vec<Choice>,
+}
+
+@derive(std.Json)
+struct ApiErrorBody {
+    message: Option<str>,
+}
+
+@derive(std.Json)
+struct ApiError {
+    error: Option<ApiErrorBody>,
+}
+
+// ── 配置 ──────────────────────────────────────────────────
+
+/// 从环境变量读配置。`KYMIDO_UPSTREAM_URL` / `KYMIDO_UPSTREAM_MODEL` 覆盖默认。
+pub fn config_from_env() -> UpstreamConfig needs { std.sys.Env } {
+    let cfg = UpstreamConfig {}
+    UpstreamConfig {
+        base_url: std.sys.Env.var("KYMIDO_UPSTREAM_URL") ?? cfg.base_url,
+        model: std.sys.Env.var("KYMIDO_UPSTREAM_MODEL") ?? cfg.model,
+        max_tokens: cfg.max_tokens,
+        timeout_ms: cfg.timeout_ms,
+    }
+}
+
+pub fn api_key() -> str needs { std.sys.Env } {
+    std.sys.Env.var("KYMIDO_UPSTREAM_KEY") ?? ""
+}
+
+// ── 一次回合 ──────────────────────────────────────────────
+
+/// 把 `prompt` 发给上游，返回它的回复文本。
+/// 任何失败都不向上抛：外面的 `http.App` 没有 `fails`，所以这里把错误变成 `TurnResult.ok=false`。
+pub fn run_turn(cfg: UpstreamConfig, key: str, prompt: str) -> TurnResult needs { http.Client } {
+    if key.len() == 0u64 {
+        return TurnResult {
+            ok: false,
+            text: "没有配置上游密钥（KYMIDO_UPSTREAM_KEY）".clone(),
+            model: cfg.model.clone(),
+        }
+    }
+
+    let url: str = "${cfg.base_url}/v1/chat/completions"
+    let body: str = std.json.encode(ChatRequest {
+        model: cfg.model.clone(),
+        messages: [ChatMessage { role: "user".clone(), content: prompt.clone() }],
+        max_tokens: cfg.max_tokens,
+        stream: false,
+    })
+
+    // with_bearer / with_json 会失败（无效头字段），包成 Result 再 ?。
+    let req = match (try {
+        let base = http.ClientRequest.post(url)
+        let with_auth = base.with_bearer(key)?
+        Option.Some { value: with_auth.with_json(body) }
+    } catch {
+        _ => Option.None,
+    }) {
+        .Some { value } => value,
+        .None => {
+            return TurnResult { ok: false, text: "构造请求头失败".clone(), model: cfg.model.clone() }
+        },
+    }
+    let req = req
+        .with_timeout(http.ClientTimeout { total_ms: cfg.timeout_ms })
+        .with_max_response_bytes(1024u64 * 1024u64)
+
+    let resp: http.ClientResponse = try {
+        http.Client.execute(req)?
+    } catch {
+        e => {
+            return TurnResult { ok: false, text: "上游请求失败：${e}", model: cfg.model.clone() }
+        },
+    }
+
+    let raw: str = match (try std.bytes.to_str(resp.body.view_of())) {
+        .Ok(v) => v,
+        .Err(_) => {
+            return TurnResult { ok: false, text: "上游返回了非 UTF-8 内容".clone(), model: cfg.model.clone() }
+        },
+    }
+
+    if resp.status < 200u16 || resp.status >= 300u16 {
+        let detail: str = match (try std.json.decode<ApiError>(raw)) {
+            .Ok(v) => match v.error {
+                .Some(body) => body.message ?? "未知错误",
+                .None => raw.clone(),
+            },
+            .Err(_) => raw.clone(),
+        }
+        return TurnResult {
+            ok: false,
+            text: "上游返回 ${resp.status}：${detail}",
+            model: cfg.model.clone(),
+        }
+    }
+
+    let parsed: ChatResponse = match (try std.json.decode<ChatResponse>(raw)) {
+        .Ok(v) => v,
+        .Err(_) => {
+            return TurnResult { ok: false, text: "上游返回的 JSON 解析不了", model: cfg.model.clone() }
+        },
+    }
+
+    let used_model: str = parsed.model ?? cfg.model.clone()
+    let choice: Choice = match parsed.choices.get_view(0u64) {
+        .Some(c) => c.clone(),
+        .None => {
+            return TurnResult { ok: false, text: "上游没有返回任何 choice".clone(), model: used_model }
+        },
+    }
+
+    // 有的模型把内容都放进 reasoning_content、content 留空（思考型模型被 max_tokens 截断时常见）。
+    let text: str = match choice.message.content {
+        .Some(c) => if c.len() > 0u64 { c } else { choice.message.reasoning_content ?? "（上游没有返回内容）".clone() },
+        .None => choice.message.reasoning_content ?? "（上游没有返回内容）".clone(),
+    }
+
+    TurnResult { ok: true, text, model: used_model }
+}

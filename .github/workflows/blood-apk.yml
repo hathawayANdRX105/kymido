@@ -128,6 +128,45 @@ jobs:
           fi
           echo "healthz: $(cat /tmp/healthz.txt)"
 
+      # prompt 端点打真上游（有 secret 时）：这是接模型后的端到端验证。
+      - name: Prompt against real upstream (host)
+        if: ${{ secrets.HSCNE_API_KEY != '' }}
+        working-directory: apps/blood
+        env:
+          KYMIDO_UPSTREAM_KEY: ${{ secrets.HSCNE_API_KEY }}
+          KYMIDO_UPSTREAM_URL: https://api.hcnsec.cn
+          KYMIDO_UPSTREAM_MODEL: auto
+        run: |
+          set -euo pipefail
+          export KYMIDO_WEB_ROOT=/tmp/webroot
+          export KYMIDO_DATA_DIR=/tmp/kymido-data
+          /tmp/kymido-host & SERVER=$!
+          for i in $(seq 1 30); do
+            curl -fsS --max-time 1 http://127.0.0.1:3123/healthz >/dev/null 2>&1 && break
+            sleep 0.1
+          done
+          SID=$(curl -fsS -X POST -d '{"cwd":"/tmp"}' http://127.0.0.1:3123/api/harness/session \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["session_id"])')
+          curl -fsS --max-time 180 -X POST \
+            -d "{\"session_id\":\"$SID\",\"text\":\"只回答两个字：收到\"}" \
+            http://127.0.0.1:3123/api/harness/prompt > /tmp/real.txt
+          kill $SERVER 2>/dev/null || true
+          wait $SERVER 2>/dev/null || true
+          python3 - <<'PY'
+          import json, pathlib
+          lines = [l for l in pathlib.Path('/tmp/real.txt').read_text().splitlines() if l.strip()]
+          events = [json.loads(l) for l in lines]
+          final = [e for e in events if e['type'] == 'final']
+          done = [e for e in events if e['type'] == 'done']
+          assert final, '没有 final 事件'
+          assert done, '没有 done 事件'
+          text = final[0]['text']
+          print(f'上游回复 {len(text)} 字：{text[:200]}')
+          assert done[0]['stop_reason'] == 'end_turn', f"stop_reason={done[0]['stop_reason']}（模型调用失败了）"
+          assert '还没有配置' not in text, '退回了占位回复，说明密钥没生效'
+          print('真实上游端到端通过')
+          PY
+
       # prompt 端点的 NDJSON 形状：逐行都是合法 JSON，且以 done 收尾
       - name: Prompt NDJSON self-check (host)
         working-directory: apps/blood

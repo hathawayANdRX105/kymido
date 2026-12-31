@@ -265,7 +265,7 @@ priv const N_PRESET_DELETE: u32 = 225
 
 // ── 应用层 ────────────────────────────────────────────────
 
-layer Web: http.App needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {
+layer Web: http.App needs { std.sys.Fs, std.sys.Env, std.sys.Clock, http.Client } {
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
         b.add(http.Method.Get, "/healthz", R_HEALTH)?
 
@@ -415,22 +415,39 @@ struct DoneEvent {
 /// 真正的流式 NDJSON 需要 `http.Exchange`（另一套应用层，与现在的 http.App 不兼容）。
 /// 这里先一次性把整段 NDJSON 发完：前端按 `\n` 拆再逐行 parse，所以只要换行正确，
 /// 行为就一致。先把「发消息 → 收到事件 → 渲染出文字」跑通，上游模型之后再接。
-priv fn prompt_reply(req: http.Request) -> http.Response {
+/// `POST /api/harness/prompt`：把这一轮发给模型，把结果转成 NDJSON。
+///
+/// 没有配 `KYMIDO_UPSTREAM_KEY` 时退回假数据 —— 这样 APK 在没密钥时也能启动、
+/// 界面照常可用，只是回复是占位文本。
+///
+/// 真流式（边生成边显示）需要 `http.Exchange`，与现在的 `http.App` 不兼容，
+/// 所以这里拿到完整回复后一次性发出：前端按行拆，行为一致。
+priv fn prompt_reply(req: http.Request) -> http.Response
+    needs { http.Client, std.sys.Env } {
     let text: str = json_field_str(req, "text") ?? ""
+    let key: str = kymido_upstream.api_key()
     let lines: str = ""
 
     append_line(mut lines, StartEvent { kind: "response_start", attempt_id: 1u64 })
 
-    let echoed: str = "收到：${text}"
-    append_text(mut lines, echoed)
-    append_text(mut lines, "\n\n这是 kymido blood 后端发出的假数据流。")
-    append_text(mut lines, "它证明 Blood 编译的 .so 能收请求、能生成 NDJSON，")
-    append_text(mut lines, "前端能逐行解析并渲染。")
-    append_text(mut lines, "\n\n接入真模型后，这里会是模型的回复。")
+    let reply: str = ""
+    let failed: bool = false
+    if key.len() == 0u64 {
+        reply.push("（还没有配置上游模型，这是占位回复）\n\n收到：")
+        reply.push(text.clone())
+        reply.push("\n\n在环境变量里设置 KYMIDO_UPSTREAM_KEY 后，这里会是模型的真实回复。")
+    } else {
+        let cfg: kymido_upstream.UpstreamConfig = kymido_upstream.config_from_env()
+        let result: kymido_upstream.TurnResult = kymido_upstream.run_turn(cfg, key, text.clone())
+        reply.push(result.text.clone())
+        failed = !result.ok
+    }
 
-    let full: str = "收到：${text}\n\n这是 kymido blood 后端发出的假数据流。它证明 Blood 编译的 .so 能收请求、能生成 NDJSON，前端能逐行解析并渲染。\n\n接入真模型后，这里会是模型的回复。"
-    append_line(mut lines, FinalEvent { kind: "final", text: full, attempt_id: 1u64 })
-    append_line(mut lines, DoneEvent { kind: "done", stop_reason: "end_turn" })
+    append_text(mut lines, reply.clone())
+
+    append_line(mut lines, FinalEvent { kind: "final", text: reply.clone(), attempt_id: 1u64 })
+    let reason: str = if failed { "failed".clone() } else { "end_turn".clone() }
+    append_line(mut lines, DoneEvent { kind: "done", stop_reason: reason })
 
     let res: http.Response = http.Response.text(200u16, lines)
     res.content_type = "application/x-ndjson; charset=utf-8".clone()
@@ -624,7 +641,13 @@ pub fn main() -> u8 needs { std.sys.Host } {
     std.sys.Stdio.eprintln("kymido blood: http://127.0.0.1:${port}")
     // 桌面/自检运行时日志写到 stderr，CI 能直接看到路由冲突的具体原因。
     let log_path: str = std.sys.Env.var("KYMIDO_LOG") ?? ""
-    let rc: i32 = provide { Web } { serve_blocking(port, log_path) }
+    let rc: i32 = provide {
+        http.DnsLookup,
+        http.ClientFetch(http.ClientFetchConfig.default()),
+        Web,
+    } {
+        serve_blocking(port, log_path)
+    }
     if rc != 0 {
         std.sys.Stdio.eprintln("kymido blood: 启动失败")
     }
@@ -659,6 +682,8 @@ pub fn jni_start(env: u64, cls: u64, port: i32, log_path: [u8]) -> i32 {
         std.sys.Net.Live,
         std.sys.Poll.Live,
         std.sys.Clock.Live,
+        http.DnsLookup,
+        http.ClientFetch(http.ClientFetchConfig.default()),
         Web,
     } {
         trace(path, "jni_start 进入，准备 serve")
