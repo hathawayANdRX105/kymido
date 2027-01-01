@@ -27,12 +27,12 @@
 	import { createPageHeaderStore, providePageHeader } from './page_header.js'
 	import { DetailState, provideDetail } from './detail.svelte.js'
 	import { MainPaneScrollState, provideMainPaneScroll } from './main_pane_scroll.svelte.js'
+	import { ChromeState, provideChrome } from './chrome.svelte.js'
 	import Page from './page.svelte'
 	import NavigationLoading from './navigation_loading.svelte'
 	import DetailPane from './detail_pane.svelte'
 	import { getApiRequestSequence, waitForApiIdle } from '$api'
 	import { cn } from '$helper/utils.js'
-	import { scrollPresence } from '$helper/scroll_intent.svelte.js'
 	import { Tween } from 'svelte/motion'
 	import { cubicInOut } from 'svelte/easing'
 	import { onDestroy } from 'svelte'
@@ -44,6 +44,11 @@
 	providePageHeader(pageHeader)
 	const mainPaneScroll = new MainPaneScrollState()
 	provideMainPaneScroll(mainPaneScroll)
+	// 上下浮层的可见性由外壳统一持有：顶栏、主导航 dock、页面底部区域
+	// 都消费同一份结论，因此可以在同一拍一起出现或一起让位。
+	// 滚动意图直接复用主面板那一个实例，方向与保护带不会出现第二份。
+	const chrome = new ChromeState(mainPaneScroll.intent)
+	provideChrome(chrome)
 	// 详情状态位于两套布局之上：页面调 `useDetail().show(...)`，外壳只摆外框。
 	// 桌面不做 pane（web 后续用 sheet），因此只有移动端 detail 面消费它。
 	const detail = new DetailState()
@@ -53,8 +58,12 @@
 	// 桌面端保留轨道 + 离屏侧边栏。
 	const isMobileQuery = new IsMobile()
 	const isMobile = $derived(isMobileQuery.current)
-	const headerVisible = $derived(mainPaneScroll.intent.headerVisible)
-	const headerPresence = scrollPresence(() => headerVisible)
+	// 滚动让位只在窄屏启用：宽屏纵向空间充足，顶栏与 dock 常驻。
+	$effect(() => {
+		chrome.enabled = isMobile
+	})
+	const headerVisible = $derived(chrome.visible)
+	const headerPresence = $derived(chrome.presence)
 
 	let sidebarOpen = $state(true)
 	// 移动端分支仍需要侧边栏上下文供 kit 菜单按钮使用；
@@ -407,7 +416,7 @@
 			activeItemId={activeId}
 			onSelectDomain={selectDomain}
 			onNavigate={go}
-			dockVisible={mainPaneScroll.intent.dockVisible}
+			dockVisible={chrome.visible}
 		>
 			{#snippet pageArea()}
 				<header

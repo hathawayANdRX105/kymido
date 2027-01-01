@@ -46,10 +46,10 @@ describe('detail pane state', () => {
 		expect(detail.open).toBe(true)
 		expect(detail.view).toBeNull()
 	})
-	// 目的：移动端详情面板的滚动意图驱动头部与 dock 显隐。
+	// 目的：移动端详情面板的滚动意图驱动头部与 dock 的同步显隐。
 	// 场景：详情正文向下、向上滚动并最终回到顶部。
-	// 验收：intent 依次报告 down、up；回到顶部后方向保留为 up，
-	// 顶栏因顶部保护带恢复可见。
+	// 验收：intent 依次报告 down、up；向下滚时头部让位，
+	// 向上滚恢复，回到顶部后因顶部保护带保持可见。
 	it('tracks the detail viewport scroll direction', () => {
 		const detail = new DetailState()
 		const viewport = new ScrollViewport()
@@ -58,17 +58,17 @@ describe('detail pane state', () => {
 		viewport.scrollTop = 110
 		viewport.dispatchEvent(new Event('scroll'))
 		expect(detail.intent.direction).toBe('down')
-		expect(detail.intent.headerVisible).toBe(true)
+		expect(detail.intent.chromeVisible).toBe(false)
 
 		viewport.scrollTop = 100
 		viewport.dispatchEvent(new Event('scroll'))
 		expect(detail.intent.direction).toBe('up')
-		expect(detail.intent.headerVisible).toBe(false)
+		expect(detail.intent.chromeVisible).toBe(true)
 
 		viewport.scrollTop = 0
 		viewport.dispatchEvent(new Event('scroll'))
 		expect(detail.intent.direction).toBe('up')
-		expect(detail.intent.headerVisible).toBe(true)
+		expect(detail.intent.chromeVisible).toBe(true)
 		detach()
 	})
 

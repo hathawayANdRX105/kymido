@@ -22,7 +22,8 @@
 
 	const detail = useDetail()
 	const view = $derived(detail.view)
-	const headerVisible = $derived(!mobile || detail.intent.headerVisible)
+	// 移动端头部是悬浮层：与外壳的上下浮层同步，桌面头部在文档流内恒显示。
+	const headerVisible = $derived(!mobile || detail.intent.chromeVisible)
 	const headerPresence = scrollPresence(() => headerVisible)
 	/** 移动端实测头部高度：头部已脱流，正文靠它预留初始空间、分节图靠它避让。 */
 	let headerHeight = $state(0)

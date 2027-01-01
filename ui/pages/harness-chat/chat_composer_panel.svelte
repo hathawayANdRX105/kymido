@@ -1,12 +1,12 @@
 <script lang="ts">
 	// 输入区：排队消息列表、错误提示、输入框与模型菜单；目录/上下文入口已上移到页头。
 	// 输入框本身是无业务语义的 kit 组件，这里只负责页面级组合。
+	// 回到底部锚点不在这里：它是独立常显的一层，随外壳的浮层可见性让位。
 	import { Icon } from '$ui/icon/index.js'
 	import { IconButton } from '$kit/icon-button/index.js'
 	import { ChatComposer } from '$kit/chat-composer/index.js'
 	import { t } from '$i18n/index.svelte.js'
 	import ModelCombo from './model_combo.svelte'
-	import type { Snippet } from 'svelte'
 
 	let {
 		running,
@@ -15,7 +15,7 @@
 		oncancel,
 		queued = [],
 		onRemoveQueued = null,
-		anchor,
+		onfocuschange = null,
 	}: {
 		running: boolean
 		error: string | null
@@ -23,10 +23,9 @@
 		oncancel: () => void
 		queued?: string[]
 		onRemoveQueued?: ((index: number) => void) | null
-		/** 输入框上方的悬浮内容（如回到底部锚点）。 */
-		anchor?: Snippet
+		/** 输入框聚焦变化：页面据此让底部区域在打字期间保持可见。 */
+		onfocuschange?: ((focused: boolean) => void) | null
 	} = $props()
-
 </script>
 
 <div class="mx-auto w-full max-w-3xl">
@@ -60,12 +59,7 @@
 			{/each}
 		</div>
 	{/if}
-	{#if anchor}
-		<div class="relative mb-1.5 flex justify-center">
-			<div class="pointer-events-auto">{@render anchor()}</div>
-		</div>
-	{/if}
-	<ChatComposer {running} {onsubmit} {oncancel}>
+	<ChatComposer {running} {onsubmit} {oncancel} onfocuschange={onfocuschange}>
 		{#snippet toolbar()}
 			<ModelCombo />
 		{/snippet}

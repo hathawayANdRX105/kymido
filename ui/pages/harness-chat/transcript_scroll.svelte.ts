@@ -5,8 +5,7 @@
 // 组件只把 DOM 节点传进来，观察器、动画与跟随状态都由本类持有。
 import { cubicOut } from 'svelte/easing'
 import { tick } from 'svelte'
-
-const bottomThreshold = 24
+import { EDGE_THRESHOLD as bottomThreshold } from '$helper/scroll_intent.svelte.js'
 
 export interface TranscriptScrollInput {
 	/** 主面板滚动容器。 */

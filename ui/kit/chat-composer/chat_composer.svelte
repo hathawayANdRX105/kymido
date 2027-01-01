@@ -16,6 +16,7 @@
 		oncancel,
 		toolbar = null,
 		topbar = null,
+		onfocuschange = null,
 	}: {
 		running: boolean
 		onsubmit: (text: string) => void
@@ -24,6 +25,8 @@
 		toolbar?: Snippet | null
 		/// 输入框上方的页面级控件（附件、文档等），可换行。
 		topbar?: Snippet | null
+		/// 输入框聚焦变化：页面可据此在打字期间让底部区域保持可见。
+		onfocuschange?: ((focused: boolean) => void) | null
 	} = $props()
 
 	// 状态：草稿、聚焦态、输入框引用与估算的 token 数。
@@ -110,8 +113,14 @@
 			beam={false}
 			bind:ref={textarea}
 			bind:value={draft}
-			onfocus={() => (focused = true)}
-			onblur={() => (focused = false)}
+			onfocus={() => {
+				focused = true
+				onfocuschange?.(true)
+			}}
+			onblur={() => {
+				focused = false
+				onfocuschange?.(false)
+			}}
 			onkeydown={onkeydown}
 			rows={1}
 			class="h-8 max-h-44 min-h-0 w-full overflow-x-hidden overflow-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden resize-none border-0 bg-transparent px-4 py-1 text-[0.95rem] leading-6 text-foreground shadow-none outline-none field-sizing-fixed hover:border-0 hover:shadow-none light:hover:border-0 light:hover:shadow-none focus-visible:border-0 focus-visible:shadow-none focus-visible:ring-0 light:focus-visible:border-0 light:focus-visible:shadow-none disabled:bg-transparent disabled:opacity-70 dark:bg-transparent dark:disabled:bg-transparent"

@@ -98,7 +98,7 @@
 	const dockKind = $derived(detail.open || navOpen ? null : 'main')
 	/// Harness 聊天页不显示主导航 dock。
 	const dockHidden = $derived(activeDomainId === 'harness' && dockKind === 'main')
-	// dock 跟随主页面正文的滚动意图让位；icon-rail 是侧栏自己的入口，
+	// dock 跟随外壳统一的浮层可见性让位；icon-rail 是侧栏自己的入口，
 	// 不受 main 面板滚动意图影响，侧栏打开时始终可见。
 	const showDock = $derived(dockKind !== null && dockVisible)
 	const dockPresence = scrollPresence(() => showDock)

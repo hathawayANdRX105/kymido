@@ -12,6 +12,7 @@
 	import { Button } from '$kit/button/index.js'
 	import { Icon } from '$ui/icon/index.js'
 	import { useMainPaneScroll } from '$shell/main_pane_scroll.svelte.js'
+	import { useChrome } from '$shell/chrome.svelte.js'
 	import { usePageHeader } from '$shell/page_header.js'
 	import { harnessChatStore } from './hooks.svelte.js'
 	import { harnessSessionState } from './session_state.svelte.js'
@@ -23,6 +24,7 @@
 	import ChatComposerPanel from './chat_composer_panel.svelte'
 	import ChatTranscript from './chat_transcript.svelte'
 	const mainPaneScroll = useMainPaneScroll()
+	const chrome = useChrome()
 	let composerElement = $state<HTMLElement | null>(null)
 	let composerHeight = $state(0)
 	onMount(() => {
@@ -44,6 +46,29 @@
 
 	/** 运行期间提交的消息排队；turn 结束后按序自动发送。 */
 	let queued = $state<string[]>([])
+	/** 输入框聚焦：打字期间底部区域必须留在原地，不能被滚动让位带走。 */
+	let composerFocused = $state(false)
+
+	// 底部区域的常显理由：聚焦、报错、有排队消息时，收起会打断正在做的事。
+	// 逐条登记/撤销，任一成立即保持可见。
+	$effect(() => {
+		if (composerFocused) chrome.hold('composer-focus')
+		else chrome.release('composer-focus')
+	})
+	$effect(() => {
+		if (chat.error) chrome.hold('composer-error')
+		else chrome.release('composer-error')
+	})
+	$effect(() => {
+		if (queued.length > 0) chrome.hold('composer-queue')
+		else chrome.release('composer-queue')
+	})
+	onDestroy(() => {
+		chrome.release('composer-focus')
+		chrome.release('composer-error')
+		chrome.release('composer-queue')
+	})
+
 	let wasRunning = false
 	$effect(() => {
 		const running = selectedRunning
@@ -260,22 +285,6 @@
 	/>
 {/snippet}
 
-<!-- 输入框上方的回到底部锚点：只在离开底部时出现，随输入框高度一起上移。 -->
-{#snippet scrollAnchor()}
-	{#if !mainPaneScroll.atBottom}
-		<Button
-			variant="outline"
-			size="icon"
-			class="size-8 rounded-full border-border/70 bg-background/90 text-muted-foreground shadow-lg backdrop-blur hover:text-foreground"
-			onclick={() => mainPaneScroll.scrollToBottom()}
-			aria-label={t('chat.scroll_to_bottom')}
-			title={t('chat.scroll_to_bottom')}
-		>
-			<Icon name="arrow-down" size={15} />
-		</Button>
-	{/if}
-{/snippet}
-
 <div class="chat-page flex min-h-full flex-col">
 	<ChatTranscript
 		messages={chat.messages}
@@ -291,22 +300,57 @@
 	/>
 	<!-- 最新内容与输入框之间留两行：内容接近输入框时自然停在它的上方。 -->
 	<div aria-hidden="true" class="h-10 shrink-0"></div>
+	<!-- 回到底部锚点：独立一层、底部居中，浮层让位时仍然可用。
+	     零高度的一行，按钮向上溢出，占位为 0，因此不改变滚动高度；
+	     停靠高度由实测 composerHeight 与浮层补间插值：输入区在位时贴其上方，
+	     滑出后落到安全区上方，随同一个补间上下移动而不跳动。 -->
+	<div
+		class="scroll-anchor-layer sticky z-20 shrink-0"
+		style:--composer-height={`${composerHeight}px`}
+		style:bottom={`calc(${chrome.presence.current * composerHeight}px + 0.75rem)`}
+		style:opacity={chrome.anchorVisible ? 1 : 0}
+		aria-hidden={!chrome.anchorVisible}
+	>
+		<Button
+			variant="outline"
+			size="icon"
+			class="pointer-events-auto size-8 rounded-full border-border/70 bg-background/90 text-muted-foreground shadow-lg backdrop-blur hover:text-foreground"
+			onclick={() => mainPaneScroll.scrollToBottom()}
+			tabindex={chrome.anchorVisible ? undefined : -1}
+			aria-label={t('chat.scroll_to_bottom')}
+			title={t('chat.scroll_to_bottom')}
+		>
+			<Icon name="arrow-down" size={15} />
+		</Button>
+	</div>
+
 	<div aria-hidden="true" class="shrink-0" style:height={`${composerHeight}px`}></div>
+	<!-- 底部区域：sticky 贴底，浮层让位时内层整体下滑并被外层裁掉。
+	     外层高度固定为 --composer-height，裁剪掉的部分不产生滚动溢出，
+	     因此 scrollHeight 与“是否贴底”的判断都不受收起影响。 -->
 	<div
 		bind:this={composerElement}
 		class="chat-composer-footer sticky bottom-0 z-10 shrink-0"
 		style:--composer-height={`${composerHeight}px`}
+		aria-hidden={!chrome.visible}
+		inert={!chrome.visible || undefined}
 	>
-		<div class="relative mx-auto w-full max-w-3xl">
-			<ChatComposerPanel
-				running={selectedRunning}
-				error={chat.error}
-				anchor={scrollAnchor}
-				onsubmit={send}
-				oncancel={() => void cancelCurrent()}
-				queued={queued}
-				onRemoveQueued={(i) => queued.splice(i, 1)}
-			/>
+		<div
+			class="chat-composer-track"
+			style:opacity={chrome.presence.current}
+			style:transform={`translate3d(0, ${(1 - chrome.presence.current) * 100}%, 0)`}
+		>
+			<div class="relative mx-auto w-full max-w-3xl">
+				<ChatComposerPanel
+					running={selectedRunning}
+					error={chat.error}
+					onsubmit={send}
+					oncancel={() => void cancelCurrent()}
+					queued={queued}
+					onRemoveQueued={(i) => queued.splice(i, 1)}
+					onfocuschange={(focused) => (composerFocused = focused)}
+				/>
+			</div>
 		</div>
 	</div>
 </div>
@@ -314,14 +358,36 @@
 	.chat-page {
 		position: relative;
 	}
+	/* 回到底部锚点：与输入区同列的悬浮层。高度 0，按钮向上溢出，占位为 0，
+	   因此不改变滚动高度；停靠高度由 --composer-height 与浮层补间一起插值：
+	   输入区在位时贴其上方，滑出后落到安全区上方。 */
+	.scroll-anchor-layer {
+		height: 0;
+		display: flex;
+		justify-content: center;
+		align-items: flex-end;
+		pointer-events: none;
+		transition: opacity 120ms ease-out;
+	}
 	.chat-composer-footer {
 		margin-top: calc(-1 * var(--composer-height));
-		/* 透明：输入区自己有不透明背景与模糊，底部不再遮住对话内容。 */
+		/* 固定外层高度 = 输入区高度，让位时下滑的内容被裁掉；
+		   被裁掉的部分不计入滚动溢出，滚动高度保持稳定。 */
+		height: var(--composer-height);
+		overflow: hidden;
 		background-color: transparent;
 		pointer-events: none;
 	}
+	/* 让位只动内层：transform 走合成层，不触发重排；外层高度不变，
+	   因此对话区底边与“是否贴底”的判断都不随收起而跳动。 */
+	.chat-composer-track {
+		transition:
+			opacity 120ms ease-out,
+			transform 240ms cubic-bezier(0.32, 0.72, 0, 1);
+		will-change: opacity, transform;
+	}
 	/* 只有输入区外框本身可点（里面的输入框、按钮随之继承）；透明包裹层
-	   保持穿透，不再当蒙版挡住背后会话里的按钮。锚点按钮、排队行等
+	   保持穿透，不再当蒙版挡住背后会话里的按钮。排队行、错误条等
 	   在 chat_composer_panel 里自带 pointer-events-auto。 */
 	.chat-composer-footer :global(.composer-beam) {
 		pointer-events: auto;
@@ -330,6 +396,12 @@
 		.chat-composer-footer {
 			/* Harness 页隐藏主导航 dock，输入区直接贴底。 */
 			bottom: env(safe-area-inset-bottom);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.chat-composer-track,
+		.scroll-anchor-layer {
+			transition: none;
 		}
 	}
 </style>

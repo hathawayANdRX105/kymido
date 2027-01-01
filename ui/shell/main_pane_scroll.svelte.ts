@@ -1,5 +1,5 @@
 import { createContext, untrack } from 'svelte'
-import { ScrollIntent } from '$helper/scroll_intent.svelte.js'
+import { EDGE_THRESHOLD, ScrollIntent } from '$helper/scroll_intent.svelte.js'
 
 /** 外壳主面板提供唯一滚动根，页面内部组件通过上下文读取它。 */
 export class MainPaneScrollState {
@@ -9,7 +9,7 @@ export class MainPaneScrollState {
 	clientHeight = $state(0)
 	readonly intent = new ScrollIntent()
 	/** 距底部小于该阈值视为“贴底”，用于隐藏回到底部按钮。 */
-	readonly atBottom = $derived(this.scrollHeight - this.scrollTop - this.clientHeight < 24)
+	readonly atBottom = $derived(this.scrollHeight - this.scrollTop - this.clientHeight < EDGE_THRESHOLD)
 
 	readonly attachViewport = (element: HTMLElement) => {
 		this.viewport = element
