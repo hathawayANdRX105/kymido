@@ -171,54 +171,47 @@
 
 <style>
 
-	/* 玻璃表面：磨砂玻璃不是「一块半透明的卡片底」——深色主题下
-	   --card 与 --background 几乎同色，单靠卡片底只会得到一块平板。
-	   真正的玻璃靠三件事：透出并模糊背后的内容（backdrop blur + saturate）、
-	   上缘一条细亮边（光线在玻璃边缘的反射）、以及自上而下的极淡提亮。
-	   class 由父层以 prop 传入（不经 Svelte 作用域），因此写成 :global。
-	   不写 will-change —— 会新建 backdrop root 让自身的 backdrop-filter 失效。 */
+	/* 表面：一块半透明卡片底 + 上缘细亮边 + 自上而下极淡提亮。
+	   不再做 backdrop 模糊——模糊已撤销，背后交给底部渐隐带处理；
+	   底色比之前更实（84%），因为背后那层被渐隐带压暗/提亮后不再被抹平，
+	   透太多会让底下的内容直接穿过输入区，盖住字。
+	   class 由父层以 prop 传入（不经 Svelte 作用域），因此写成 :global。 */
 	:global(.composer-glass) {
 		position: relative;
-		/* 底色用极低的 alpha：让背后内容真正透上来，而不是盖一层实色。 */
-		background-color: color-mix(in srgb, var(--card) 42%, transparent);
+		background-color: color-mix(in srgb, var(--card) 84%, transparent);
 		background-image:
-			/* 上缘高光：玻璃边缘的反光，2px 内衰减掉。 */
+			/* 上缘高光：边缘的反光，2px 内衰减掉。 */
 			linear-gradient(
 				to bottom,
 				color-mix(in srgb, var(--foreground) 18%, transparent) 0,
 				color-mix(in srgb, var(--foreground) 7%, transparent) 2px,
 				transparent 3px
 			),
-			/* 自上而下极淡提亮，模拟光从上方掠过玻璃。 */
+			/* 自上而下极淡提亮。 */
 			linear-gradient(
 				to bottom,
 				color-mix(in srgb, var(--foreground) 9%, transparent) 0%,
 				transparent 45%
 			);
-		-webkit-backdrop-filter: blur(24px) saturate(180%) brightness(1.05);
-		backdrop-filter: blur(24px) saturate(180%) brightness(1.05);
 	}
-	/* 浅色主题：上面那两层「提亮」用的是 --foreground，深色下它是近白，
-	   到了白天就变成近黑——整块玻璃被压成上灰下白。这里换成白光高光 +
-	   极淡的底部阴影，浅色下才有玻璃的体积感。 */
+	/* 浅色主题：--foreground 在白天是近黑，上面那两层「提亮」会变成压暗；
+	   换成白光高光 + 极淡的底部阴影，浅色下才有体积感。 */
 	:global([data-theme='light']) :global(.composer-glass) {
-		background-color: color-mix(in srgb, var(--card) 72%, transparent);
+		background-color: color-mix(in srgb, var(--card) 90%, transparent);
 		background-image:
-			/* 上缘高光：白色反光，比深色主题更亮一档。 */
+			/* 上缘高光：白色反光。 */
 			linear-gradient(
 				to bottom,
 				rgb(255 255 255 / 0.95) 0,
 				rgb(255 255 255 / 0.5) 2px,
 				transparent 3px
 			),
-			/* 底部极淡的一层阴影，给玻璃一点体积。 */
+			/* 底部极淡的一层阴影，给表面一点体积。 */
 			linear-gradient(
 				to bottom,
 				transparent 42%,
 				color-mix(in srgb, var(--foreground) 4%, transparent) 100%
 			);
-		-webkit-backdrop-filter: blur(24px) saturate(160%);
-		backdrop-filter: blur(24px) saturate(160%);
 	}
 
 	.composer {

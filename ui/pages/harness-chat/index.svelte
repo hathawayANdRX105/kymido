@@ -392,33 +392,31 @@
 		pointer-events: none;
 		transition: opacity 120ms ease-out;
 	}
-	/* 锚点按钮：圆角方形（不是胶囊），水玻璃质感——半透明 + 强模糊。
-	   上下各一条白色亮边（inset 1px 高光）做出「玻璃边缘」的上下反差：
-	   上缘更亮、下缘稍柔，中间留出通透的玻璃体，夜间刻意压得很淡、很朦胧。
+	/* 锚点按钮：圆角方形（不是胶囊）。已撤掉背景模糊，只剩半透明底 + 渐变，
+	   上下各一条白色亮边（inset 1px 高光）做出上下反差：
+	   上缘更亮、下缘稍柔，夜间刻意压得很淡。
 	   箭头用前景色：深色主题白、浅色主题黑，不掺灰。
 	   不加 border 描边；点完 onclick 主动失焦，滑动页面时不会再挂 focus 环。 */
 	:global(.anchor-button) {
 		position: relative;
 		overflow: hidden;
 		color: var(--foreground);
-		background-color: color-mix(in srgb, var(--card) 12%, transparent);
+		background-color: color-mix(in srgb, var(--card) 82%, transparent);
 		background-image: linear-gradient(
 			to bottom,
 			rgb(255 255 255 / 0.12) 0%,
 			rgb(255 255 255 / 0) 50%,
 			rgb(255 255 255 / 0.07) 100%
 		);
-		-webkit-backdrop-filter: blur(30px) saturate(180%) brightness(1.03);
-		backdrop-filter: blur(30px) saturate(180%) brightness(1.03);
 		box-shadow:
 			inset 0 1px 0 rgb(255 255 255 / 0.26),
 			inset 0 -1px 0 rgb(255 255 255 / 0.12),
 			0 10px 24px -14px rgb(0 0 0 / 0.75);
 	}
-	/* 白天（浅色主题）：玻璃体是半透明的灰白（比纯白暗一档，才在亮底上显形），
+	/* 白天（浅色主题）：底色是半透明的灰白（比纯白暗一档，才在亮底上显形），
 	   上下各压一条纯白亮边做反差；箭头用近黑保证可读；仍然不用描边。 */
 	:global([data-theme='light']) :global(.anchor-button) {
-		background-color: color-mix(in srgb, var(--foreground) 16%, rgb(255 255 255 / 0.58));
+		background-color: color-mix(in srgb, var(--foreground) 16%, rgb(255 255 255 / 0.8));
 		background-image: linear-gradient(
 			to bottom,
 			rgb(255 255 255 / 0.95) 0%,
@@ -443,18 +441,16 @@
 		background-color: transparent;
 		pointer-events: none;
 	}
-	/* 底部渐隐带：和顶栏那枚渐隐带同一类东西——一整条「靠近底边深、
-	   越往上越浅」的渐变遮罩，宽度铺满视口、高度就是输入区的高度，
-	   位置正好垫在输入区背后。
-	   模糊不在这里：模糊只属于 composer 自己的玻璃（.composer-glass 的
-	   backdrop-filter），外面这层只负责压暗与过渡。
-	   宽度按视口取：窄屏就是整屏宽，宽屏收在主面板内容里，不越过面板边。 */
+	/* 底部渐隐带：就是 composer 背后那条「靠近底边实、越往上越透明」的
+	   渐变遮罩，宽度铺满视口、高度等于输入区高度。
+	   这层只做遮盖与过渡，不含任何模糊。
+	   白天与黑夜各一套渐变：夜间用深色 background 逐级压暗，白天用
+	   纯白逐级提亮，两边都在 composer 顶部之前刚好化到全透明。 */
 	.chat-composer-scrim {
 		position: absolute;
 		left: 50%;
-		/* 横向铺满整个主面板（整页宽），而不是只盖住内容列：
-		   chat-page 左右各有面板内边距，100% 只到内边距内沿；取视口宽并居中，
-		   超出的那部分交给滚动容器的 overflow-x: clip 裁掉，宽屏就正好收在面板里。 */
+		/* 横向铺满整个主面板（整页宽），而不是只盖住内容列：取视口宽并居中，
+		   超出的那部分交给滚动容器的 overflow-x: clip 裁掉。 */
 		width: 100vw;
 		transform: translateX(-50%);
 		bottom: 0;
@@ -462,11 +458,23 @@
 		pointer-events: none;
 		background-image: linear-gradient(
 			to top,
-			color-mix(in srgb, var(--background) 94%, transparent) 0%,
-			color-mix(in srgb, var(--background) 72%, transparent) 52%,
+			color-mix(in srgb, var(--background) 96%, transparent) 0%,
+			color-mix(in srgb, var(--background) 86%, transparent) 40%,
+			color-mix(in srgb, var(--background) 46%, transparent) 76%,
 			transparent 100%
 		);
 		transition: opacity 120ms ease-out;
+	}
+	/* 白天：纯白从底部实色向上淡出，比夜间多留一点中段覆盖，
+	   让浅色内容在输入区上方也干净地融进白色。 */
+	:global([data-theme='light']) .chat-composer-scrim {
+		background-image: linear-gradient(
+			to top,
+			var(--background) 0%,
+			color-mix(in srgb, var(--background) 88%, transparent) 42%,
+			color-mix(in srgb, var(--background) 52%, transparent) 78%,
+			transparent 100%
+		);
 	}
 	/* 裁切只服务让位动画：滑动期间内容会被推到底部之下，裁掉才不会越界。
 	   测量的是内层内容层（.chat-composer-track），与外层高度无关。
