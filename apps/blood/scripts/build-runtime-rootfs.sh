@@ -40,8 +40,24 @@ if [ -z "$installed" ]; then
     exit 1
 fi
 echo "  ✓ $installed"
-cp /usr/bin/qemu-aarch64-static "$ROOTFS/usr/bin/" 2>/dev/null || \
-    cp "$(command -v qemu-aarch64-static)" "$ROOTFS/usr/bin/"
+# 二进制名随包变（qemu-aarch64-static / qemu-aarch64 / qemu-binfmt 的 wrapper）。
+QEMU_BIN=""
+for cand in qemu-aarch64-static qemu-aarch64 /usr/libexec/qemu-binfmt/aarch64-binfmt-P \
+            /usr/bin/qemu-aarch64-static; do
+    if [ -x "$cand" ] 2>/dev/null || command -v "$cand" >/dev/null 2>&1; then
+        QEMU_BIN="$(command -v "$cand" 2>/dev/null || echo "$cand")"
+        break
+    fi
+done
+if [ -z "$QEMU_BIN" ]; then
+    QEMU_BIN="$(dpkg -L qemu-user-binfmt 2>/dev/null | grep -E '/qemu-aarch64(-static)?$' | head -1)"
+fi
+if [ -z "$QEMU_BIN" ] || [ ! -x "$QEMU_BIN" ]; then
+    echo "::error::找不到 qemu-aarch64（dpkg -L qemu-user-binfmt：$(dpkg -L qemu-user-binfmt 2>/dev/null | grep aarch64 | head -3 | tr '\n' ' ')）"
+    exit 1
+fi
+echo "  ✓ qemu: $QEMU_BIN"
+cp "$QEMU_BIN" "$ROOTFS/usr/bin/qemu-aarch64-static"
 # binfmt_misc 必须在：chroot 里的 aarch64 ELF 要靠它转交 qemu。
 if ! ls /proc/sys/fs/binfmt_misc/qemu-aarch64 >/dev/null 2>&1; then
     sudo systemctl restart systemd-binfmt 2>/dev/null || sudo service binfmt-support restart 2>/dev/null || true
