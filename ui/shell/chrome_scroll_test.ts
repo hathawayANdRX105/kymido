@@ -108,7 +108,6 @@ describe('会话页滚动浮层', () => {
 		expect(chrome.visible).toBe(false)
 
 		scroll.scrollToBottom()
-		expect(scroll.atBottom).toBe(true)
 		expect(overlay(chrome).anchor).toBe(false)
 		expect(overlay(chrome).visible).toBe(true)
 	})
@@ -117,7 +116,7 @@ describe('会话页滚动浮层', () => {
 	// 场景：从顶部向下滚到中段（让位），再贴底。
 	// 验收：滚动高度与贴底判断只由元素尺寸决定，不因浮层收起而翻转。
 	it('浮层让位不改变滚动高度与贴底判断', () => {
-		const { viewport, scroll, chrome } = page()
+		const { viewport, chrome } = page()
 		expect(chrome.visible).toBe(true)
 
 		viewport.scrollTop = 700
@@ -125,10 +124,10 @@ describe('会话页滚动浮层', () => {
 		// 元素尺寸由 CSS 固定（外层 height + overflow hidden），不受让位影响。
 		expect(viewport.scrollHeight).toBe(2000)
 		expect(viewport.clientHeight).toBe(600)
-		expect(scroll.atBottom).toBe(false)
+		expect(overlay(chrome).anchor).toBe(true)
 
 		viewport.scrollTop = viewport.scrollHeight - viewport.clientHeight
-		expect(scroll.atBottom).toBe(true)
+		expect(overlay(chrome).anchor).toBe(false)
 		expect(chrome.visible).toBe(true)
 	})
 

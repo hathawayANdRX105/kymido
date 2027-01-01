@@ -1,7 +1,7 @@
 <script lang="ts">
 	// 输入区：排队消息列表、错误提示、输入框与模型菜单；目录/上下文入口已上移到页头。
 	// 输入框本身是无业务语义的 kit 组件，这里只负责页面级组合。
-	// 回到底部锚点不在这里：它是独立常显的一层，随外壳的浮层可见性让位。
+	// 回到底部锚点不在这里：它在会话页里是独立一层，只在离开底部时出现，与浮层让位无关。
 	import { Icon } from '$ui/icon/index.js'
 	import { IconButton } from '$kit/icon-button/index.js'
 	import { ChatComposer } from '$kit/chat-composer/index.js'
@@ -59,7 +59,7 @@
 			{/each}
 		</div>
 	{/if}
-	<ChatComposer {running} {onsubmit} {oncancel} onfocuschange={onfocuschange}>
+	<ChatComposer {running} {onsubmit} {oncancel} {onfocuschange}>
 		{#snippet toolbar()}
 			<ModelCombo />
 		{/snippet}

@@ -63,8 +63,7 @@
 		chrome.enabled = isMobile
 	})
 	const headerVisible = $derived(chrome.visible)
-	// 顶栏只做颜色渐隐，不再整块淡出：整体 opacity 会连按钮一起变淡，
-	// 让标题与导航入口看起来像被“挡住”。真正的让位交给底下的渐隐带。
+	// 顶栏的渐隐带与内容共用同一个补间值淡出，和底部输入区、主导航 dock 同一拍。
 	const headerVeil = $derived(chrome.presence.current)
 
 	let sidebarOpen = $state(true)
@@ -419,6 +418,7 @@
 			onSelectDomain={selectDomain}
 			onNavigate={go}
 			dockVisible={chrome.visible}
+			dockPresence={chrome.presence.current}
 		>
 			{#snippet pageArea()}
 				<header
@@ -673,8 +673,7 @@
 		pointer-events: none;
 	}
 	/* 渐隐带只比标题高一点点：色块窄，遮挡范围小，中段保持完全通透。
-	 * 让位时只淡这条带子的 opacity（--header-veil），标题与按钮本身
-	 * 不动、不变淡——它们是浮层里唯一可点的内容。 */
+	 * 让位时由 --header-veil 统一淡出渐隐带与内容（见下方子元素规则）。 */
 	.site-header::before {
 		content: '';
 		position: absolute;

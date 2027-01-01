@@ -28,11 +28,6 @@
 	/** 内容层：高度来自内容，是唯一可量的对象。 */
 	let composerTrack = $state<HTMLElement | null>(null)
 	let composerHeight = $state(0)
-	/**
-	 * 输入区上沿的渐隐带高度（px）。只留一小条：blur 与压暗在这一条里淡出，
-	 * 再往上就完全交还给内容，避免一大块磨砂遮挡。
-	 */
-	const COMPOSER_VEIL = 28
 	onMount(() => {
 		// 量内容层而不是裁切外框：外框高度 = 这里的测量结果，
 		// 量外框会形成自引用，一旦从 0 开始就再也长不大（输入区被裁没）。
@@ -58,23 +53,21 @@
 	let composerFocused = $state(false)
 
 	// 底部区域的常显理由：聚焦、报错、有排队消息时，收起会打断正在做的事。
-	// 逐条登记/撤销，任一成立即保持可见。
+	// 每条理由独立登记，条件撤销或组件销毁时由 effect 的清理函数归还。
 	$effect(() => {
-		if (composerFocused) chrome.hold('composer-focus')
-		else chrome.release('composer-focus')
+		if (!composerFocused) return
+		chrome.hold('composer-focus')
+		return () => chrome.release('composer-focus')
 	})
 	$effect(() => {
-		if (chat.error) chrome.hold('composer-error')
-		else chrome.release('composer-error')
+		if (!chat.error) return
+		chrome.hold('composer-error')
+		return () => chrome.release('composer-error')
 	})
 	$effect(() => {
-		if (queued.length > 0) chrome.hold('composer-queue')
-		else chrome.release('composer-queue')
-	})
-	onDestroy(() => {
-		chrome.release('composer-focus')
-		chrome.release('composer-error')
-		chrome.release('composer-queue')
+		if (queued.length === 0) return
+		chrome.hold('composer-queue')
+		return () => chrome.release('composer-queue')
 	})
 
 	let wasRunning = false
@@ -314,10 +307,10 @@
 	     滑出后落到安全区上方，随同一个补间上下移动而不跳动。 -->
 	<div
 		class="scroll-anchor-layer sticky z-20 shrink-0"
-		style:--composer-height={`${composerHeight}px`}
 		style:bottom={`calc(${chrome.presence.current * composerHeight}px + 0.75rem)`}
 		style:opacity={chrome.anchorVisible ? 1 : 0}
 		aria-hidden={!chrome.anchorVisible}
+		inert={!chrome.anchorVisible || undefined}
 	>
 		<Button
 			variant="outline"
@@ -329,7 +322,6 @@
 				event.currentTarget.blur()
 				mainPaneScroll.scrollToBottom()
 			}}
-			tabindex={chrome.anchorVisible ? undefined : -1}
 			aria-label={t('chat.scroll_to_bottom')}
 			title={t('chat.scroll_to_bottom')}
 		>
@@ -337,16 +329,16 @@
 		</Button>
 	</div>
 
+	<!-- 底部占位：与实测输入区等高，给滚动内容留出底边；底部区域本身用负 margin 抵消，不改变 scrollHeight。 -->
 	<div aria-hidden="true" class="shrink-0" style:height={`${composerHeight}px`}></div>
 	<!-- 底部区域：sticky 贴底。浮层让位时只动内层（下滑并被外层裁掉），
 	     外层高度跟着实测内容走、不随让位改变，因此 scrollHeight 与
 	     “是否贴底”的判断都不会因收起而抖动。
-	     上沿的一条渐隐带自下而上由深到浅：压暗与模糊都收在这一条里，
-	     越往上越透，到顶端完全让给对话内容。 -->
+	     背后一条与输入区等高的渐隐带自下而上由实到透，只做遮盖与过渡，
+	     不做模糊，越往上越透，到顶端完全让给对话内容。 -->
 	<div
 		class="chat-composer-footer sticky bottom-0 z-10 shrink-0"
 		style:--composer-height={`${composerHeight}px`}
-		style:--composer-veil={`${COMPOSER_VEIL}px`}
 		aria-hidden={!chrome.visible}
 		inert={!chrome.visible || undefined}
 	>
@@ -392,8 +384,8 @@
 		pointer-events: none;
 		transition: opacity 120ms ease-out;
 	}
-	/* 锚点按钮：圆角方形（不是胶囊）。已撤掉背景模糊，只剩半透明底 + 渐变，
-	   上下各一条白色亮边（inset 1px 高光）做出上下反差：
+	/* 锚点按钮：圆角方形（不是胶囊）。已撤掉背景模糊，底色是完全不透明的实色（--card），
+	   叠加一层极淡的渐变，上下各一条白色亮边（inset 1px 高光）做出上下反差：
 	   上缘更亮、下缘稍柔，夜间刻意压得很淡。
 	   箭头用前景色：深色主题白、浅色主题黑，不掺灰。
 	   不加 border 描边；点完 onclick 主动失焦，滑动页面时不会再挂 focus 环。 */
@@ -401,7 +393,7 @@
 		position: relative;
 		overflow: hidden;
 		color: var(--foreground);
-		background-color: color-mix(in srgb, var(--card) 82%, transparent);
+		background-color: var(--card);
 		background-image: linear-gradient(
 			to bottom,
 			rgb(255 255 255 / 0.12) 0%,
@@ -413,10 +405,10 @@
 			inset 0 -1px 0 rgb(255 255 255 / 0.12),
 			0 10px 24px -14px rgb(0 0 0 / 0.75);
 	}
-	/* 白天（浅色主题）：底色是半透明的灰白（比纯白暗一档，才在亮底上显形），
+	/* 白天（浅色主题）：底色是不透明的灰白（比纯白暗一档，才在亮底上显形），
 	   上下各压一条纯白亮边做反差；箭头用近黑保证可读；仍然不用描边。 */
 	:global([data-theme='light']) :global(.anchor-button) {
-		background-color: color-mix(in srgb, var(--foreground) 16%, rgb(255 255 255 / 0.8));
+		background-color: color-mix(in srgb, var(--foreground) 16%, #fff);
 		background-image: linear-gradient(
 			to bottom,
 			rgb(255 255 255 / 0.95) 0%,
@@ -429,7 +421,7 @@
 			0 1px 2px rgb(0 0 0 / 0.08),
 			0 8px 18px -12px rgb(0 0 0 / 0.28);
 	}
-	/* 箭头不参与模糊与透明：图标层单独提到上层，始终清晰可读。 */
+	/* 箭头单独提到最上层，不被渐变与高光压住，始终清晰可读。 */
 	:global(.anchor-button) :global(svg) {
 		position: relative;
 		z-index: 1;
@@ -487,8 +479,7 @@
 	}
 	/* 让位只动内层：transform 走合成层，不触发重排；外层高度不变，
 	   因此对话区底边与“是否贴底”的判断都不随收起而跳动。
-	   这里刻意不写 will-change：它会新建 backdrop root，让 composer 自己的
-	   backdrop-filter 只看到这层空壳、模糊到空气上（玻璃效果因此失效）。 */
+	   不写 will-change：位移只在让位瞬间发生，提前升级合成层没有必要。 */
 	.chat-composer-track {
 		transition:
 			opacity 120ms ease-out,

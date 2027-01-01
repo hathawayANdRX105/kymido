@@ -63,6 +63,12 @@
 				: 'shadow-[var(--composer-default-shadow)]',
 	)
 
+	/** 聚焦态只在这里改，保证内部状态与对外回调不会脱节。 */
+	function setFocused(next: boolean): void {
+		focused = next
+		onfocuschange?.(next)
+	}
+
 	// 事件处理：点击 composer 空白处聚焦输入框。
 	function focusTextareaFromShell(event: PointerEvent): void {
 		const target = event.target
@@ -98,8 +104,8 @@
      3 运行：深色 line-focus 环 + 快速 beam + 阴影；浅色无可见环，composer-running-shadow + 快速彩虹 beam。
      浅色阴影从默认到运行逐级变浅变大且整体保持轻量，上/左/右轻微扩散、下方最多；
      背景与边框环都画在 beam wrapper 上，避免 2px 缩进或接缝。
-     玻璃质感：半透明底 + backdrop blur，再由 .composer-glass 的渐变与上缘
-     高光补出「一片磨砂玻璃」，而不是实心卡片。 -->
+     表面不是实心卡片：.composer-glass 用半透明卡片底 + 上缘高光 + 自上而下
+     的极淡渐变做出体积感，不做 backdrop 模糊，背后交给底部渐隐带。 -->
 <ComposerBeam
 	{running}
 	{focused}
@@ -119,14 +125,8 @@
 			beam={false}
 			bind:ref={textarea}
 			bind:value={draft}
-			onfocus={() => {
-				focused = true
-				onfocuschange?.(true)
-			}}
-			onblur={() => {
-				focused = false
-				onfocuschange?.(false)
-			}}
+			onfocus={() => setFocused(true)}
+			onblur={() => setFocused(false)}
 			onkeydown={onkeydown}
 			rows={1}
 			class="h-8 max-h-44 min-h-0 w-full overflow-x-hidden overflow-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden resize-none border-0 bg-transparent px-4 py-1 text-[0.95rem] leading-6 text-foreground shadow-none outline-none placeholder:text-muted-foreground field-sizing-fixed hover:border-0 hover:shadow-none light:hover:border-0 light:hover:shadow-none focus-visible:border-0 focus-visible:shadow-none focus-visible:ring-0 light:focus-visible:border-0 light:focus-visible:shadow-none disabled:bg-transparent disabled:opacity-70 dark:bg-transparent dark:disabled:bg-transparent"

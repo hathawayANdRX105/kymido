@@ -14,7 +14,6 @@
 	import type { Snippet } from 'svelte'
 	import { Spring } from 'svelte/motion'
 	import { t } from '$i18n/index.svelte.js'
-	import { scrollPresence } from '$helper/scroll_intent.svelte.js'
 	import { cn } from '$helper/utils.js'
 	import type { NavDomain } from '$router/nav.js'
 	import MotionSwap from './motion_swap.svelte'
@@ -33,6 +32,7 @@
 		onNavigate,
 		pageArea,
 		dockVisible,
+		dockPresence,
 	}: {
 		domains: NavDomain[]
 		activeDomain: NavDomain | undefined
@@ -43,6 +43,8 @@
 		// 页面不需要再开侧栏（导航入口已上移到 header），不再传参。
 		pageArea: Snippet<[]>
 		dockVisible: boolean
+		/** 浮层补间（0 让位 / 1 就位），与顶栏、输入区共用外壳那一个值。 */
+		dockPresence: number
 	} = $props()
 
 	const detail = useDetail()
@@ -98,10 +100,9 @@
 	const dockKind = $derived(detail.open || navOpen ? null : 'main')
 	/// Harness 聊天页不显示主导航 dock。
 	const dockHidden = $derived(activeDomainId === 'harness' && dockKind === 'main')
-	// dock 跟随外壳统一的浮层可见性让位；icon-rail 是侧栏自己的入口，
-	// 不受 main 面板滚动意图影响，侧栏打开时始终可见。
+	// dock 跟随外壳统一的浮层可见性与同一个补间值让位；icon-rail 是侧栏自己的
+	// 入口，不受 main 面板滚动意图影响，侧栏打开时始终可见。
 	const showDock = $derived(dockKind !== null && dockVisible)
-	const dockPresence = scrollPresence(() => showDock)
 
 	let stageEl = $state<HTMLElement | null>(null)
 
@@ -471,8 +472,8 @@
 {#if dockKind && !dockHidden}
 	<div
 		class="dock-visibility"
-		style:opacity={dockPresence.current}
-		style:transform={`translate3d(0, ${(1 - dockPresence.current) * 12}px, 0)`}
+		style:opacity={dockPresence}
+		style:transform={`translate3d(0, ${(1 - dockPresence) * 12}px, 0)`}
 		inert={!showDock}
 		aria-hidden={!showDock || undefined}
 	>

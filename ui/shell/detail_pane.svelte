@@ -22,7 +22,8 @@
 
 	const detail = useDetail()
 	const view = $derived(detail.view)
-	// 移动端头部是悬浮层：与外壳的上下浮层同步，桌面头部在文档流内恒显示。
+	// 移动端头部是悬浮层：跟随详情面板自己的滚动意图（与主面板同理，到顶/到底/向上滚时显示），
+	// 桌面头部在文档流内恒显示。
 	const headerVisible = $derived(!mobile || detail.intent.chromeVisible)
 	const headerPresence = scrollPresence(() => headerVisible)
 	/** 移动端实测头部高度：头部已脱流，正文靠它预留初始空间、分节图靠它避让。 */
@@ -183,7 +184,7 @@
 		padding: 0 0 calc(4.5rem + env(safe-area-inset-bottom));
 	}
 	/* 移动端：头部脱流悬浮在滚动正文之上，淡出时让出整条区域，
-	 * 不留 64px 空带。solid 底色 + 高 z-index 保证盖住滚动内容。 */
+	 * 不留 64px 空带；高 z-index 让标题盖在滚动内容之上，底板是下面的渐变带。 */
 	.detail-pane--mobile .detail-pane-header {
 		position: absolute;
 		inset-inline: 0;

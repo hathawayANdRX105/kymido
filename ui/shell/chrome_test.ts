@@ -72,8 +72,8 @@ describe('上下浮层可见性', () => {
 		state.hold('composer-focus')
 		state.release('composer-focus')
 		expect(state.visible).toBe(false)
-		// 撤销不存在的理由静默忽略。
-		state.release('missing')
+		// 撤销尚未登记的理由静默忽略。
+		state.release('composer-queue')
 		expect(state.visible).toBe(false)
 	})
 
@@ -84,11 +84,11 @@ describe('上下浮层可见性', () => {
 		const state = chrome()
 		state.intent.update(300, 500)
 
-		state.hold('error')
-		state.hold('queued')
-		state.release('error')
+		state.hold('composer-error')
+		state.hold('composer-queue')
+		state.release('composer-error')
 		expect(state.visible).toBe(true)
-		state.release('queued')
+		state.release('composer-queue')
 		expect(state.visible).toBe(false)
 	})
 
