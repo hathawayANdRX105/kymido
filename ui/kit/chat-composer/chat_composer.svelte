@@ -198,6 +198,28 @@
 		-webkit-backdrop-filter: blur(24px) saturate(180%) brightness(1.05);
 		backdrop-filter: blur(24px) saturate(180%) brightness(1.05);
 	}
+	/* 浅色主题：上面那两层「提亮」用的是 --foreground，深色下它是近白，
+	   到了白天就变成近黑——整块玻璃被压成上灰下白。这里换成白光高光 +
+	   极淡的底部阴影，浅色下才有玻璃的体积感。 */
+	:global([data-theme='light']) :global(.composer-glass) {
+		background-color: color-mix(in srgb, var(--card) 72%, transparent);
+		background-image:
+			/* 上缘高光：白色反光，比深色主题更亮一档。 */
+			linear-gradient(
+				to bottom,
+				rgb(255 255 255 / 0.95) 0,
+				rgb(255 255 255 / 0.5) 2px,
+				transparent 3px
+			),
+			/* 底部极淡的一层阴影，给玻璃一点体积。 */
+			linear-gradient(
+				to bottom,
+				transparent 42%,
+				color-mix(in srgb, var(--foreground) 4%, transparent) 100%
+			);
+		-webkit-backdrop-filter: blur(24px) saturate(160%);
+		backdrop-filter: blur(24px) saturate(160%);
+	}
 
 	.composer {
 		position: relative;

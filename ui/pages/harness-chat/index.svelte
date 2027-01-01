@@ -322,7 +322,7 @@
 		<Button
 			variant="outline"
 			size="icon"
-			class="anchor-button pointer-events-auto size-8 rounded-lg border-border/50 bg-transparent text-muted-foreground hover:bg-transparent hover:text-foreground dark:bg-transparent dark:hover:bg-transparent"
+			class="anchor-button pointer-events-auto size-8 rounded-lg border-0 bg-transparent text-muted-foreground hover:bg-transparent hover:text-foreground dark:border-0 dark:bg-transparent dark:hover:bg-transparent"
 			onclick={(event) => {
 				// 点完就把焦点交回去：否则按钮会一直挂着 focus-visible 环，
 				// 之后滑动页面看起来像“按钮被按住不放”。
@@ -405,13 +405,14 @@
 		   一团柔和色块，文字读不出来但“有东西在下面”仍看得见。 */
 		-webkit-backdrop-filter: blur(20px) saturate(170%);
 		backdrop-filter: blur(20px) saturate(170%);
-		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 14%, transparent);
+		/* 不要边框：水玻璃的边靠背景模糊本身分出来，加描边会变成一颗按钮。 */
+		box-shadow: none;
 	}
-	/* 白天（浅色主题）：把玻璃压暗一档（用前景色的极低比例），
-	   面板内容在亮背景上透过来时仍然读得出层次；深色主题不需要补偿。 */
+	/* 白天（浅色主题）：玻璃压暗一档，箭头改成近黑，在亮底上才看得清。 */
 	:global([data-theme='light']) :global(.anchor-button) {
-		background-color: color-mix(in srgb, var(--foreground) 12%, transparent);
-		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 16%, transparent);
+		background-color: color-mix(in srgb, var(--foreground) 10%, transparent);
+		color: color-mix(in srgb, var(--foreground) 88%, transparent);
+		box-shadow: none;
 	}
 	/* 箭头不参与模糊与透明：图标层单独提到上层，始终清晰可读。 */
 	:global(.anchor-button) :global(svg) {
@@ -425,27 +426,26 @@
 		background-color: transparent;
 		pointer-events: none;
 	}
-	/* 底部渐隐带：从最底部（输入区背后）开始，向上穿过输入区再渐隐到零，
-	   越往上越透，顶端完全交还给对话内容。不再悬在输入区上方形成一条
-	   独立的深色横带——阴影必须从底边长出来，而不是从输入区顶边开始。 */
+	/* 底部渐隐带：和顶栏那枚渐隐带同一类东西——一整条「靠近底边深、
+	   越往上越浅」的渐变遮罩，宽度铺满视口、高度就是输入区的高度，
+	   位置正好垫在输入区背后。
+	   模糊不在这里：模糊只属于 composer 自己的玻璃（.composer-glass 的
+	   backdrop-filter），外面这层只负责压暗与过渡。
+	   宽度按视口取：窄屏就是整屏宽，宽屏收在主面板内容里，不越过面板边。 */
 	.chat-composer-scrim {
 		position: absolute;
-		inset-inline: 0;
+		left: 50%;
+		width: min(100vw, 100%);
+		transform: translateX(-50%);
 		bottom: 0;
-		height: calc(var(--composer-height) + var(--composer-veil));
+		height: var(--composer-height);
 		pointer-events: none;
-		/* 从最底部的深，一路向上衰减到透明：整段都在渐隐，没有任何一处是
-		   硬边，输入区背后因此仍是玻璃（能透出被模糊的内容），而不是被压成
-		   一块实色。 */
 		background-image: linear-gradient(
 			to top,
-			color-mix(in srgb, var(--background) 88%, transparent) 0%,
-			color-mix(in srgb, var(--background) 74%, transparent) 48%,
-			color-mix(in srgb, var(--background) 30%, transparent) 80%,
+			color-mix(in srgb, var(--background) 94%, transparent) 0%,
+			color-mix(in srgb, var(--background) 72%, transparent) 52%,
 			transparent 100%
 		);
-		-webkit-backdrop-filter: blur(10px) saturate(115%);
-		backdrop-filter: blur(10px) saturate(115%);
 		transition: opacity 120ms ease-out;
 	}
 	/* 裁切只服务让位动画：滑动期间内容会被推到底部之下，裁掉才不会越界。
