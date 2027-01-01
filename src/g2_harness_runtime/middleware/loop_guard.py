@@ -48,10 +48,10 @@ class LoopGuard:
         signature = _signature(call)
         successes = sum(1 for seen, ok in self._recent if seen == signature and ok)
         if successes >= self._max_repeats:
-            return Rejected("loop detected: the same call already succeeded; change approach or wrap up")
+            return Rejected("loop detected: the same call already succeeded. Change approach or wrap up.")
         failures = self._failures.get(signature, 0)
         if failures >= self._max_failure_retries:
-            return Rejected("loop detected: the same call kept failing; change approach or wrap up")
+            return Rejected("loop detected: the same call kept failing. Change approach or wrap up.")
         return call
 
     def observe(self, call: Call, result: Result) -> None:

@@ -16,11 +16,13 @@ S3~S5 只追加检查点记录（Summary），不删除任何历史。
 
 from __future__ import annotations
 
+
 from collections.abc import Callable, Sequence
 
 from g0_core.harness_types.context_options import Options, Stage, Thresholds, ViewPlan
 from g0_core.harness_types.model_contract import Model, ModelCallError
 from g0_core.harness_types.record import Control, Part, Record, Summary
+from g0_core.harness_types.prompt_contract import PromptCatalog
 
 from . import stage0_budget, stage0_checkpoint, stage0_view
 from .stage0_budget import estimate_tokens, required_stages, view_plan, visible_ratio
@@ -52,6 +54,7 @@ def compact_if_needed(
     control: Control,
     append: Callable[[int, Part], None],
     session_runner: SessionRunner | None = None,
+    prompts: PromptCatalog | None = None,
 ) -> bool:
     """turn 边界调用：按窗口占比逐级升级 S3→S4→S5，写入检查点。
 
@@ -72,7 +75,7 @@ def compact_if_needed(
     compacted = False
     ratio = _ratio_with_incoming(history, incoming_tokens, options)
     for _ in range(len(Stage)):
-        summary = _compact_round(model, history, turn_id, options, control, ratio, session_runner)
+        summary = _compact_round(model, history, turn_id, options, control, ratio, session_runner, prompts)
         if summary is None:
             break
         append(turn_id, summary)
@@ -92,6 +95,7 @@ def _compact_round(
     control: Control,
     ratio: float,
     session_runner: SessionRunner | None = None,
+    prompts: PromptCatalog | None = None,
 ) -> Summary | None:
     """按当前占比执行一轮阶梯：返回第一条成功写入的检查点，全部失败返回 None。
 
@@ -101,7 +105,7 @@ def _compact_round(
         handler = _STAGE_HANDLERS.get(stage)
         if handler is None:
             continue  # S1/S2 不在这里执行
-        summary = handler(model, history, options, control, session_runner)
+        summary = handler(model, history, options, control, session_runner, prompts)
         if summary is not None:
             return summary
     return None
@@ -117,7 +121,7 @@ def _session_floor(entries: int) -> int:
     return max(12, entries // 64)
 
 
-def _maybe_summarize(model: Model, history: Sequence[Record], options: Options, control: Control, session_runner: SessionRunner | None = None) -> Summary | None:
+def _maybe_summarize(model: Model, history: Sequence[Record], options: Options, control: Control, session_runner: SessionRunner | None = None, prompts: PromptCatalog | None = None) -> Summary | None:
     """S3：把较早片段摘要成检查点；模型失败返回 None，取消上抛。"""
     from . import stage0_checkpoint as _checkpoint
 
@@ -129,46 +133,44 @@ def _maybe_summarize(model: Model, history: Sequence[Record], options: Options, 
         if cut is None or cut <= from_index:
             return None
         max_rounds = max(options.max_session_rounds, _session_floor(cut - from_index))
-        return session_runner(model, history, from_index, cut, history[cut - 1].id, _SESSION_SUMMARIZE_INSTRUCTION, control, max_rounds=max_rounds)
+        return session_runner(model, history, from_index, cut, history[cut - 1].id, _required(prompts).text("compaction/session_summarize"), control, max_rounds=max_rounds)
     try:
-        return summarize(model, history, options.keep_tail_turns, control)
+        return summarize(model, history, options.keep_tail_turns, control, prompts=_required(prompts))
     except ModelCallError as exc:
         if exc.kind == "Cancelled":
             raise
         return None
 
 
-def _maybe_collapse(_model: Model, history: Sequence[Record], _options: Options, _control: Control, _session_runner: SessionRunner | None = None) -> Summary | None:
+def _maybe_collapse(_model: Model, history: Sequence[Record], _options: Options, _control: Control, _session_runner: SessionRunner | None = None, _prompts: PromptCatalog | None = None) -> Summary | None:
     """S4：文件读取折叠成清单（零模型）。"""
     return collapse(history)
 
 
-def _maybe_rewrite(model: Model, history: Sequence[Record], options: Options, control: Control, session_runner: SessionRunner | None = None) -> Summary | None:
+def _maybe_rewrite(model: Model, history: Sequence[Record], options: Options, control: Control, session_runner: SessionRunner | None = None, prompts: PromptCatalog | None = None) -> Summary | None:
     """S5：整体重写成交接摘要；模型失败返回 None，取消上抛。"""
     if session_runner is not None:
         from_index = visible_start(history)
         if from_index >= len(history):
             return None
         max_rounds = max(options.max_session_rounds, _session_floor(len(history) - from_index))
-        return session_runner(model, history, from_index, len(history), history[-1].id, _SESSION_REWRITE_INSTRUCTION, control, max_rounds=max_rounds)
+        return session_runner(model, history, from_index, len(history), history[-1].id, _required(prompts).text("compaction/session_rewrite"), control, max_rounds=max_rounds)
     try:
-        return rewrite(model, history, control)
+        return rewrite(model, history, control, prompts=_required(prompts))
     except ModelCallError as exc:
         if exc.kind == "Cancelled":
             raise
         return None
 
 
-_SESSION_SUMMARIZE_INSTRUCTION = (
-    "Summarize the conversation segment for another model that will continue the task. "
-    "Keep the user's requests, key decisions, relevant file paths, errors and fixes, and remaining work. "
-    "Preserve concrete identifiers, names, numbers and values verbatim."
-)
-_SESSION_REWRITE_INSTRUCTION = (
-    "Create a handoff summary for another model that will resume the task. "
-    "Cover: current progress and key decisions; important context and constraints; "
-    "what remains to be done; critical data or references."
-)
+
+
+
+def _required(prompts: PromptCatalog | None) -> PromptCatalog:
+    """取调用方注入的提示目录；缺省是代码 bug（压缩必然要写提示文本）。"""
+    if prompts is None:
+        raise TypeError("compact_if_needed/compact_in_turn require prompts=<PromptCatalog>")
+    return prompts
 
 
 StageHandler = Callable[..., "Summary | None"]
@@ -190,6 +192,7 @@ def compact_in_turn(
     control: Control,
     append: Callable[[int, Part], None],
     session_runner: SessionRunner | None = None,
+    prompts: PromptCatalog | None = None,
 ) -> bool:
     """turn 内压缩：长任务在同一个 turn 里反复调工具，不能等下一个 turn。
 
@@ -217,10 +220,10 @@ def compact_in_turn(
         max_rounds = max(options.max_session_rounds, _session_floor(cut - from_index))
         summary = session_runner(
             model, history, from_index, cut, history[cut - 1].id,
-            _SESSION_SUMMARIZE_INSTRUCTION, control, max_rounds=max_rounds,
+            _required(prompts).text("compaction/session_summarize"), control, max_rounds=max_rounds,
         )
     else:
-        summary = _single_shot(model, history, from_index, cut, control)
+        summary = _single_shot(model, history, from_index, cut, control, prompts=_required(prompts))
     if summary is None:
         return False
     append(turn_id, summary)
@@ -239,7 +242,7 @@ def _has_tool_result_after_last_summary(history: Sequence[Record]) -> bool:
     return True
 
 
-def _single_shot(model: Model, history: Sequence[Record], from_index: int, cut: int, control: Control) -> Summary | None:
+def _single_shot(model: Model, history: Sequence[Record], from_index: int, cut: int, control: Control, *, prompts: PromptCatalog) -> Summary | None:
     """无内部会话时的兜底：单发摘要请求（旧路径的切点版，S3 语义）。"""
     from g0_core.harness_types.model_contract import Request
     from g0_core.harness_types.record import Input
@@ -247,10 +250,11 @@ def _single_shot(model: Model, history: Sequence[Record], from_index: int, cut: 
     rendered = stage0_checkpoint.render_for_summary(history, from_index, cut)
     if not rendered.strip():
         return None
-    prompt = f"{_SESSION_SUMMARIZE_INSTRUCTION}\n\nConversation segment:\n{rendered}"
+    instruction = prompts.text("compaction/session_summarize")
+    prompt = f"{instruction}\n\nConversation segment:\n{rendered}"
     single = [Record(id=1, parent_id=None, turn_id=0, part=Input(prompt))]
     try:
-        response = model.request(Request(history=single, system="You are a conversation summarization engine.", tools=(), sink=None, request_config=control.model_config))
+        response = model.request(Request(history=single, system=prompts.text("compaction/stage3_system"), tools=(), sink=None, request_config=control.model_config))
     except ModelCallError as exc:
         if exc.kind == "Cancelled":
             raise

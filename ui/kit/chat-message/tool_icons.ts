@@ -10,7 +10,6 @@ export const TOOL_ICONS: Record<ChatToolKind, IconName> = {
 	search: 'search',
 	edit: 'pencil',
 	execute: 'wrench',
-	completion: 'badge-check',
 	other: 'wrench',
 }
 

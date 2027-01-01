@@ -1,0 +1,1 @@
+Compose the structured handoff context during a compaction. The only writable tool of the internal compaction session. Write the context section by section with `action="write"`, then finalize with `action="commit"`. Actions: `write`, `drop`, `show`, `commit`.

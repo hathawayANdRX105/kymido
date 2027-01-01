@@ -1,5 +1,5 @@
 """goal 工具接入主循环的测试：gate 解锁的工具有效、goal(complete) 完成协议、
-focus 预算 FocusGuard 与一次性 extend、goal 条件提醒、压缩 prompt 的 goal/focus 状态块。"""
+focus 预算 FocusGuard、goal 条件提醒、压缩 prompt 的 goal/focus 状态块。"""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from g1_harness_storage import Storage
 from g1_harness_tools.goal import focus_budget_reason
 from g2_harness_runtime.agent_loop import Agent
 from g2_harness_runtime.scheduler import build_default_toolset_spec
+from g1_prompt import registry as prompt_registry
 
 
 class _ScriptModel:
@@ -51,6 +52,16 @@ def _call(call_id: str, **args: object) -> Call:
     return Call(id=call_id, name="goal", arguments=json.dumps(args))
 
 
+def _done(call_id: str) -> Call:
+    """构造一次 goal(action="done") 调用（关闭目标）。"""
+    return Call(id=call_id, name="goal", arguments='{"action":"done"}')
+
+
+def _final(text: str = "report") -> Response:
+    """无目标时的最终回复：stop + 可见正文。"""
+    return Response(text, finish_reason="stop")
+
+
 def _bash(call_id: str) -> Call:
     """构造一次 bash 工具调用（command 唯一，避免触发 LoopGuard 的同签名去重）。"""
     return Call(id=call_id, name="bash", arguments=json.dumps({"command": f"echo {call_id}"}))
@@ -71,45 +82,48 @@ def _results(agent: Agent) -> list[Result]:
 
 
 def test_gate_unlocked_goal_tool_is_dispatched(tmp_path) -> None:
-    """gate 解锁的 goal 工具能被真正派发（不是 tool not found）；有 goal 时不再注入 complete_task。"""
+    """gate 解锁的 goal 工具能被真正派发（不是 tool not found）。"""
     storage = Storage.open(str(tmp_path / "sessions.db"))
     try:
         agent = _agent(storage)
         model = _ScriptModel([
             Response("", tool_calls=(_call("g1", action="set", title="main goal"),)),
-            Response("report", tool_calls=(_call("g2", action="done"),)),
+            Response("", tool_calls=(_call("g2", action="done"),)),
+            _final("report"),
         ])
         reason = agent.run(model, [_EchoTool()], "hi", Observer(), Control(), Env("."))
         assert isinstance(reason, Completed)
         outputs = [result.output for result in _results(agent)]
         assert any("target set" in output for output in outputs)
         assert not any("tool not found" in output for output in outputs)
-        # 第一请求的工具表：有 goal、没有 complete_task（完成走 goal action=complete）。
+        # 第一请求的工具表里有 goal。
         names = [tool.name for tool in model.requests[0].tools]
-        assert "goal" in names and "complete_task" not in names
+        assert "goal" in names and "done" not in names
     finally:
         storage.close()
 
 
 def test_goal_complete_terminates_turn_and_closes_goal_and_focus(tmp_path) -> None:
-    """goal(action=complete) 走完成协议：turn 收尾 completed，并收尾 goal 与 active focus。"""
+    """goal(done) 收尾 target/focus 后，stop + 正文定稿，turn 收尾 completed。"""
     storage = Storage.open(str(tmp_path / "sessions.db"))
     try:
         agent = _agent(storage)
         model = _ScriptModel([
             Response("", tool_calls=(_call("g1", action="set", title="main goal"),)),
             Response("", tool_calls=(_call("g2", action="focus_next", title="sub task"),)),
-            Response("final report", tool_calls=(_call("g3", action="done"),)),
+            Response("", tool_calls=(_call("g3", action="done"),)),
+            _final("final report"),
         ])
         reason = agent.run(model, [_EchoTool()], "hi", Observer(), Control(), Env("."))
         assert isinstance(reason, Completed)
         rows = storage.load_segments(1)
         assert any(row.item_type == "goal" and "[done]" in row.text for row in rows)
         assert any(row.item_type == "focus" and "[done]" in row.text for row in rows)
-        # 空参数的 goal(complete) 同样合法（上面已经用了）；带多余字段的 complete 被拒。
+        # goal(done) 不带字段，先 set 再 done 关闭，再 stop 定稿。
         model2 = _ScriptModel([
-            Response("", tool_calls=(Call(id="g4", name="goal", arguments='{"action":"complete","x":1}'),)),
-            Response("ok", tool_calls=(_call("g5", action="done"),)),
+            Response("", tool_calls=(_call("g4", action="set", title="second"),)),
+            Response("", tool_calls=(_call("g5", action="done"),)),
+            _final("ok"),
         ])
         agent2 = _agent(storage)
         agent2.id = 2
@@ -119,10 +133,10 @@ def test_goal_complete_terminates_turn_and_closes_goal_and_focus(tmp_path) -> No
         storage.close()
 
 
-def test_focus_budget_guard_blocks_then_extend_once_then_new_focus(tmp_path) -> None:
-    """focus 预算：超预算的非 goal 调用被 FocusGuard 拒绝；extend 可用一次；新 focus 重置计数。"""
+def test_focus_budget_guard_blocks_then_new_focus_resets(tmp_path) -> None:
+    """focus 预算：超预算的非 goal 调用被 FocusGuard 拒绝；换 focus 重置计数。"""
     storage = Storage.open(str(tmp_path / "sessions.db"))
-    options = Options(focus_budget_tools=1, focus_extend_tools=5)
+    options = Options(focus_budget_tools=1)
     try:
         agent = _agent(storage, options)
         model = _ScriptModel([
@@ -130,40 +144,41 @@ def test_focus_budget_guard_blocks_then_extend_once_then_new_focus(tmp_path) -> 
             Response("", tool_calls=(_call("g2", action="focus_next", title="f1"),)),
             Response("", tool_calls=(_bash("b1"),)),  # used 1 <= 1：放行
             Response("", tool_calls=(_bash("b2"),)),  # used 2 > 1：拒绝
-            Response("", tool_calls=(_call("g3", action="focus_extend", count=5),)),  # 一次性延长
-            Response("", tool_calls=(_bash("b3"),)),  # used 3 <= 6：放行
-            Response("", tool_calls=(_call("g4", action="focus_extend", count=1),)),  # 第二次 extend 拒绝
-            Response("", tool_calls=(_call("g5", action="focus_next", title="f2"),)),  # 新 focus：重置
-            Response("", tool_calls=(_bash("b4"),)),  # used 1 <= 1：放行
-            Response("report", tool_calls=(_call("g6", action="done"),)),
+            Response("", tool_calls=(_call("g3", action="focus_next", title="f2"),)),  # 新 focus：重置
+            Response("", tool_calls=(_bash("b3"),)),  # used 1 <= 1：放行
+            Response("", tool_calls=(_call("g4", action="done"),)),
+            _final("report"),
         ])
         reason = agent.run(model, [_EchoTool()], "hi", Observer(), Control(), Env("."))
         assert isinstance(reason, Completed)
         results = {result.call_id: result for result in _results(agent)}
         assert results["b1"].failed is False
         assert results["b2"].failed and "focus budget exhausted" in results["b2"].output
-        assert results["g3"].failed is False and "extended" in results["g3"].output
+        assert results["g3"].failed is False and "focus set" in results["g3"].output
         assert results["b3"].failed is False
-        assert results["g4"].failed and "already extended once" in results["g4"].output
-        assert results["b4"].failed is False
     finally:
         storage.close()
 
 
 def test_goal_reminder_only_when_goal_not_recently_used(tmp_path) -> None:
-    """条件提醒：还没调用 goal 时 system prompt 有提示；刚调用过 goal 后（间隔内）没有。"""
+    """条件提醒：纯对话首请求不提醒；发生过工具调用且没调过 goal 才提醒；刚调过 goal 后（间隔内）不提醒。"""
     storage = Storage.open(str(tmp_path / "sessions.db"))
     try:
         agent = _agent(storage)
         model = _ScriptModel([
+            Response("", tool_calls=(_bash("b1"),)),
             Response("", tool_calls=(_call("g1", action="set", title="main goal"),)),
-            Response("report", tool_calls=(_call("g2", action="done"),)),
+            Response("", tool_calls=(_call("g2", action="done"),)),
+            _final("report"),
         ])
         reason = agent.run(model, [_EchoTool()], "hi", Observer(), Control(), Env("."))
         assert isinstance(reason, Completed)
-        assert "[note] Work tracking (goal tool)" in model.requests[0].system
-        # 第二次请求前刚调过 goal（set）→ 不再提醒。
-        assert "[note] Work tracking (goal tool)" not in model.requests[1].system
+        # 首请求：纯输入、没有任何工具调用 → 不提醒（简单对话不需要 goal）。
+        assert "Work tracking with the `goal` tool" not in model.requests[0].system
+        # 第二次请求：已经有一次 bash 工具调用、还没调过 goal → 提醒。
+        assert "Work tracking with the `goal` tool" in model.requests[1].system
+        # 第三次请求：刚调过 goal（set）→ 不再提醒。
+        assert "Work tracking with the `goal` tool" not in model.requests[2].system
     finally:
         storage.close()
 
@@ -174,7 +189,7 @@ def test_focus_budget_reason_ignores_goal_calls_and_no_active_focus(tmp_path) ->
     try:
         from g0_core.harness_types.record import Record, ToolCallPart
 
-        tool = __import__("g1_harness_tools.goal", fromlist=["GoalTool"]).GoalTool(storage, 1)
+        tool = __import__("g1_harness_tools.goal", fromlist=["GoalTool"]).GoalTool(storage, 1, prompts=prompt_registry)
         records: list[Record] = []
         seq = 1
 
@@ -187,13 +202,13 @@ def test_focus_budget_reason_ignores_goal_calls_and_no_active_focus(tmp_path) ->
         record(_call("g2", action="focus_next", title="f1"))  # start = 它的 seq（2）
         tool.invoke(records[-2].part.call, Env("."))
         tool.invoke(records[-1].part.call, Env("."))
-        assert focus_budget_reason(storage, 1, records, 1, 5) is None  # used 0
+        assert focus_budget_reason(storage, 1, records, 1, prompts=prompt_registry) is None  # used 0
         record(_bash("b1"))
-        assert focus_budget_reason(storage, 1, records, 1, 5) is None  # used 1 <= 1
+        assert focus_budget_reason(storage, 1, records, 1, prompts=prompt_registry) is None  # used 1 <= 1
         record(_call("g3", action="show"))  # goal 调用不计
-        assert focus_budget_reason(storage, 1, records, 1, 5) is None
+        assert focus_budget_reason(storage, 1, records, 1, prompts=prompt_registry) is None
         record(_bash("b2"))
-        reason = focus_budget_reason(storage, 1, records, 1, 5)
+        reason = focus_budget_reason(storage, 1, records, 1, prompts=prompt_registry)
         assert reason is not None and "focus budget exhausted" in reason
     finally:
         storage.close()
@@ -223,7 +238,7 @@ def test_session_history_unlocked_after_compaction_is_dispatched(tmp_path) -> No
         agent.append(1, Summary(until=2, text="Objective\ndo the task"))
         model = _ScriptModel([
             Response("", tool_calls=(Call(id="s1", name="session_history", arguments='{"action": "summary"}'),)),
-            Response("report", tool_calls=(_call("g1", action="done"),)),
+            _final("report"),
         ])
         reason = agent.run(model, [_EchoTool()], "hi", Observer(), Control(), Env("."))
         assert isinstance(reason, Completed)
@@ -243,13 +258,13 @@ def test_goal_reminder_lists_recent_focuses_from_storage(tmp_path) -> None:
     storage = Storage.open(str(tmp_path / "sessions.db"))
     try:
         env = Env(".")
-        assert GoalTool(storage, 1).invoke(_call("f0", action="focus_next", title="earlier work"), env).failed is False
+        assert GoalTool(storage, 1, prompts=prompt_registry).invoke(_call("f0", action="focus_next", title="earlier work"), env).failed is False
         agent = _agent(storage)
-        model = _ScriptModel([Response("report", tool_calls=(_call("g1", action="done"),))])
+        model = _ScriptModel([_final("report")])
         reason = agent.run(model, [_EchoTool()], "hi", Observer(), Control(), env)
         assert isinstance(reason, Completed)
         system = model.requests[0].system
-        assert "Recent focuses" in system and "[active] earlier work" in system
+        assert "Recent focuses" in system and "focus#1 active: earlier work" in system
     finally:
         storage.close()
 
@@ -263,9 +278,12 @@ def test_declared_projection_keeps_cancelled_and_done_segments(tmp_path) -> None
         try:
             storage.append_turn(1, [Record(id=1, parent_id=None, turn_id=1, part=Input("t"))])
             env = Env(".")
-            tool = _Goal(storage, 1)
+            tool = _Goal(storage, 1, prompts=prompt_registry)
             for index, (action, extra) in enumerate(actions):
-                assert tool.invoke(_call(f"c{index}", action=action, **extra), env).failed is False
+                if action == "done":
+                    assert tool.invoke(_done(f"c{index}"), env).failed is False
+                else:
+                    assert tool.invoke(_call(f"c{index}", action=action, **extra), env).failed is False
             declared = _load_declared_segments(storage, 1, 1, 10)
             return " ".join(d.note for d in declared)
         finally:

@@ -8,7 +8,6 @@ src = { include = [
   "src/g1_harness_tools",
   "src/g1_model_request",
   "src/g1_prompt",
-  "src/g1_state",
   "src/g2_harness_runtime",
   "src/g2_model",
   "src/g2_presets",

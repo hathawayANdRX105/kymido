@@ -32,6 +32,7 @@ from g1_harness_context.stage2_snip import stub
 from g1_harness_context.stage3_microcompact import summarize
 from g1_harness_context.stage4_context_collapse import collapse
 from g1_harness_context.stage5_auto_compact import rewrite
+from g1_prompt import registry as prompt_registry
 
 
 def rec(id_: int, part: object, turn_id: int = 1) -> Record:
@@ -289,7 +290,7 @@ def _turn_history() -> list[Record]:
 def test_summarize_earlier_segment() -> None:
     """S3 摘较早片段：until 是切点前一条的 id，保留尾部 turn 不进提示词。"""
     model = StubModel("summary text")
-    summary = summarize(model, _turn_history(), 2, Control())
+    summary = summarize(model, _turn_history(), 2, Control(), prompts=prompt_registry)
     assert summary is not None
     assert summary.until == 4
     assert summary.text == "summary text"
@@ -301,13 +302,13 @@ def test_summarize_earlier_segment() -> None:
 def test_summarize_model_failure_returns_none() -> None:
     """S3 摘要模型调用 Failed 时返回 None，不写检查点。"""
     model = StubModel(fail="Failed")
-    assert summarize(model, _turn_history(), 2, Control()) is None
+    assert summarize(model, _turn_history(), 2, Control(), prompts=prompt_registry) is None
 
 
 def test_summarize_too_few_turns() -> None:
     """S3 可压缩内容不足（turn 太少）时返回 None。"""
     model = StubModel()
-    assert summarize(model, [rec(1, Input("只有一轮")), rec(2, Assistant("好"))], 2, Control()) is None
+    assert summarize(model, [rec(1, Input("只有一轮")), rec(2, Assistant("好"))], 2, Control(), prompts=prompt_registry) is None
 
 
 def test_summarize_second_time_includes_previous_summary() -> None:
@@ -331,7 +332,7 @@ def test_summarize_second_time_includes_previous_summary() -> None:
         rec(15, Assistant("a5")),
         rec(16, TurnEnd(Completed())),
     ]
-    summary = summarize(model, history, 2, Control())
+    summary = summarize(model, history, 2, Control(), prompts=prompt_registry)
     assert summary is not None
     prompt = model.requests[0].history[0].part
     assert isinstance(prompt, Input) and "FIRST-SUMMARY" in prompt.text
@@ -413,15 +414,15 @@ def test_rewrite_whole_history() -> None:
         rec(3, Summary(1, "旧摘要")),
         rec(4, Input("继续推进")),
     ]
-    summary = rewrite(model, history, Control())
+    summary = rewrite(model, history, Control(), prompts=prompt_registry)
     assert summary is not None and summary.until == 4 and summary.text == "handoff summary"
 
 
 def test_rewrite_failure_and_empty() -> None:
     """S5 模型失败或没有可见内容时返回 None。"""
     history = [rec(1, Input("任务")), rec(2, Assistant("进展"))]
-    assert rewrite(StubModel(fail="Failed"), history, Control()) is None
-    assert rewrite(StubModel("x"), [], Control()) is None
+    assert rewrite(StubModel(fail="Failed"), history, Control(), prompts=prompt_registry) is None
+    assert rewrite(StubModel("x"), [], Control(), prompts=prompt_registry) is None
 
 
 # ---- compact_if_needed ----
@@ -439,7 +440,7 @@ class _Agent:
 
 
 def _run_compact(agent: _Agent, model: StubModel, turn_id: int, incoming: int, options: Options) -> bool:
-    return compact_if_needed(model, agent.records, turn_id, incoming, options, Control(), agent.append)
+    return compact_if_needed(model, agent.records, turn_id, incoming, options, Control(), agent.append, prompts=prompt_registry)
 
 
 def test_compact_if_needed_writes_s3_summary() -> None:

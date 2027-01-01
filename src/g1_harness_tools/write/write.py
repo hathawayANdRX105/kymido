@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import threading
 
+from g0_core.harness_types.prompt_contract import PromptCatalog
 from g0_core.harness_types.tool_contract import (
     Call,
     Env,
@@ -22,22 +23,6 @@ from ..common.results import make_result
 from . import line_edit, stream as write_stream
 from .stream import Plan
 
-TOOL_DESCRIPTION = (
-    "Create a text file, replace the whole file, or edit a range of lines. Example: "
-    "{\"path\":\"note.txt\",\"content\":\"hello\\n\"} creates a file and missing parent directories. "
-    "For an existing file, read it first and pass its file_hash as expected_hash. Omit both range "
-    "fields to replace the whole file. "
-    "{\"path\":\"note.txt\",\"offset\":2,\"limit\":2,\"content\":\"first\\nsecond\\nthird\",\"expected_hash\":\"<file_hash>\"} "
-    "replaces two lines with three. Set limit to 0 to insert before offset. To append, use "
-    "the total line count from read plus 1 as offset and set limit to 0. Copy content without "
-    "read's line-number prefixes. Empty content deletes the selected lines or empties the whole file "
-    "when no range is given. Range edits keep nearby line endings and the file's final newline state. "
-    "Writes are atomic, and success returns a file_hash for the next edit. If the hash or range is stale, "
-    "read again and retry. Files and content must be UTF-8 text without NUL bytes and stay within "
-    "512 MiB. New-file writes fail if the destination exists. A symlink at the destination is refused, "
-    "while parent-directory symlinks are followed. Use bash with a targeted command for binary files "
-    "or data over the limit."
-)
 
 PARAMETERS = Parameters(
     properties=(
@@ -74,9 +59,17 @@ STREAM_THRESHOLD = 4 * 1024 * 1024
 class WriteTool:
     """write 工具实现：hash 校验的全文/行块替换 + 原子落盘。"""
     name = "write"
-    description = TOOL_DESCRIPTION
     risk = Risk.WRITE
     parameters = PARAMETERS
+
+    def __init__(self, *, prompts: PromptCatalog) -> None:
+        """`prompts` 是构造时注入的提示目录（消费端装配时传入，见 PromptCatalog）。"""
+        self._prompts = prompts
+
+    @property
+    def description(self) -> str:
+        """工具描述（构造注入的 catalog，prompts/tools/write.md，取用时读、reload 生效）。"""
+        return self._prompts.text("tools/write")
 
     def invoke(self, call: Call, env: Env) -> Result:
         """执行 write 并把参数/文件/边界错误转成 failed 结果。"""
@@ -287,4 +280,4 @@ def _unlink_quiet(path: str) -> None:
         pass
 
 
-tool = WriteTool()
+# 单例已删除：描述由消费端注入的 PromptCatalog 提供（见 assembly.builder）。

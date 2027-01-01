@@ -38,47 +38,35 @@ from g0_core.harness_types.tool_contract import (
     Result,
     Risk,
 )
+from g0_core.harness_types.prompt_contract import PromptCatalog
 
 from ..common.args import arg_boolean, arg_integer, arg_string
 from ..common.paths import OutsideCwd, resolve_in_cwd
+from g0_core.harness_types.prompt_contract import PromptCatalog
 from ..common.results import make_result
 
-TOOL_DESCRIPTION = (
-    "Search file contents to locate symbols, references, imports, configuration keys, errors, or TODOs; use read to inspect a known file. "
-    "Every call MUST include pattern (regex), path (file or directory inside the session cwd), and glob (candidate-file filter). "
-    "Directories are searched recursively; glob filters files, not directory traversal, so narrow path first. "
-    "Example: {\"pattern\":\"TODO\",\"path\":\"src/tool\",\"glob\":\"*.py\"}. "
-    "Optional: fixed_strings=true matches literal text; context=N adds surrounding lines; limit=N caps returned output lines including context (default 200); "
-    "matching is case-insensitive by default, "
-    "with case_insensitive=false for exact case. Directory traversal skips hidden and ignore-excluded entries by default; "
-    "include_hidden_and_ignored=true includes both within the same path/glob, without lifting binary, size, or fixed directory exclusions. "
-    "Example: {\"pattern\":\"timeout\",\"path\":\"src/.config\",\"glob\":\"*.toml\",\"include_hidden_and_ignored\":true}. "
-    "Each search has a 3-minute cooperative budget, 100,000 traversal entries, 10,000 files, and 64 MiB total input; "
-    "one blocking filesystem or regex operation may overrun the budget. Limits produce incomplete or truncated results, not proof of no matches. "
-    "Narrow path/glob and check hidden/ignore filtering before retrying; enable inclusion only in that narrowed scope when needed."
-)
 
 PARAMETERS = Parameters(
     properties=(
-        Property("pattern", Kind.STRING, "Required regular expression to search for; set fixed_strings=true for literal text."),
+        Property("pattern", Kind.STRING, "Required. Regular expression to search for. Set fixed_strings=true for literal text."),
         Property(
             "path",
             Kind.STRING,
-            "Required. A single file, or a directory scanned recursively inside the session cwd; keep it narrow.",
+            "Required. A single file, or a directory scanned recursively inside the session cwd. Keep it narrow.",
         ),
         Property(
             "glob",
             Kind.STRING,
-            "Required. Filter paths relative to a directory path, or relative to session cwd for a single-file path. * can cross directory separators; at most one **; prefix ! to exclude. Does not prune directory traversal.",
+            "Required. Filter paths relative to a directory path, or relative to session cwd for a single-file path. * can cross directory separators, at most one **, and a ! prefix excludes. It does not prune directory traversal.",
         ),
         Property("fixed_strings", Kind.BOOLEAN, "Optional. Treat pattern as literal text instead of a regex."),
-        Property("context", Kind.INTEGER, "Optional. Include this many surrounding lines on each side; defaults to 0, maximum 100."),
-        Property("limit", Kind.INTEGER, "Optional. Maximum output lines to return (context lines included); defaults to 200, which is also the cap."),
-        Property("case_insensitive", Kind.BOOLEAN, "Match without case sensitivity; defaults to true."),
+        Property("context", Kind.INTEGER, "Optional. Include this many surrounding lines on each side, defaults to 0, maximum 100."),
+        Property("limit", Kind.INTEGER, "Optional. Maximum output lines to return, context lines included, defaults to 200, which is also the cap."),
+        Property("case_insensitive", Kind.BOOLEAN, "Match without case sensitivity, defaults to true."),
         Property(
             "include_hidden_and_ignored",
             Kind.BOOLEAN,
-            "Optional. Include hidden paths and ignore-excluded files together; still confined to the required path and glob. Defaults to false.",
+            "Optional. Include hidden paths and ignore-excluded files together, still confined to the required path and glob. Defaults to false.",
         ),
     ),
     required=("pattern", "path", "glob"),
@@ -552,9 +540,17 @@ def _run_python(root: str, base: str, opts: _Options, deadline: float) -> _Outpu
 class GrepTool:
     """grep 工具实现：rg 快路径优先，回退纯 Python 走查。"""
     name = "grep"
-    description = TOOL_DESCRIPTION
     risk = Risk.READ
     parameters = PARAMETERS
+
+    def __init__(self, *, prompts: PromptCatalog) -> None:
+        """`prompts` 是构造时注入的提示目录（消费端装配时传入，见 PromptCatalog）。"""
+        self._prompts = prompts
+
+    @property
+    def description(self) -> str:
+        """工具描述（构造注入的 catalog，prompts/tools/grep.md，取用时读、reload 生效）。"""
+        return self._prompts.text("tools/grep")
 
     def invoke(self, call: Call, env: Env) -> Result:
         """执行 grep 并把参数/边界错误转成 failed 结果。"""
@@ -599,7 +595,7 @@ def _parse_options(call: Call) -> "_Options":
     if not glob:
         raise _Usage("glob must not be empty")
     if glob.count("**") > MAX_GLOB_WILDCARDS:
-        raise _Usage("glob may contain at most one ** wildcard; narrow the search scope")
+        raise _Usage("glob may contain at most one ** wildcard. Narrow the search scope.")
     if len(pattern.encode("utf-8")) > MAX_PATTERN_BYTES:
         raise _Usage(f"pattern exceeds {MAX_PATTERN_BYTES} bytes")
     if len(glob.encode("utf-8")) > MAX_GLOB_BYTES:
@@ -640,13 +636,13 @@ def _format_incomplete(out: "_Output", opts: "_Options") -> str:
         parts.append("[truncated: more matches exist]\n")
     if opts.include_hidden_and_ignored:
         parts.append(
-            "Recovery: narrow path or glob and retry; hidden and ignored entries are already included subject to fixed exclusions, "
-            "so inspect the target hidden/ignored subtree instead of widening the search.\n"
+            "Recovery: narrow path or glob and retry. Hidden and ignored entries are already included, subject "
+            "to fixed exclusions, so inspect the target hidden/ignored subtree instead of widening the search.\n"
         )
     else:
         parts.append(
-            "Recovery: narrow path or glob and retry; check whether hidden paths or ignore rules skip the target files, "
-            "and use include_hidden_and_ignored=true only within that narrowed scope if needed.\n"
+            "Recovery: narrow path or glob and retry. Check whether hidden paths or ignore rules skip the target "
+            "files, and use include_hidden_and_ignored=true only within that narrowed scope if needed.\n"
         )
     return "".join(parts)
 
@@ -661,4 +657,4 @@ def _parse_call(call: Call) -> dict[str, object]:
     return value
 
 
-tool = GrepTool()
+# 单例已删除：描述由消费端注入的 PromptCatalog 提供（见 assembly.builder）。

@@ -9,6 +9,7 @@ from g1_harness_tools.common.args import arg_string, drop_omitted_optional
 from g1_harness_tools.help import HELP_NAME, HelpTool
 from g2_harness_runtime.middleware.contract import CallContext
 from g2_harness_runtime.tool_dispatch import clean_arguments, dispatch
+from g1_prompt import registry as prompt_registry
 
 
 class _StubTool:
@@ -30,7 +31,7 @@ class _StubTool:
 
 def _help(args: str = '{"action":"list"}') -> Result:
     """调用 help（带两个工具绑上去）。"""
-    tool = HelpTool()
+    tool = HelpTool(prompts=prompt_registry)
     tool.bind((_StubTool("alpha", "First tool does alpha things. More detail here."), _StubTool("beta", "Beta is second.")))
     return tool.invoke(Call(id="h", name=HELP_NAME, arguments=args), Env("."))
 
@@ -39,7 +40,7 @@ def test_help_list_and_query() -> None:
     """action=list 列全部工具的一句话说明；action=query 给完整描述 + 参数表；未知工具报错。"""
     overview = _help()
     assert overview.failed is False
-    assert "tools (2):" in overview.output
+    assert "2 tools:" in overview.output
     assert "- alpha: First tool does alpha things." in overview.output
     assert "- beta: Beta is second." in overview.output
     full = _help('{"action":"query","tool":"alpha"}')
@@ -90,7 +91,7 @@ def test_help_action_is_optional_and_omitted_means_list() -> None:
     """help 的 action 可省（schema 不 required）；省略按 list 处理，dispatch 校验也不拒。"""
     from g2_harness_runtime.tool_dispatch import validate_arguments
 
-    tool = HelpTool()
+    tool = HelpTool(prompts=prompt_registry)
     assert tool.parameters.required == ()
     assert validate_arguments(tool, "{}") is None
     assert validate_arguments(tool, "") is None

@@ -74,12 +74,20 @@ class ToolError(Exception):
 
 
 class Tool(Protocol):
-    """工具契约：名称、说明、风险、参数与 invoke。"""
+    """工具契约：名称、说明、风险、参数与 invoke。
+
+    `description` 是只读属性（协议只要求读）：描述统一来自提示注册表，
+    工具可以用 property 按次取，也可以在 __init__ 里赋实例属性。
+    """
 
     name: str
-    description: str
     risk: Risk
     parameters: Parameters
+
+    @property
+    def description(self) -> str:
+        """工具描述文本（读给模型的用法说明）。"""
+        ...
 
     def invoke(self, call: Call, env: Env) -> Result:
         """执行一次工具调用；失败抛 ToolError 或返回 failed 结果。"""

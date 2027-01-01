@@ -10,9 +10,14 @@ import pytest
 from g0_core.harness_types.tool_contract import Call, Env
 from g1_harness_tools.read import file_version, line_range, stream
 from g1_harness_tools.read.line_range import RangeError, Selection
-from g1_harness_tools.read.read import tool as read_tool
+from g1_harness_tools.read.read import ReadTool
 from g1_harness_tools.write.line_edit import replace as line_replace
-from g1_harness_tools.write.write import tool as write_tool
+from g1_harness_tools.write.write import WriteTool
+from g1_prompt import registry as prompt_registry
+
+# 测试是消费端：与 builder 一样把注入的提示目录交给工具。
+read_tool = ReadTool(prompts=prompt_registry)
+write_tool = WriteTool(prompts=prompt_registry)
 
 
 def call_read(env: Env, arguments: str, call_id: str = "c"):
@@ -93,7 +98,7 @@ def test_read_oversized_line_errors(tmp_path: Path) -> None:
     (tmp_path / "large.txt").write_text("x" * (stream.MAX_OUTPUT_BYTES + 1), encoding="utf-8")
     res = call_read(Env(str(tmp_path)), '{"path":"large.txt"}')
     assert res.failed
-    assert res.output == "a requested line is too large to fit within the 256 KiB read response; choose another range"
+    assert res.output == "a requested line is too large to fit within the 256 KiB read response. Choose another range."
 
 
 def test_read_large_file_index_and_reuse(tmp_path: Path) -> None:

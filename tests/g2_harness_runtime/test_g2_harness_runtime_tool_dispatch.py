@@ -13,6 +13,7 @@ from g0_core.harness_types.tool_contract import (
     Risk,
 )
 from g2_harness_runtime.tool_dispatch import dispatch_tool_call, validate_arguments
+from g1_prompt import registry as prompt_registry
 
 
 def _env() -> Env:

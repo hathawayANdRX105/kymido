@@ -1,0 +1,1 @@
+The last 3 tool calls failed in a row. Do not repeat the same call: re-read the tool's full description with `help(action="query", tool="<name>")`, then check which arguments are required and omit optional ones instead of passing empty strings.

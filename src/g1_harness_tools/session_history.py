@@ -33,27 +33,13 @@ from g0_core.harness_types.record import (
     ToolResultPart,
     TurnEnd,
 )
+from g0_core.harness_types.prompt_contract import PromptCatalog
 from g0_core.harness_types.tool_contract import Call, Env, Kind, Parameters, Property, Result, Risk, ToolError
 from g1_harness_tools.common.args import ArgsError, arg_integer, arg_string, parse_args
 from g1_harness_tools.common.results import make_result
 
 SESSION_HISTORY_NAME = "session_history"
 
-SESSION_HISTORY_DESCRIPTION = (
-    "Look up the session history that compaction has replaced. Available only after a compaction: the live context "
-    "then keeps only the summary and recent turns. "
-    "action=summary returns the latest compaction summary (the same text shown as [context summary]) as an outline, "
-    "one line per section with its first line and line count; pass section to read that section's full body. "
-    "action=list returns a one-line index of every record by seq, oldest first, paginated with limit (default 20) and "
-    "offset; the header states the total count. "
-    "action=query searches record contents (user, assistant and reasoning text, tool calls, tool results, summary) for "
-    "a case-insensitive substring pattern, like grep; pass pattern and optional limit/offset; each match shows its seq "
-    "and a snippet. "
-    "action=read returns the full text of one record by its real seq. "
-    "Example: {\"action\":\"summary\"}, {\"action\":\"query\",\"pattern\":\"timeout\"}, then "
-    "{\"action\":\"read\",\"seq\":42}. "
-    "seq is the record id shown as [seq=N] in the compacted history; a seq that does not exist fails."
-)
 
 PAGE_SIZE = 20
 LINE_MAX_CHARS = 2000
@@ -103,8 +89,8 @@ def entry_one_line(record: Record, kind_hint: str | None = None) -> str:
         case Summary(text=text):
             return f"{prefix}summary: {_compact(text)}"
         case TurnEnd(stop):
-            return f"{prefix}turn_end: {type(stop).__name__}"
-    return f"{prefix}(unknown)"
+            return f"{prefix}end of exchange: {type(stop).__name__}"
+    return f"{prefix}unknown"
 
 
 def _compact(text: str, limit: int = LINE_MAX_CHARS) -> str:
@@ -167,7 +153,7 @@ def _match_line(record: Record, snippet: str) -> str:
 def _split_summary(text: str) -> list[tuple[str, list[str]]]:
     """把定稿纯文本拆成 [(段名, 行列表)]：整行等于 9 段名之一（或 `## ` 前缀）开新段。"""
     blocks: list[tuple[str, list[str]]] = []
-    name = "(intro)"
+    name = "intro"
     body: list[str] = []
     for raw in text.splitlines():
         line = raw.strip()
@@ -194,9 +180,9 @@ def _page_window(total: int, offset: int, limit: int | None, label: str, page_si
     if total == 0:
         header = f"{label}: 0 total"
     elif offset >= total:
-        header = f"{label}: {total} total (offset {offset}, limit {size}; empty page)"
+        header = f"{label}: {total} total, empty page, offset {offset}, limit {size}"
     else:
-        header = f"{label}: {total} total (offset {offset}, limit {size}; showing {offset + 1}-{min(end, total)})"
+        header = f"{label}: {total} total, showing {offset + 1}-{min(end, total)}, offset {offset}, limit {size}"
     return offset, size, header
 
 
@@ -204,23 +190,28 @@ class SessionHistoryTool:
     """按 seq 查回历史的只读查询工具（ToolGate 条件解锁）。"""
 
     name = SESSION_HISTORY_NAME
-    description = SESSION_HISTORY_DESCRIPTION
     risk = Risk.READ
     parameters = Parameters(
         properties=(
             Property("action", Kind.STRING, "summary | list | query | read", enum_values=_ACTIONS),
-            Property("section", Kind.STRING, "summary section name (e.g. completed), for action=summary (omit = outline)"),
-            Property("limit", Kind.INTEGER, "page size, for actions list / query (default 20)"),
-            Property("offset", Kind.INTEGER, "rows to skip from the START (oldest first), 0-based, for actions list / query"),
-            Property("pattern", Kind.STRING, "case-insensitive substring to search for, for action=query"),
-            Property("seq", Kind.INTEGER, "the real seq of one history record, for action=read"),
+            Property("section", Kind.STRING, "summary section name such as completed, for action summary, omit it for the outline"),
+            Property("limit", Kind.INTEGER, "page size for action list and query, default 20"),
+            Property("offset", Kind.INTEGER, "rows to skip from the oldest record, 0-based, for action list and query"),
+            Property("pattern", Kind.STRING, "case-insensitive substring to search for, for action query"),
+            Property("seq", Kind.INTEGER, "the real seq of one history record, for action read"),
         ),
         required=("action",),
     )
 
-    def __init__(self, history: Callable[[], list[Record]]) -> None:
-        """`history()` 返回当前活动路径的记录（含 Summary 检查点）。"""
+    def __init__(self, history: Callable[[], list[Record]], *, prompts: PromptCatalog) -> None:
+        """`history()` 返回当前活动路径的记录（含 Summary 检查点）；`prompts` 为构造时注入的提示目录。"""
         self._history = history
+        self._prompts = prompts
+
+    @property
+    def description(self) -> str:
+        """工具描述（构造注入的 catalog，prompts/tools/session_history.md，取用时读、reload 生效）。"""
+        return self._prompts.text("tools/session_history")
 
     # ---- action ----
     def _action_summary(self, args: dict[str, object]) -> str:
@@ -242,7 +233,7 @@ class SessionHistoryTool:
                 if name.lower() == wanted:
                     content = "\n".join(line for line in body if line.strip())
                     return f"[seq={record.id}] {name}\n{content}"
-            raise ToolError(f"summary has no section {section!r} (sections: {', '.join(n for n, _b in blocks)})")
+            raise ToolError(f"summary has no section {section!r}, sections: {', '.join(n for n, _b in blocks)}")
         lines = [
             f"[seq={record.id}] summary until={summary.until} · {len(blocks)} sections · "
             f"{len(text.splitlines())} lines · {len(text)} chars"
@@ -329,5 +320,5 @@ def _full_text(record: Record) -> str:
         case Summary(text=text):
             return f"[seq={record.id}] summary\n{text}"
         case TurnEnd(stop):
-            return f"[seq={record.id}] turn end: {type(stop).__name__}"
-    return f"[seq={record.id}] (unknown)"
+            return f"[seq={record.id}] end of exchange: {type(stop).__name__}"
+    return f"[seq={record.id}] unknown"

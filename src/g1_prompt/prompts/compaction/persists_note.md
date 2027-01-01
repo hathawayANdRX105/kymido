@@ -1,0 +1,1 @@
+Files and durable state live on disk: record paths, do not copy file contents. The full conversation stays in the session store and any entry can be looked up by seq later.
