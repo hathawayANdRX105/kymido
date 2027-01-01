@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { ScrollIntent } from '$helper/scroll_intent.svelte.js'
 import { ChromeState } from './chrome.svelte.js'
 
-function chrome(): ChromeState {
-	const state = new ChromeState(new ScrollIntent())
-	state.enabled = true
-	state.intent.reset(0)
+/** 用窄屏判定搭一个启用态：手机视口下由外壳注入 `isMobile`。 */
+function chrome(intent = new ScrollIntent()): ChromeState {
+	const state = new ChromeState(intent, () => true)
+	intent.reset(0)
 	return state
 }
 
@@ -119,10 +119,12 @@ describe('上下浮层可见性', () => {
 	// 场景：先启用并向下滚隐藏，再切成桌面（禁用）。
 	// 验收：浮层立即恢复，锚点仍按贴底判断。
 	it('禁用后立即恢复显示', () => {
-		const state = chrome()
+		let mobile = true
+		const state = new ChromeState(new ScrollIntent(), () => mobile)
+		state.intent.reset(0)
 		state.intent.update(300, 500)
 		expect(state.visible).toBe(false)
-		state.enabled = false
+		mobile = false
 		expect(state.visible).toBe(true)
 		expect(state.anchorVisible).toBe(true)
 	})

@@ -47,8 +47,7 @@ function page(): { viewport: Viewport; scroll: MainPaneScrollState; chrome: Chro
 	const viewport = new Viewport()
 	const scroll = new MainPaneScrollState()
 	scroll.attachViewport(viewport as unknown as HTMLElement)
-	const chrome = new ChromeState(scroll.intent)
-	chrome.enabled = true
+	const chrome = new ChromeState(scroll.intent, () => true)
 	return { viewport, scroll, chrome }
 }
 
@@ -121,7 +120,7 @@ describe('会话页滚动浮层', () => {
 
 		viewport.scrollTop = 700
 		expect(chrome.visible).toBe(false)
-		// 元素尺寸由 CSS 固定（外层 height + overflow hidden），不受让位影响。
+		// 占位 spacer 与负 margin 抵消，外层高度不随让位改变。
 		expect(viewport.scrollHeight).toBe(2000)
 		expect(viewport.clientHeight).toBe(600)
 		expect(overlay(chrome).anchor).toBe(true)
@@ -165,8 +164,7 @@ describe('会话页滚动浮层', () => {
 		viewport.scrollHeight = 400
 		const scroll = new MainPaneScrollState()
 		scroll.attachViewport(viewport as unknown as HTMLElement)
-		const chrome = new ChromeState(scroll.intent)
-		chrome.enabled = true
+		const chrome = new ChromeState(scroll.intent, () => true)
 
 		expect(chrome.visible).toBe(true)
 		expect(chrome.anchorVisible).toBe(false)

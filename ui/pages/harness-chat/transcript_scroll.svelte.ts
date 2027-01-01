@@ -5,7 +5,9 @@
 // 组件只把 DOM 节点传进来，观察器、动画与跟随状态都由本类持有。
 import { cubicOut } from 'svelte/easing'
 import { tick } from 'svelte'
-import { EDGE_THRESHOLD as bottomThreshold } from '$helper/scroll_intent.svelte.js'
+
+/** 距底小于该值视为“贴底”（跟随直播）；与滚动意图的保护带是两套判定。 */
+const bottomThreshold = 24
 
 export interface TranscriptScrollInput {
 	/** 主面板滚动容器。 */

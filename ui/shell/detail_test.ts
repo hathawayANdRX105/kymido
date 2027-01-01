@@ -46,7 +46,7 @@ describe('detail pane state', () => {
 		expect(detail.open).toBe(true)
 		expect(detail.view).toBeNull()
 	})
-	// 目的：移动端详情面板的滚动意图驱动头部与 dock 的同步显隐。
+	// 目的：移动端详情面板的滚动意图驱动头部显隐（详情打开时 dock 不渲染）。
 	// 场景：详情正文向下、向上滚动并最终回到顶部。
 	// 验收：intent 依次报告 down、up；向下滚时头部让位，
 	// 向上滚恢复，回到顶部后因顶部保护带保持可见。

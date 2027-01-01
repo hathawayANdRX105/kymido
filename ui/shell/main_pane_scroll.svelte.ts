@@ -4,9 +4,6 @@ import { ScrollIntent } from '$helper/scroll_intent.svelte.js'
 /** 外壳主面板提供唯一滚动根，页面内部组件通过上下文读取它。 */
 export class MainPaneScrollState {
 	viewport: HTMLElement | null = $state(null)
-	scrollTop = $state(0)
-	scrollHeight = $state(0)
-	clientHeight = $state(0)
 	readonly intent = new ScrollIntent()
 
 	readonly attachViewport = (element: HTMLElement) => {
@@ -14,9 +11,6 @@ export class MainPaneScrollState {
 		this.intent.reset(element.scrollTop)
 		const measure = () => {
 			const { scrollTop, scrollHeight, clientHeight } = element
-			this.scrollTop = scrollTop
-			this.scrollHeight = scrollHeight
-			this.clientHeight = clientHeight
 			this.intent.update(scrollTop, scrollHeight - clientHeight)
 		}
 		untrack(measure)

@@ -44,24 +44,21 @@
 	providePageHeader(pageHeader)
 	const mainPaneScroll = new MainPaneScrollState()
 	provideMainPaneScroll(mainPaneScroll)
+	// 每个视口只保留一个外壳实例：移动端得到折叠舞台，
+	// 桌面端保留轨道 + 离屏侧边栏。
+	const isMobileQuery = new IsMobile()
+	const isMobile = $derived(isMobileQuery.current)
 	// 上下浮层的可见性由外壳统一持有：顶栏、主导航 dock、页面底部区域
 	// 都消费同一份结论，因此可以在同一拍一起出现或一起让位。
 	// 滚动意图直接复用主面板那一个实例，方向与保护带不会出现第二份。
-	const chrome = new ChromeState(mainPaneScroll.intent)
+	// 滚动让位只在窄屏启用：宽屏纵向空间充足，顶栏与 dock 常驻。
+	const chrome = new ChromeState(mainPaneScroll.intent, () => isMobileQuery.current)
 	provideChrome(chrome)
 	// 详情状态位于两套布局之上：页面调 `useDetail().show(...)`，外壳只摆外框。
 	// 桌面不做 pane（web 后续用 sheet），因此只有移动端 detail 面消费它。
 	const detail = new DetailState()
 	provideDetail(detail)
 
-	// 每个视口只保留一个外壳实例：移动端得到折叠舞台，
-	// 桌面端保留轨道 + 离屏侧边栏。
-	const isMobileQuery = new IsMobile()
-	const isMobile = $derived(isMobileQuery.current)
-	// 滚动让位只在窄屏启用：宽屏纵向空间充足，顶栏与 dock 常驻。
-	$effect(() => {
-		chrome.enabled = isMobile
-	})
 	const headerVisible = $derived(chrome.visible)
 	// 顶栏的渐隐带与内容共用同一个补间值淡出，和底部输入区、主导航 dock 同一拍。
 	const headerVeil = $derived(chrome.presence.current)
@@ -830,7 +827,11 @@
 		border: 0;
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.pane-track {
+		.pane-track,
+		.site-header::before,
+		.site-header > :global(*),
+		.site-header.two-row,
+		.app-panel-body.leading-header {
 			transition: none;
 		}
 	}

@@ -175,7 +175,7 @@
 	   不再做 backdrop 模糊——模糊已撤销，背后交给底部渐隐带处理；
 	   底色比之前更实（84%），因为背后那层被渐隐带压暗/提亮后不再被抹平，
 	   透太多会让底下的内容直接穿过输入区，盖住字。
-	   class 由父层以 prop 传入（不经 Svelte 作用域），因此写成 :global。 */
+	   class 传给子组件 ComposerBeam 渲染，不在本组件作用域内，因此写成 :global。 */
 	:global(.composer-glass) {
 		position: relative;
 		background-color: color-mix(in srgb, var(--card) 84%, transparent);

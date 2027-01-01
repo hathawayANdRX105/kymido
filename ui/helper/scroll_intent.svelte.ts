@@ -3,8 +3,6 @@ import { prefersReducedMotion, Tween } from 'svelte/motion'
 
 export type ScrollDirection = 'up' | 'down' | null
 
-/** 视口与边缘的距离小于该值即视为“已到顶 / 已到底”。 */
-export const EDGE_THRESHOLD = 24
 const DIRECTION_THRESHOLD = 10
 const EDGE_GUARD = 64
 /** Leave only after moving beyond the 10px hysteresis band. */
