@@ -93,11 +93,11 @@ class Response:
     tool_calls: tuple[ToolCall, ...] = ()
     # 上游报告的 token 用量；None 表示上游未提供，不能当零用量。
     usage: Usage | None = None
-    # 协议终态（已归一化）：stop = 模型自然结束、tool_calls = 调了工具、
-    # length = 被 max_tokens 截断、content_filter = 被过滤。解析层已保证
+    # 协议终态（已归一化）：stop = 模型自然结束、tool_calls = 调了工具。
+    # 解析层已保证
     # 「tool_calls ⇔ 调用非空」，所以 stop 一定没有调用。None = 协议没给。
-    # 用途：区分「模型自己觉得答完了」与「等工具回来」——stop 带正文而不带
-    # report 是「提前返回 stop」的唯一信号，服务层看不到。
+    # 用途：区分「模型自己觉得答完了」与「等工具回来」——stop + 可见正文是
+    # 「模型想停下」的唯一信号（goal 开着时协议层还会扣住），服务层看不到。
     finish_reason: str | None = None
 
 

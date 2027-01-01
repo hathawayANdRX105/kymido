@@ -9,7 +9,6 @@
 from __future__ import annotations
 
 import logging
-import re
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -111,7 +110,6 @@ class _TurnCtx:
     start_len: int
     terminal: StopReason | None = None
     has_input: bool = False
-    candidate: int | None = None
     sent_tools: tuple[Tool, ...] = ()
     reminder: str | None = None
     empty_replies: int = 0        # 连续 stop + 空正文
@@ -698,13 +696,9 @@ class Agent:
         observer: Observer,
         control: Control,
     ) -> _Transition:
-        try:
-            return self._modeling_inner(ctx, model, observer, control)
-        finally:
-            # 被扣住的候选只在「定稿」或「触发工具轮」时处理；终局失败不补发，
-            # 避免用户看到一段不是最终回复的中间文本。
-            if ctx.terminal is not None:
-                ctx.candidate = None
+        # 终局失败不补发中间文本：正文交付由 _classify 分支控制
+        # （FINAL 才 flush_final，GOAL_OPEN/EMPTY 的中间 stop 正文不发）。
+        return self._modeling_inner(ctx, model, observer, control)
 
     def _modeling_inner(
         self,
@@ -883,8 +877,7 @@ class Agent:
         )
 
         if verdict is ReplyVerdict.TOOL_CALLS:
-            # 工具轮：扣住的候选作废，不把中间话当回复发；进入 TOOLING 执行。
-            ctx.candidate = None
+            # 工具轮：进入 TOOLING 执行。
             ctx.empty_replies = 0
             ctx.stop_with_goal = 0
             self._commit(ctx, observer, final=False)
@@ -893,7 +886,6 @@ class Agent:
 
         if verdict is ReplyVerdict.FINAL:
             # stop + 可见正文 + 无目标：这就是最终回复，定稿。
-            ctx.candidate = None
             ctx.empty_replies = 0
             ctx.stop_with_goal = 0
             self._commit(ctx, observer, final=True)
@@ -903,7 +895,6 @@ class Agent:
         if verdict is ReplyVerdict.GOAL_OPEN:
             # 目标开着时 stop 不算完成：扣住正文，提醒先收尾目标，再重新回复。
             self._commit(ctx, observer, final=False)
-            ctx.candidate = None  # 扣住但不发：旧候选不当 text 流出（避免多气泡）
             ctx.stop_with_goal += 1
             ctx.reminder = (
                 reminder_goal_open_hard() if ctx.stop_with_goal >= GOAL_OPEN_HARD_AFTER else reminder_goal_open()
@@ -912,7 +903,6 @@ class Agent:
 
         # stop + 不可见正文：不算给用户回复，重问；2 次仍空就放弃。
         self._commit(ctx, observer, final=False)
-        ctx.candidate = None
         ctx.empty_replies += 1
         if ctx.empty_replies >= MAX_EMPTY_REPLY_RETRY:
             ctx.terminal = FinalMissing()

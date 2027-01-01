@@ -18,7 +18,7 @@ from .tool_contract import Result as ToolResult
 # ---- StopReason ----
 @dataclass(frozen=True, slots=True)
 class Completed:
-    """turn 正常完成（调用了完成调用 done 并给出最终报告）。"""
+    """turn 正常完成（模型自然停止并给出可见正文，无 active 目标）。"""
     pass
 
 

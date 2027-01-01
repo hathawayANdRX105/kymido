@@ -15,12 +15,11 @@
 （`goal(action="done")` 完成 / `goal(action="cancel")` 放弃），然后重新回复。
 目标开着就一直请求，这同时挡住了上游提前返回 stop 200 的情况。
 
-提醒文本在 prompts/reminders/（goal_open.md 软 / goal_open_hard.md 第三次起）。
+提醒文本在 prompts/reminders/（goal_open.md 软 / goal_open_hard.md 第二次起）。
 """
 
 from __future__ import annotations
 
-import json
 from collections.abc import Sequence
 from enum import Enum
 
@@ -57,7 +56,13 @@ def has_visible_text(text: str) -> bool:
 
 
 def classify_reply(has_tool_calls: bool, finish_reason: str | None, text: str, goal_open: bool) -> ReplyVerdict:
-    """按协议事实分类。`finish_reason` 缺失（上游没给）按 stop 处理——与实测一致。"""
+    """按协议事实分类。`finish_reason` 缺失（上游没给）按 stop 处理——与实测一致。
+
+    终态合法性由解析层把关（response_parser.check_terminal_reason：只放行
+    stop/tool_calls，None 报 IncompleteStream，length/content_filter 抛错），
+    所以这里不再重复防御非 stop 值；第三方 Model 实现绕过解析层自行构造
+    Response 时，须自己保证 finish_reason 只取 None/stop/tool_calls。
+    """
     if has_tool_calls:
         return ReplyVerdict.TOOL_CALLS
     if not has_visible_text(text):
@@ -74,14 +79,3 @@ def prepare_tools(tools: Sequence[Tool]) -> tuple[Tool, ...]:
     以后要注入控制工具时只有一个地方改。
     """
     return tuple(tools)
-
-
-def is_goal_close(call: Call) -> bool:
-    """一次调用是否是目标收尾（`goal(action="done")`）：收目标、随后重发回复。"""
-    if call.name != "goal":
-        return False
-    try:
-        parsed = json.loads(call.arguments or "{}")
-    except (ValueError, TypeError):
-        return False
-    return isinstance(parsed, dict) and parsed.get("action") == "done"

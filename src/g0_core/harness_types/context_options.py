@@ -53,7 +53,7 @@ class Options:
     # turn 开始前跑一次，必须在 _modeling 前也能压缩。
     in_turn_keep_tokens: int = 0
     # goal/focus 工作跟踪：一个 focus 的工具调用预算（超了 FocusGuard 拒绝非
-    # goal/help/done 调用，逼模型拆分下一个焦点），以及多久没调 goal 就在 system
+    # goal/help 调用，逼模型拆分下一个焦点），以及多久没调 goal 就在 system
     # prompt 里提醒一次（工具调用数）。
     focus_budget_tools: int = 50
     goal_reminder_interval: int = 12

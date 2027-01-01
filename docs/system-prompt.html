@@ -124,10 +124,10 @@
 
 <h3>拼装管线</h3>
 <ol class="pipe">
-  <li><div class="t">渲染 core</div><div class="d"><code>Prompt.render(view)</code> 取 <code>system/core.md</code>，把 <code>{{cwd}}</code> 与 <code>{{date}}</code> 换成当前视图的值，每轮恒在。 <span class="src">agent_loop.py:743</span></div></li>
-  <li><div class="t">压缩事实</div><div class="d">最近一次压缩存在时追加 <code>system/compacted.md</code>。 <span class="src">agent_loop.py:745</span></div></li>
-  <li><div class="t">goal 提醒</div><div class="d">工具集里有 <code>goal</code> 且满足触发条件时，追加 <code>reminders/goal_tracking.md</code>、<code>target:</code> 行和 <code>Recent focuses</code> 列表。 <span class="src">agent_loop.py:760</span></div></li>
-  <li><div class="t">合并 reminder</div><div class="d">协议纠错文本 <code>ctx.reminder</code> 与上面的文本用空行合成一条 system 消息，来源包括连错三次、报告缺失、混批拒绝等；干净的一轮响应被接受后清空。 <span class="src">openai_model.py:41</span></div></li>
+  <li><div class="t">渲染 core</div><div class="d"><code>Prompt.render(view)</code> 取 <code>system/core.md</code>，把 <code>{{cwd}}</code> 与 <code>{{date}}</code> 换成当前视图的值，每轮恒在。 <span class="src">agent_loop.py:737</span></div></li>
+  <li><div class="t">压缩事实</div><div class="d">最近一次压缩存在时追加 <code>system/compacted.md</code>。 <span class="src">agent_loop.py:739-741</span></div></li>
+  <li><div class="t">goal 提醒</div><div class="d">工具集里有 <code>goal</code> 且满足触发条件时，追加 <code>reminders/goal_tracking.md</code>、<code>target:</code> 行和 <code>Recent focuses</code> 列表。 <span class="src">agent_loop.py:742-762</span></div></li>
+  <li><div class="t">合并 reminder</div><div class="d">协议纠错文本 <code>ctx.reminder</code> 与上面的文本用空行合成一条 system 消息，来源包括空回复重问、目标开着扣住、工具连续失败等；干净的一轮响应被接受后清空。 <span class="src">openai_model.py:41</span></div></li>
   <li><div class="t">并行发工具描述</div><div class="d">每个工具的 <code>tools/</code> 推送描述编入 <code>tools[].function.description</code>，参数的 JSON schema 与它们在同一个数组里恒发。 <span class="src">history_messages.py:85</span></div></li>
 </ol>
 
@@ -696,7 +696,7 @@ A session is never handed instructions for a tool the provider was never told ab
 <p><strong>未改</strong>：<code>compaction/session_system</code> 与 <code>fallback_system</code> 各自重复着同一条写作规则，9 个 section 的定义同时写在两处，属单源化欠账；<code>compaction/session_system</code> 只在手动开启内部压缩会话时使用，生产默认的单发压缩走 <code>stage3_system</code> 与 <code>stage5_system</code> 这两份极短提示；<code>aoci.code.txt</code> 的条目仍指向已删除的 <code>DEFAULT_TEXT</code>、<code>HISTORY_COMPACTED_NOTE</code> 和旧路径 <code>skills/compaction_skill.md</code>，需要重跑一次索引。</p>
 
 <footer>
-  <p>渲染来源 <code>g1_prompt/prompt.py</code>，拼装 <code>g2_harness_runtime/agent_loop.py:743-770</code>，合并 <code>g1_model_request/openai_model.py:35</code>。本轮最新提交把完成判定改为 <code>finish_reason</code> 驱动，删掉独立 done 工具，<code>goal(action="done")</code> 收尾目标。</p>
+  <p>渲染来源 <code>g1_prompt/prompt.py</code>，拼装 <code>g2_harness_runtime/agent_loop.py:736-765</code>，合并 <code>g1_model_request/openai_model.py:41</code>。本轮最新提交把完成判定改为 <code>finish_reason</code> 驱动，删掉独立 done 工具，<code>goal(action="done")</code> 收尾目标。</p>
 </footer>
 
 </div>

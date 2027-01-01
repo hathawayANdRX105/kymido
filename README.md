@@ -11,7 +11,7 @@ kymido 是一个手机上的 harness 项目。你在手机上打开网页，就�
 | 层 | 模块 | 职责 |
 |----|------|------|
 | g0 | `src/g0_core/` | 基础设施与共享契约：`core.py`（错误码）、`config.py`、`db.py`、`dto.py`、`catalog_types.py`、`json_values.py`、`timestamps.py`、`secrets.py`、`row_values.py`、`text.py`、`migration.py`、`harness_types/`（Model/Tool/Record/Context/ModelFactory）与 `http/`（路由、鉴权中间件、错误信封、应用装配） |
-| g1 | `src/g1_prompt/` | 系统提示契约（默认文本、动态渲染）与面向模型的英文提示：`registry.py` 注册表 + `prompts/`（system / reminders / tools / compaction 四组 .md，i18n 模式，key=文件路径）+ `PromptCatalog` 的实现（g0 契约，由消费方注入） |
+| g1 | `src/g1_prompt/` | 系统提示契约（默认文本、动态渲染）与面向模型的英文提示：`registry.py` 注册表 + `prompts/`（system / reminders / tools / manuals / compaction 五组 .md，i18n 模式，key=文件路径）+ `PromptCatalog` 的实现（g0 契约，由消费方注入） |
 | g1 | `src/g1_harness_context/` | 上下文压缩五阶段（S0–S5） |
 | g1 | `src/g1_harness_storage/` | 会话存储（SQLite，schema v12，含 checkpoint / 分支 / 分叉 / 归档 / 声明分段 / 内部转录 / 结构化上下文 section） |
 | g1 | `src/g1_harness_tools/` | 内置工具：`read` / `write` / `grep` / `shell`、`goal` / `context` / `session_history` / `help`（描述由 `PromptCatalog` 构造注入，工具内不持有文本）；`PlatformProfile` / `UsagePreset` / 工具集构建 |

@@ -305,9 +305,9 @@ class GoalTool:
 
     # ---- 动作：target 的 set / update / cancel / show；focus 只有 focus_next ----
     def _action_set(self, args: dict[str, Any]) -> str:
-        """set：设主线目标；已有 active 目标时拒绝（先 cancel，或 done 结束会话）。"""
+        """set：设主线目标；已有 active 目标时拒绝（先 cancel，或 goal(action=\"done\") 收尾）。"""
         if self._active_goal() is not None:
-            raise ToolError("a target is already active. Cancel it first, or end the session with done")
+            raise ToolError("a target is already active. Cancel it first, or close it with goal(action=\"done\")")
         title = arg_string(args, "title")
         if not title:
             raise ToolError("set requires title")

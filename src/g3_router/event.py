@@ -44,8 +44,8 @@ def encode_event(value: dict[str, Any]) -> bytes:
 
 
 def tool_kind(name: str, arguments: str | None = None) -> str:
-    """工具名 → 展示类别（未知工具归为 other；done 归 completion）。"""
-    del arguments  # 只按工具名判：done 就是完成调用
+    """工具名 → 展示类别（未知工具归为 other；goal 归 other，收尾不是完成调用）。"""
+    del arguments  # 只按工具名判：完成由协议层 finish_reason 判定，没有完成工具
     return TOOL_KINDS.get(name, "other")
 
 

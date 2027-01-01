@@ -205,9 +205,6 @@ export function finishMessage(
 	const committed: ChatMessage['parts'] = deduped
 		.map((part) => {
 			if (part.type === 'tool') {
-				// 完成调用（done 工具）是终止回执，落盘 status 即使缺失也归一为 completed。
-				if (part.tool.kind === 'completion')
-					return { ...part, tool: { ...part.tool, status: 'completed' as const } }
 				return part.tool.status === 'running'
 					? { ...part, tool: { ...part.tool, status: 'failed' as const } }
 					: part

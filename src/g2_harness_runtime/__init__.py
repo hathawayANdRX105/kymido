@@ -9,7 +9,6 @@ from .completion import (
     ReplyVerdict,
     classify_reply,
     has_visible_text,
-    is_goal_close,
     prepare_tools,
 )
 from .reminders import (

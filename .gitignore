@@ -8,6 +8,9 @@ dist/
 logs/
 *.log
 .kymido/
+.kymido-v9-bak/
+.run/
+probe_tmp.txt
 .env
 .env.*
 !.env.example

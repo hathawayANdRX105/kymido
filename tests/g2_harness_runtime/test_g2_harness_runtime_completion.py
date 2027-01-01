@@ -5,12 +5,11 @@
 
 from __future__ import annotations
 
-from g0_core.harness_types.tool_contract import Call, Parameters, Risk
+from g0_core.harness_types.tool_contract import Parameters, Risk
 from g2_harness_runtime.completion import (
     ReplyVerdict,
     classify_reply,
     has_visible_text,
-    is_goal_close,
     prepare_tools,
 )
 from g1_harness_tools.assembly.builder import build as build_toolset
@@ -48,15 +47,6 @@ def test_classify_reply_empty_stop_is_not_a_reply() -> None:
     """stop + 不可见正文不是回复。"""
     assert classify_reply(False, "stop", "\n\n", False) is ReplyVerdict.EMPTY
     assert classify_reply(False, "stop", "", True) is ReplyVerdict.EMPTY
-
-
-def test_is_goal_close_only_accepts_goal_done() -> None:
-    """只有 goal(action="done") 是目标收尾。"""
-    assert is_goal_close(Call("c", "goal", '{"action":"done"}'))
-    assert not is_goal_close(Call("c", "goal", '{"action":"set","title":"x"}'))
-    assert not is_goal_close(Call("c", "goal", "not json"))
-    assert not is_goal_close(Call("c", "done", "{}"))
-    assert not is_goal_close(Call("c", "read", "{}"))
 
 
 def test_prepare_tools_keeps_the_table_unchanged() -> None:

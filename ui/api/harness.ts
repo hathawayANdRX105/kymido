@@ -8,7 +8,7 @@ import { clearSession, readAccessToken } from './client.js'
 /** 工具展示类别，真实身份始终由 name 保留。
  * kind 只决定图标等前端表现，不参与工具调用。
  */
-export type ChatToolKind = 'read' | 'search' | 'edit' | 'execute' | 'completion' | 'other'
+export type ChatToolKind = 'read' | 'search' | 'edit' | 'execute' | 'other'
 
 /**
  * 按语义区分 assistant 正文、推理、最终报告与工具过程。

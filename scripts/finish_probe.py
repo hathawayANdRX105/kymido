@@ -5,8 +5,8 @@
 2. stop 附带的文本是不是就是「最后的回复正文」？
 3. 工具列在请求里但从不被要求用时，会不会莫名发 tool_calls？
 
-直接打 /v1/chat/completions，不经 harness 循环——完成协议要等 done 改造，
-这里只要上游行为。多轮历史按 OpenAI 协议回放。
+直接打 /v1/chat/completions，不经 harness 循环——这里只要上游行为（完成协议已改
+由 finish_reason 判定，见 g2_harness_runtime/completion.py）。多轮历史按 OpenAI 协议回放。
 用法：EVAL_BASE_URL=... EVAL_API_KEY=... EVAL_MODEL=... python3 -B scripts/finish_probe.py
 """
 from __future__ import annotations
@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import tempfile
 import urllib.request
 from pathlib import Path
 
@@ -98,15 +99,16 @@ def scenario_tools_present():
 def scenario_tool_then_chat():
     """场景 C：先用一次工具，工具结果回传后要一句话总结——看 stop 文本与正文。"""
     print("\n== C: 一次工具调用后收尾")
-    Path("probe_tmp.txt").write_text("alpha\nbeta\ngamma\n", encoding="utf-8")
+    probe_tmp = Path(tempfile.gettempdir()) / "probe_tmp.txt"
+    probe_tmp.write_text("alpha\nbeta\ngamma\n", encoding="utf-8")
     history = [
         {"role": "system", "content": "You are a coding agent. Call tools when files matter, then give a final answer."},
-        {"role": "user", "content": "读一下 probe_tmp.txt 告诉我第二行是什么。"},
+        {"role": "user", "content": f"读一下 {probe_tmp} 告诉我第二行是什么。"},
     ]
     finish, content, calls = call(history, tools=READ_TOOL)
     show("1a 要调工具", finish, content, calls)
     history.append({"role": "assistant", "content": content or None,
-                    "tool_calls": [{"id": "t1", "type": "function", "function": {"name": "read", "arguments": json.dumps({"path": "probe_tmp.txt"})}}]})
+                    "tool_calls": [{"id": "t1", "type": "function", "function": {"name": "read", "arguments": json.dumps({"path": str(probe_tmp)})}}]})
     history.append({"role": "tool", "tool_call_id": "t1", "content": "file_hash: abc\nlines: 1-3/3\n1: alpha\n2: beta\n3: gamma\n"})
     finish, content, calls = call(history, tools=READ_TOOL)
     show("1b 工具结果后总结", finish, content, calls)

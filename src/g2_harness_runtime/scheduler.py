@@ -50,7 +50,7 @@ def build_default_toolset_spec(
     options: Options | None = None,
     records: Callable[[], list[Record]] | None = None,
 ) -> ToolsetSpec:
-    """默认工具集声明：goal 与 done 恒在（不声明门控）；session_history 由压缩状态解锁。
+    """默认工具集声明：goal 恒在（不声明门控）；session_history 由压缩状态解锁。
 
     静态工具由调用方在 run 时传入；spec 只带额外工具与门控规则。历史与分段
     读取都走 Storage（延迟求值，工具被调用时才读库）。goal 是双层任务声明
