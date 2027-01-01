@@ -112,10 +112,18 @@ public class MainActivity extends Activity {
             Button settings = new Button(this);
             settings.setText("模型设置");
             settings.setOnClickListener(v -> showUpstreamDialog());
-            buttons.addView(reload, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            buttons.addView(settings, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            Button shellBtn = new Button(this);
+            shellBtn.setText("测试 Shell");
+            shellBtn.setOnClickListener(v -> runShellProbe());
+            for (Button b : new Button[] { reload, settings, shellBtn }) {
+                buttons.addView(b,
+                        new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            }
             root.addView(statusView);
-            root.addView(logScroll);
+            // 关键：日志区必须有 height=0 + weight，否则 200 行日志把剩余高度全占掉，
+            // WebView(weight=1) 分到 0 高度 —— 屏幕上就是一片白。日志 1 份、WebView 5 份。
+            root.addView(logScroll, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
             root.addView(buttons);
             setContentView(root);
         } catch (Throwable error) {
@@ -150,6 +158,10 @@ public class MainActivity extends Activity {
             setStatus("解压前端资源…");
             int files = unpackWeb();
             stage("  前端资源 " + files + " 个文件 → files/web");
+
+            setStatus("解压运行时 rootfs…");
+            int rt = unpackRuntime();
+            stage("  运行时 rootfs " + rt + " 个文件 → files/runtime/rootfs");
 
             setStatus("加载 native 库…");
             stage("  即将 System.loadLibrary(\"kymido\") · nativeLibraryDir="
@@ -220,8 +232,18 @@ public class MainActivity extends Activity {
                 try {
                     if (webView == null) {
                         webView = new WebView(this);
+                        // chrome://inspect 能直接挂进来看白屏现场（release 也开：这是旁加载工具，没风险）。
+                        WebView.setWebContentsDebuggingEnabled(true);
                         webView.getSettings().setJavaScriptEnabled(true);
                         webView.getSettings().setDomStorageEnabled(true);
+                        // 前端 JS 报错直接进启动日志：白屏时不用猜，看 kymido-boot.log 就知道崩在哪。
+                        webView.addJavascriptInterface(new Object() {
+                            @SuppressWarnings("unused")
+                            @android.webkit.JavascriptInterface
+                            public void log(String message) {
+                                stage("JS " + message);
+                            }
+                        }, "Kymido");
                         // SPA 用 history.pushState 换路由，不能让它去申请文件访问。
                         webView.getSettings().setAllowFileAccess(false);
                         webView.getSettings().setAllowContentAccess(false);
@@ -230,8 +252,26 @@ public class MainActivity extends Activity {
                         webView.getSettings().setUseWideViewPort(false);
                         webView.setWebViewClient(new WebViewClient() {
                             @Override
+                            public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
+                                stage("阶段6 WebView 开始加载 " + url);
+                            }
+
+                            @Override
                             public void onPageFinished(WebView view, String url) {
                                 stage("阶段6 WebView 已加载 " + url);
+                                // 装 JS 错误转发（不改前端源码，运行时注入）。整段必须是一条语句。
+                                String bootJs =
+                                        "window.addEventListener('error',function(e){"
+                                        + "if(window.Kymido){Kymido.log('error: '+(e.message||'')+' @'"
+                                        + "+(e.filename||'')+':'+(e.lineno||''));}});"
+                                        + "window.addEventListener('unhandledrejection',function(e){"
+                                        + "if(window.Kymido){Kymido.log('rejection: '+String(e.reason));}});1";
+                                view.evaluateJavascript(bootJs, null);
+                                // 3 秒后检查挂载点：有 head 但没子节点 = Svelte 没跑起来（白屏根因）。
+                                view.postDelayed(() -> view.evaluateJavascript(
+                                        "(document.getElementById('app')||{}).childElementCount||0",
+                                        value -> stage("  前端挂载点子节点数=" + value
+                                                + ("0".equals(value) ? "（白屏：JS 没执行）" : ""))), 3000);
                             }
 
                             @Override
@@ -240,9 +280,17 @@ public class MainActivity extends Activity {
                                 stage("WebView 资源错误 " + request.getUrl() + "："
                                         + error.getDescription());
                             }
+
+                            @Override
+                            public void onReceivedHttpError(WebView view, android.webkit.WebResourceRequest request,
+                                                           android.webkit.WebResourceResponse errorResponse) {
+                                if (request.isForMainFrame()) {
+                                    stage("WebView 主帧 HTTP " + errorResponse.getStatusCode() + " " + request.getUrl());
+                                }
+                            }
                         });
                         root.addView(webView, new LinearLayout.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+                                ViewGroup.LayoutParams.MATCH_PARENT, 0, 5f));
                     }
                     webView.loadUrl(BASE_URL + "/");
                     stage("  请求 WebView 加载 " + BASE_URL + "/");
@@ -264,6 +312,159 @@ public class MainActivity extends Activity {
         File target = new File(getFilesDir(), "web");
         deleteTree(target);
         return copyTree("web", target);
+    }
+
+    /**
+     * 解压 assets/runtime/rootfs.tgz（Alpine + 基本 shell + apk + 常用工具，方案 A 的 rootfs）
+     * 到 files/runtime/rootfs。已有同版本时跳过（避免每次启动重解 19MB）。
+     * rootfs 由 proot 解释执行（jniLibs 里的 proot 可 exec，见 nativeLibraryDir），
+     * 不在私有目录 exec，不触 Android 10+ 的 W^X 限制。
+     */
+    private int unpackRuntime() throws IOException {
+        String[] entries = getAssets().list("runtime");
+        if (entries == null || entries.length == 0) {
+            stage("  警告：assets/runtime 为空（APK 没带 rootfs，shell 工具不可用）");
+            return 0;
+        }
+        File marker = new File(new File(getFilesDir(), "runtime"), "rootfs.ready");
+        File target = new File(marker.getParentFile(), "rootfs");
+        // 版本变了会重新解：assets/runtime/VERSION 是 CI 里跟着 rootfs 一起更新的。
+        String version = readAssetText("runtime/VERSION");
+        if (marker.exists() && version.equals(readTextFile(marker))) {
+            stage("  rootfs 已就绪（" + version.trim() + "），跳过解压");
+            return 0;
+        }
+        deleteTree(target);
+        deleteTree(marker);
+        int count = extractTgz("runtime/rootfs.tgz", target);
+        writeTextFile(marker, version);
+        stage("  rootfs 解压完成 " + count + " 个文件，版本 " + version.trim());
+        return count;
+    }
+
+    /** 解一个 .tgz（不引第三方库：tar + 两级 gzip，用 java.util.zip）。 */
+    private int extractTgz(String assetPath, File targetDir) throws IOException {
+        targetDir.mkdirs();
+        int count = 0;
+        try (InputStream raw = getAssets().open(assetPath);
+             java.util.zip.GZIPInputStream gz = new java.util.zip.GZIPInputStream(raw)) {
+            byte[] header = new byte[512];
+            byte[] longName = null; // GNU 'L' 长名载体的下一块内容（rootfs 里没有，但不认会错位）
+            while (readFully(gz, header)) {
+                String name = entryName(header);
+                if (name.isEmpty()) break; // 两个全零块 = 归档结束
+                char type = (char) (header[156] & 0xff);
+                long size = parseOctal(header, 124, 12);
+
+                // GNU 长名/长链接名载体：下一块是名字，本块 size 字节。
+                if (type == 'L' || type == 'K') {
+                    longName = readExactly(gz, size);
+                    continue;
+                }
+                if (longName != null) {
+                    name = new String(longName, java.nio.charset.StandardCharsets.UTF_8).replace("\0", "");
+                    longName = null;
+                }
+
+                File outFile = new File(targetDir, name);
+                if (!outFile.getCanonicalPath().startsWith(targetDir.getCanonicalPath())) {
+                    throw new IOException("归档条目逃出目标目录: " + name); // 防 path traversal
+                }
+
+                if (type == '5') {
+                    outFile.mkdirs();
+                } else if (type == '2') {
+                    // 符号链接：bin/sh -> busybox 这类。写成空文件会让 proot 没有 shell。
+                    int le = 0;
+                    while (le < 100 && header[157 + le] != 0) le++;
+                    String target = new String(header, 157, le, java.nio.charset.StandardCharsets.UTF_8);
+                    outFile.getParentFile().mkdirs();
+                    java.nio.file.Files.createSymbolicLink(
+                            outFile.toPath(), java.nio.file.Paths.get(target));
+                    count++;
+                } else if (type == '0' || type == '\0' || type == '\u0000') {
+                    outFile.getParentFile().mkdirs();
+                    byte[] data = readExactly(gz, size);
+                    try (FileOutputStream out = new FileOutputStream(outFile)) {
+                        out.write(data);
+                    }
+                    // 保可执行位（busybox/sh/apk 必须可 exec）。
+                    int mode = (int) parseOctal(header, 100, 8);
+                    if ((mode & 0111) != 0) outFile.setExecutable(true, false);
+                    count++;
+                } else {
+                    // 其他类型（硬链接 '1'、设备等）在 rootfs 里不该出现；出现就明确报，
+                    // 静默跳过会让符号链接悄悄变空文件（这正是要防的那类 bug）。
+                    throw new IOException("rootfs 里有未实现的 tar 条目类型 '" + type + "': " + name);
+                }
+                // tar 按 512 对齐；归档尾部的两个零块在下一轮 name.isEmpty() 时终止。
+            }
+        }
+        return count;
+    }
+
+    private static boolean readFully(InputStream in, byte[] buf) throws IOException {
+        int off = 0;
+        while (off < buf.length) {
+            int n = in.read(buf, off, buf.length - off);
+            if (n < 0) return off > 0;
+            off += n;
+        }
+        return true;
+    }
+
+    private static byte[] readExactly(InputStream in, long size) throws IOException {
+        byte[] out = new byte[(int) size];
+        int off = 0;
+        while (off < out.length) {
+            int n = in.read(out, off, out.length - off);
+            if (n < 0) throw new IOException("归档截断");
+            off += n;
+        }
+        return out;
+    }
+
+    private static String entryName(byte[] header) {
+        int end = 0;
+        while (end < 100 && header[end] != 0) end++;
+        if (end == 0) return "";
+        return new String(header, 0, end, java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    private static long parseOctal(byte[] b, int off, int len) {
+        long v = 0;
+        for (int i = 0; i < len; i++) {
+            byte c = b[off + i];
+            if (c < '0' || c > '7') break;
+            v = (v << 3) | (c - '0');
+        }
+        return v;
+    }
+
+    private String readAssetText(String path) {
+        try (InputStream in = getAssets().open(path)) {
+            return new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (IOException noVersion) {
+            return "";
+        }
+    }
+
+    private static String readTextFile(File f) {
+        try {
+            return new String(java.nio.file.Files.readAllBytes(f.toPath()),
+                    java.nio.charset.StandardCharsets.UTF_8);
+        } catch (IOException unreadable) {
+            return "";
+        }
+    }
+
+    private static void writeTextFile(File f, String text) {
+        try {
+            f.getParentFile().mkdirs();
+            java.nio.file.Files.write(f.toPath(), text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (IOException unwritable) {
+            // 版本标记写不上只会导致下次启动多解一次，不影响功能。
+        }
     }
 
     /**
@@ -396,6 +597,39 @@ public class MainActivity extends Activity {
                 })
                 .setNegativeButton("取消", null)
                 .show();
+    }
+
+    /** 方案 A 的 shell 探测：在后台线程里经 proot + Alpine 跑一条自检链，结果写进日志。 */
+    private void runShellProbe() {
+        stage("── 测试 Shell（proot + Alpine 19MB rootfs）──");
+        String notReady = RuntimeShell.ready(this);
+        if (notReady != null) {
+            stage("  未就绪：" + notReady);
+            return;
+        }
+        setStatus("Shell 自检中…");
+        new Thread(() -> {
+            String script =
+                    "set -e; "
+                    + "echo 1. shell: $(/bin/sh -c 'echo OK'); "
+                    + "echo 2. awk: $(awk 'BEGIN{print 6*7}'); "
+                    + "echo 3. grep: $(echo hello | grep -c hello); "
+                    + "echo 4. git: $(git --version); "
+                    + "echo 5. 目录: $(pwd)/$(ls | wc -l) 个文件; "
+                    + "echo 6. apk: $(apk info | wc -l) 个包; "
+                    + "echo ALL_DONE";
+            long t0 = System.currentTimeMillis();
+            RuntimeShell.Result r = RuntimeShell.run(this, script, 30_000);
+            long ms = System.currentTimeMillis() - t0;
+            stage("  退出码=" + r.exitCode + " 耗时=" + ms + "ms" + (r.timedOut ? "（超时）" : ""));
+            for (String line : r.output.split("\\n")) {
+                if (!line.trim().isEmpty()) stage("  | " + line);
+            }
+            boolean ok = r.output.contains("ALL_DONE") && r.exitCode == 0;
+            stage(ok ? "  ✓ Shell 链路通过（proot → Alpine → 工具可用）"
+                    : "  ✗ Shell 链路失败（看上面）");
+            setStatus(ok ? "Shell 就绪 · 19MB rootfs" : "Shell 自检失败（看日志）");
+        }, "kymido-shell-probe").start();
     }
 
     private void setStatus(String text) {

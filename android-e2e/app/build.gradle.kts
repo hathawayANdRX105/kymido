@@ -47,6 +47,15 @@ android {
         }
     }
 
+    packaging {
+        jniLibs {
+            // 方案 A 的命脉：.so 必须真的解压到 nativeLibraryDir（/data/app/.../lib/arm64），
+            // proot 才从那儿 exec（Android 10+ 唯一合法的 exec 位置）。默认（不压缩不解出）
+            // 时 .so 只是压缩条目，exec 会被 SELinux 拒（W^X）。
+            useLegacyPackaging = true
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

@@ -349,6 +349,15 @@ jobs:
           mkdir -p android-e2e/app/src/main/assets
           cp -R apps/mobile/web/dist android-e2e/app/src/main/assets/web
 
+      # 方案 A 运行时：Alpine rootfs（shell + apk + 工具）→ assets/runtime/rootfs.tgz，
+      # proot 三件套 → jniLibs（nativeLibraryDir 里 exec，Android 10+ 唯一合法位置）。
+      - name: Build runtime rootfs + proot jniLibs
+        run: |
+          set -euo pipefail
+          bash apps/blood/scripts/build-runtime-rootfs.sh \
+            android-e2e/app/src/main/assets/runtime \
+            android-e2e/app/src/main/jniLibs/arm64-v8a
+
       - name: Signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.KYMIDO_KEYSTORE_BASE64 }}

@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# 方案 A 的运行时打包（CI / linux-x86_64 一步到位）：
+#   1. pack_rootfs.py 下载并 sha256 校验 pinned 制品（Alpine minirootfs + proot 三件套）
+#   2. qemu-user-static + chroot 往 rootfs 里 apk add 工具（bash/git/ripgrep/curl/tar）
+#   3. 打成 assets/runtime/rootfs.tgz + assets/runtime/VERSION
+#   4. prepare_proot_jni.py 把 proot/loader/libtalloc/libandroid-shmem 放进 jniLibs/arm64-v8a
+#
+# qemu 只在构建期用；产物是普通 ELF，运行时由 jniLibs 的 proot 在手机上解释执行。
+# 预算：解压 ~19-24MB（超 24MB 退出 1，APK 里 assets 会顶爆）。
+#
+# 用法: build-runtime-rootfs.sh <assets-runtime-dir> <jniLibs-arm64-v8a-dir>
+set -euo pipefail
+
+ASSETS_OUT="${1:?用法: build-runtime-rootfs.sh <assets/runtime> <jniLibs/arm64-v8a>}"
+JNILIBS_OUT="${2:?缺少 jniLibs 输出目录}"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+WORK="${RUNNER_TEMP:-/tmp}/kymido-rootfs"
+mkdir -p "$WORK"
+
+echo "========== 1) 打基础 rootfs（Alpine + proot 三件套，3.8MB）=========="
+python3 "$HERE/pack_rootfs.py" --out "$WORK/base.tgz" --workdir "$WORK/dl"
+
+echo "========== 2) 解出来 + qemu chroot apk add 工具 =========="
+ROOTFS="$WORK/rootfs"
+rm -rf "$ROOTFS" && mkdir -p "$ROOTFS"
+tar -xzf "$WORK/base.tgz" -C "$ROOTFS"
+
+sudo apt-get install -y -qq qemu-user-static >/dev/null
+cp /usr/bin/qemu-aarch64-static "$ROOTFS/usr/bin/"
+
+# apk 要 DNS + 真实时区无关；bind 不了宿主 resolv 就写一份（构建期临时，打完删）。
+sudo cp /etc/resolv.conf "$ROOTFS/etc/resolv.conf"
+
+# busybox sh 没有 'command -v' 之外的复杂语法，直接跑 apk。
+# 这套是「基本 shell + 安装管理器 + harness 常用工具」的 19MB 版。
+sudo chroot "$ROOTFS" /sbin/apk update >/dev/null
+sudo chroot "$ROOTFS" /sbin/apk add --no-cache \
+    bash git ripgrep curl tar gzip less xz || {
+    echo "::error::apk add 失败（chroot/qemu 环境问题）"
+    exit 1
+}
+
+echo "--- 自检：工具在 guest 里跑得起来"
+sudo chroot "$ROOTFS" /bin/sh -c \
+    'export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+     echo "sh: $(/bin/sh -c echo OK)"
+     echo "git: $(git --version)"
+     echo "rg: $(rg --version | head -1)"
+     echo "apk: $(apk info | wc -l) 包"'
+
+# 构建残骸：qemu、resolv、apk 缓存、tmp —— 运行时全不需要。
+sudo rm -f "$ROOTFS/usr/bin/qemu-aarch64-static" "$ROOTFS/etc/resolv.conf"
+sudo rm -rf "$ROOTFS/var/cache/apk/"* "$ROOTFS/tmp/"* 2>/dev/null || true
+sudo chroot "$ROOTFS" /sbin/apk cache clean >/dev/null 2>&1 || true
+
+SIZE_MB=$(du -sm "$ROOTFS" | cut -f1)
+echo "========== rootfs 解压后 ${SIZE_MB}MB =========="
+if [ "$SIZE_MB" -gt 24 ]; then
+    echo "::error::rootfs 超预算：${SIZE_MB}MB > 24MB（删掉用不上的工具）"
+    exit 1
+fi
+
+echo "========== 3) 打 assets/runtime/rootfs.tgz =========="
+sudo chown -R "$(id -u):$(id -g)" "$ROOTFS"
+mkdir -p "$ASSETS_OUT"
+tar -czf "$ASSETS_OUT/rootfs.tgz" -C "$ROOTFS" .
+# VERSION：MainActivity 据此决定是否重解压（version 变了才解，避免每次启动重解 19MB）。
+date -u +%Y%m%d-%H%M%S > "$ASSETS_OUT/VERSION"
+ls -la "$ASSETS_OUT"
+echo "  rootfs.tgz $(du -h "$ASSETS_OUT/rootfs.tgz" | cut -f1)"
+
+echo "========== 4) proot 三件套 → jniLibs =========="
+python3 "$HERE/prepare_proot_jni.py" \
+    --debs-dir "$WORK/dl" \
+    --out "$JNILIBS_OUT"
+
+echo "========== 完成 =========="
