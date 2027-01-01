@@ -225,6 +225,7 @@ class CountingModel:
             "reminder_bytes": len(value.reminder.encode()) if value.reminder else 0,
             "calls": [c.name for c in response.tool_calls],
             "text": response.text,
+            "finish_reason": response.finish_reason,
         })
         return response
 
@@ -349,6 +350,13 @@ def run_task(task: Task, model_name: str, base_url: str, api_key: str) -> dict:
         preset = UsagePreset.initial(profile.os, profile.pwsh is not None)
         toolset = build_toolset(profile, preset, prompts=prompt_registry)
         tools: tuple[Tool, ...] = tuple(toolset.tools) + tuple(spec.extra_tools)
+        if os.environ.get("NO_DONE") == "1":
+            # 实验：屏蔽 done。注意 sent_tools 是 resolve_turn_tools(spec, tools, flags)
+            # 重新合并的（spec.extra_tools 又会把 done 加回来），所以 spec 也得改。
+            from dataclasses import replace as _dc_replace
+            spec = _dc_replace(spec, extra_tools=tuple(t for t in spec.extra_tools if t.name != "done"))
+            agent.toolset_spec = spec
+            tools = tuple(t for t in tools if t.name != "done")
         for tool in spec.extra_tools:
             if hasattr(tool, "bind"):
                 tool.bind(tools)

@@ -86,13 +86,19 @@ class Usage:
 
 @dataclass(frozen=True, slots=True)
 class Response:
-    """模型响应：正文、思维链、工具调用与上游用量。"""
+    """模型响应：正文、思维链、工具调用、上游用量与协议终态。"""
     text: str
     # 思维链（reasoning_content 或 reasoning）。只展示与落盘，不回传。
     reasoning: str | None = None
     tool_calls: tuple[ToolCall, ...] = ()
     # 上游报告的 token 用量；None 表示上游未提供，不能当零用量。
     usage: Usage | None = None
+    # 协议终态（已归一化）：stop = 模型自然结束、tool_calls = 调了工具、
+    # length = 被 max_tokens 截断、content_filter = 被过滤。解析层已保证
+    # 「tool_calls ⇔ 调用非空」，所以 stop 一定没有调用。None = 协议没给。
+    # 用途：区分「模型自己觉得答完了」与「等工具回来」——stop 带正文而不带
+    # report 是「提前返回 stop」的唯一信号，服务层看不到。
+    finish_reason: str | None = None
 
 
 # 上游失败分类。Agent 只对 transient 一组有界重试：
