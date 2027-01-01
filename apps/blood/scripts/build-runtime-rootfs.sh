@@ -110,6 +110,10 @@ sudo rm -f "$ROOTFS/usr/bin/qemu-aarch64-static" "$ROOTFS/etc/resolv.conf"
 sudo rm -rf "$ROOTFS/var/cache/apk/"* "$ROOTFS/tmp/"* 2>/dev/null || true
 sudo chroot "$ROOTFS" /sbin/apk cache clean >/dev/null 2>&1 || true
 
+echo "--- 大头在哪（决定删什么）"
+sudo du -x --max-depth=2 "$ROOTFS" 2>/dev/null | sort -rn | head -16
+sudo find "$ROOTFS" -type f -size +300k -printf '%s %p\n' 2>/dev/null | sort -rn | head -16
+
 SIZE_MB=$(du -sm "$ROOTFS" | cut -f1)
 echo "========== rootfs 解压后 ${SIZE_MB}MB =========="
 if [ "$SIZE_MB" -gt 24 ]; then
