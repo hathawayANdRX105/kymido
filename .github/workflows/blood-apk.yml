@@ -217,6 +217,10 @@ jobs:
       # prompt 端点的 NDJSON 形状：逐行都是合法 JSON，且以 done 收尾
       - name: Prompt NDJSON self-check (host)
         working-directory: apps/blood
+        env:
+          KYMIDO_UPSTREAM_KEY: ${{ secrets.HSCNE_API_KEY }}
+          KYMIDO_UPSTREAM_URL: https://api.hcnsec.cn
+          KYMIDO_UPSTREAM_MODEL: auto
         run: |
           set -euo pipefail
           if [ -z "${KYMIDO_UPSTREAM_KEY:-}" ]; then
@@ -232,22 +236,48 @@ jobs:
           done
           SID=$(curl -fsS -X POST -d '{"cwd":"/tmp"}' http://127.0.0.1:3123/api/harness/session | python3 -c 'import json,sys; print(json.load(sys.stdin)["session_id"])')
           echo "session: $SID"
-          curl -fsS -X POST -d "{\"session_id\":\"$SID\",\"text\":\"hi\"}" \
-            http://127.0.0.1:3123/api/harness/prompt > /tmp/ndjson.txt
+          # 逐行读（无缓冲），记录每行的到达时刻：真流式的 text 应该早于 done 很多。
+          python3 - "$SID" > /tmp/ndjson_shape.txt <<'PY'
+          import json, sys, time, urllib.request
+          sid = sys.argv[1]
+          body = json.dumps({"session_id": sid, "text": "数到五，每个数字一行"}).encode()
+          req = urllib.request.Request("http://127.0.0.1:3123/api/harness/prompt", data=body,
+                                       headers={"Content-Type": "application/json"})
+          t0 = time.monotonic()
+          events = []
+          resp = urllib.request.urlopen(req, timeout=180)
+          while True:
+              raw = resp.readline()
+              if not raw:
+                  break
+              line = raw.decode("utf-8", "replace").strip()
+              if not line:
+                  continue
+              ev = json.loads(line)
+              events.append((round(time.monotonic() - t0, 3), ev))
+          kinds = [e["type"] for _, e in events]
+          print("events:", kinds)
+          print("arrival:", [t for t, _ in events])
+          assert kinds[0] == "response_start", kinds
+          assert kinds[-1] == "done", kinds
+          assert "text" in kinds, kinds
+          # 真流式：至少有一条 text 在 done 之前很早就到了（不是攒到最后一起吐）
+          text_times = [t for t, e in events if e["type"] == "text"]
+          done_time = [t for t, e in events if e["type"] == "done"][-1]
+          if len(text_times) >= 2:
+              spread = done_time - text_times[0]
+              print(f"首条 text 到 done 的间隔 {spread:.3f}s")
+              assert spread > 0.05, f"text 与 done 同时到达（{spread}s），看起来不是流式"
+          joined = "".join(e["text"] for _, e in events if e["type"] == "text")
+          final = [e["text"] for _, e in events if e["type"] == "final"]
+          assert final, "没有 final 事件"
+          assert final[0] == joined, f"final 与 text 拼接不一致: {final[0]!r} vs {joined!r}"
+          assert events[-1][1]["stop_reason"] == "end_turn", events[-1]
+          print(f"NDJSON {len(events)} 行，真流式通过")
+          PY
+          cat /tmp/ndjson_shape.txt
           kill $SERVER 2>/dev/null || true
           wait $SERVER 2>/dev/null || true
-          python3 - <<'PY'
-          import json, pathlib, sys
-          lines = [l for l in pathlib.Path('/tmp/ndjson.txt').read_text().splitlines() if l.strip()]
-          assert lines, 'NDJSON 是空的'
-          kinds = []
-          for line in lines:
-              kinds.append(json.loads(line)['type'])
-          assert kinds[0] == 'response_start', kinds
-          assert kinds[-1] == 'done', kinds
-          assert 'text' in kinds, kinds
-          print(f'NDJSON {len(lines)} 行，事件顺序 {kinds}')
-          PY
 
       # JNI 签名对账：Blood 的 @export 按 C ABI 展开参数，而 Java 的 native 方法按 JNI
       # 传参。两边参数个数不一致时运行时必崩，且只在真机上暴露。这里静态对账。
