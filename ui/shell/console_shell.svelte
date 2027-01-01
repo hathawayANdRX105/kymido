@@ -676,18 +676,18 @@
 		position: absolute;
 		inset-inline: 0;
 		top: 0;
-		height: calc(100% + 0.75rem);
+		height: calc(100% + 0.25rem);
 		pointer-events: none;
 		background-image: linear-gradient(
 			to bottom,
-			color-mix(in srgb, var(--background) 92%, transparent) 0%,
-			color-mix(in srgb, var(--background) 70%, transparent) 52%,
-			transparent 100%
+			color-mix(in srgb, var(--background) 94%, transparent) 0%,
+			color-mix(in srgb, var(--background) 72%, transparent) 42%,
+			transparent 82%
 		);
 		-webkit-backdrop-filter: blur(12px) saturate(120%);
 		backdrop-filter: blur(12px) saturate(120%);
-		-webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 45%, transparent 100%);
-		mask-image: linear-gradient(to bottom, #000 0%, #000 45%, transparent 100%);
+		-webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 30%, transparent 78%);
+		mask-image: linear-gradient(to bottom, #000 0%, #000 30%, transparent 78%);
 	}
 	/* 页面声明标题时不再是「实心条 + 分隔线」：只把渐隐带压深一档，
 	 * 保证标题可读，边界仍旧不存在。 */
@@ -695,8 +695,8 @@
 		background-image: linear-gradient(
 			to bottom,
 			color-mix(in srgb, var(--background) 96%, transparent) 0%,
-			color-mix(in srgb, var(--background) 74%, transparent) 50%,
-			transparent 100%
+			color-mix(in srgb, var(--background) 76%, transparent) 44%,
+			transparent 82%
 		);
 	}
 	/* 页面声明 leading 内容（如目录选择器）时顶栏扩成两行：标题一行、入口一行。

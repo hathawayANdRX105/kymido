@@ -195,8 +195,8 @@
 		background-image: linear-gradient(
 			to bottom,
 			color-mix(in srgb, var(--background) 96%, transparent) 0%,
-			color-mix(in srgb, var(--background) 74%, transparent) 52%,
-			transparent 100%
+			color-mix(in srgb, var(--background) 76%, transparent) 44%,
+			transparent 82%
 		);
 		border-bottom: 0;
 		pointer-events: none;
