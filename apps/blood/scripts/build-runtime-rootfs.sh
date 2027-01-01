@@ -81,9 +81,13 @@ sudo cp /etc/resolv.conf "$ROOTFS/etc/resolv.conf"
 # 「基本 shell + 安装管理器 + 工具」19MB 版的清单：只加 busybox 没有的：
 #   bash（git hook / 复杂脚本的 shell）、git（VCS）、ripgrep（搜索）。
 # curl/tar/gzip/sed/awk/find 都由 busybox 顶（busybox wget 出站），实测能压到 ~20MB。
+# 只装 git + ripgrep：bash 不装（Alpine 默认 /bin/sh 就是 busybox sh，git 不硬依赖 bash；
+# bash+readline+ncurses 合计 1.6MB，普通脚本用 busybox sh 跑得动）。
+# 体积纪律：装前先想 apk 的硬依赖链（git → libcurl → nghttp2/brotli/zstd/idn2/unistring ≈ 6MB
+# 是省不掉的，除非放弃本地 git；curl/psl 可选依赖 apk 不会自动拉）。
 sudo chroot "$ROOTFS" /sbin/apk update >/dev/null
-sudo chroot "$ROOTFS" /sbin/apk add --no-cache \
-    bash git ripgrep || {
+sudo chroot "$ROOTFS" /sbin/apk add --no-cache --no-scripts \
+    git ripgrep || {
     echo "::error::apk add 失败（chroot/qemu 环境问题）"
     exit 1
 }
@@ -104,6 +108,10 @@ sudo rm -rf "$ROOTFS/usr/share/doc" "$ROOTFS/usr/share/man" "$ROOTFS/usr/share/i
            "$ROOTFS/usr/share/vim" "$ROOTFS/var/cache/apk"/* "$ROOTFS/tmp/"* 2>/dev/null || true
 sudo find "$ROOTFS/usr" -name "*.a" -delete 2>/dev/null || true
 sudo find "$ROOTFS/usr" -name "*.la" -delete 2>/dev/null || true
+
+# bash 族：用 busybox sh 顶（git 不硬依赖 bash）。没装就不会有，兜底删一次。
+sudo apk --root "$ROOTFS" del --no-scripts bash 2>/dev/null || true
+sudo rm -f "$ROOTFS/bin/bash" "$ROOTFS/usr/bin/bash" 2>/dev/null || true
 
 # git 的网络传输件：harness 只跑本地仓库（clone 走 apk/宿主），这三件 2.5MB 纯负重。
 sudo rm -f "$ROOTFS/usr/libexec/git-core/git-http-push" \
@@ -150,7 +158,11 @@ tar -czf "$ASSETS_OUT/rootfs.tgz" -C "$ROOTFS" .
 # VERSION：MainActivity 据此决定是否重解压（version 变了才解，避免每次启动重解 19MB）。
 date -u +%Y%m%d-%H%M%S > "$ASSETS_OUT/VERSION"
 ls -la "$ASSETS_OUT"
-echo "  rootfs.tgz $(du -h "$ASSETS_OUT/rootfs.tgz" | cut -f1)"
+TGZ_KB=$(du -k "$ASSETS_OUT/rootfs.tgz" | cut -f1)
+echo "========== 体积账（用户装机看到的） =========="
+echo "  APK 下载增量 ≈ rootfs.tgz  = ${TGZ_KB} KB ≈ $(( (TGZ_KB + 512) / 1024 ))MB（assets 再被 APK 压一层，tgz 是 gzip 几乎无收益）"
+echo "  安装后 data 占用 = ${SIZE_MB}MB（files/runtime/rootfs 解压后）"
+echo "  proot jniLibs ≈ 378KB（随 .so 装进 /data/app，不算私有 data）"
 
 echo "========== 4) proot 三件套 → jniLibs =========="
 python3 "$HERE/prepare_proot_jni.py" \
