@@ -97,8 +97,14 @@
      2 聚焦：深色 line-hover 环 + 慢速 beam + 阴影；浅色无可见环，composer-focus-shadow + 慢速彩虹 beam。
      3 运行：深色 line-focus 环 + 快速 beam + 阴影；浅色无可见环，composer-running-shadow + 快速彩虹 beam。
      浅色阴影从默认到运行逐级变浅变大且整体保持轻量，上/左/右轻微扩散、下方最多；
-     背景与边框环都画在 beam wrapper 上，避免 2px 缩进或接缝。 -->
-<ComposerBeam {running} {focused} class="composer-beam rounded-2xl bg-card/80 backdrop-blur-xl {beamStateClass}">
+     背景与边框环都画在 beam wrapper 上，避免 2px 缩进或接缝。
+     玻璃质感：半透明底 + backdrop blur，再由 .composer-glass 的渐变与上缘
+     高光补出「一片磨砂玻璃」，而不是实心卡片。 -->
+<ComposerBeam
+	{running}
+	{focused}
+	class="composer-beam composer-glass rounded-2xl bg-card/55 backdrop-blur-xl {beamStateClass}"
+>
 	<div class="composer flex flex-col rounded-2xl">
 		{#if topbar}
 			<div class="flex min-w-0 flex-wrap items-center gap-1.5 px-2.5 pt-2">
@@ -164,6 +170,21 @@
 </ComposerBeam>
 
 <style>
+
+	/* 玻璃表面：半透明卡片底上叠一层极淡的自上而下高光，
+	   让模糊过的背景透出来，同时保持内容可读。
+	   class 由父层以 prop 传入（不经 Svelte 作用域），因此写成 :global。
+	   不写 will-change —— 会新建 backdrop root 让自身的 backdrop-filter 失效。 */
+	:global(.composer-glass) {
+		position: relative;
+		background-image: linear-gradient(
+			to bottom,
+			color-mix(in srgb, var(--foreground) 6%, transparent) 0%,
+			transparent 38%
+		);
+		-webkit-backdrop-filter: blur(22px) saturate(160%);
+		backdrop-filter: blur(22px) saturate(160%);
+	}
 
 	.composer {
 		position: relative;

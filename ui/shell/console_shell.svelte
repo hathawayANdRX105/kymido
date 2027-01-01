@@ -63,7 +63,9 @@
 		chrome.enabled = isMobile
 	})
 	const headerVisible = $derived(chrome.visible)
-	const headerPresence = $derived(chrome.presence)
+	// 顶栏只做颜色渐隐，不再整块淡出：整体 opacity 会连按钮一起变淡，
+	// 让标题与导航入口看起来像被“挡住”。真正的让位交给底下的渐隐带。
+	const headerVeil = $derived(chrome.presence.current)
 
 	let sidebarOpen = $state(true)
 	// 移动端分支仍需要侧边栏上下文供 kit 菜单按钮使用；
@@ -425,7 +427,7 @@
 						(showItemTitle || $pageHeader) && 'item-title-header',
 						$pageHeader?.leading && 'two-row',
 					)}
-					style:opacity={headerPresence.current}
+					style:--header-veil={headerVeil}
 					inert={!headerVisible || undefined}
 					aria-hidden={!headerVisible}
 				>
@@ -670,7 +672,9 @@
 		background-color: transparent;
 		pointer-events: none;
 	}
-	/* 渐隐带只比标题高一点点：色块窄，遮挡范围小，中段保持完全通透。 */
+	/* 渐隐带只比标题高一点点：色块窄，遮挡范围小，中段保持完全通透。
+	 * 让位时只淡这条带子的 opacity（--header-veil），标题与按钮本身
+	 * 不动、不变淡——它们是浮层里唯一可点的内容。 */
 	.site-header::before {
 		content: '';
 		position: absolute;
@@ -678,6 +682,7 @@
 		top: 0;
 		height: calc(100% + 0.25rem);
 		pointer-events: none;
+		opacity: var(--header-veil, 1);
 		background-image: linear-gradient(
 			to bottom,
 			color-mix(in srgb, var(--background) 94%, transparent) 0%,
@@ -688,6 +693,7 @@
 		backdrop-filter: blur(12px) saturate(120%);
 		-webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 30%, transparent 78%);
 		mask-image: linear-gradient(to bottom, #000 0%, #000 30%, transparent 78%);
+		transition: opacity 160ms ease-out;
 	}
 	/* 页面声明标题时不再是「实心条 + 分隔线」：只把渐隐带压深一档，
 	 * 保证标题可读，边界仍旧不存在。 */
@@ -698,6 +704,9 @@
 			color-mix(in srgb, var(--background) 76%, transparent) 44%,
 			transparent 82%
 		);
+	}
+	.site-header > :global(*) {
+		pointer-events: auto;
 	}
 	/* 页面声明 leading 内容（如目录选择器）时顶栏扩成两行：标题一行、入口一行。
 	 * 高度与滚动区让位都走同一变量，过渡时不会露缝。 */

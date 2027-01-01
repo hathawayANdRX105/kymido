@@ -322,8 +322,13 @@
 		<Button
 			variant="outline"
 			size="icon"
-			class="pointer-events-auto size-8 rounded-full border-border/70 bg-background/90 text-muted-foreground shadow-lg backdrop-blur hover:text-foreground"
-			onclick={() => mainPaneScroll.scrollToBottom()}
+			class="anchor-button pointer-events-auto size-8 rounded-lg border-border/70 bg-background/85 text-muted-foreground shadow-lg backdrop-blur hover:text-foreground"
+			onclick={(event) => {
+				// 点完就把焦点交回去：否则按钮会一直挂着 focus-visible 环，
+				// 之后滑动页面看起来像“按钮被按住不放”。
+				event.currentTarget.blur()
+				mainPaneScroll.scrollToBottom()
+			}}
 			tabindex={chrome.anchorVisible ? undefined : -1}
 			aria-label={t('chat.scroll_to_bottom')}
 			title={t('chat.scroll_to_bottom')}
@@ -387,6 +392,8 @@
 		pointer-events: none;
 		transition: opacity 120ms ease-out;
 	}
+	/* 锚点按钮：圆角与输入区同档（rounded-lg），点完由 onclick 主动失焦，
+	   因此滑动页面时不会再挂着 focus 环。键盘用户仍走 :focus-visible。 */
 	.chat-composer-footer {
 		/* 外层只是定位容器，不加高度与裁切：贴底与滚动高度由占位 spacer 决定，
 		   输入区自己不改变 scrollHeight，收起时也不会把任何尺寸反馈回测量。 */
@@ -420,12 +427,13 @@
 		overflow: hidden;
 	}
 	/* 让位只动内层：transform 走合成层，不触发重排；外层高度不变，
-	   因此对话区底边与“是否贴底”的判断都不随收起而跳动。 */
+	   因此对话区底边与“是否贴底”的判断都不随收起而跳动。
+	   这里刻意不写 will-change：它会新建 backdrop root，让 composer 自己的
+	   backdrop-filter 只看到这层空壳、模糊到空气上（玻璃效果因此失效）。 */
 	.chat-composer-track {
 		transition:
 			opacity 120ms ease-out,
 			transform 240ms cubic-bezier(0.32, 0.72, 0, 1);
-		will-change: opacity, transform;
 	}
 	/* 只有输入区外框本身可点（里面的输入框、按钮随之继承）；透明包裹层
 	   保持穿透，不再当蒙版挡住背后会话里的按钮。排队行、错误条等

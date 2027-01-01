@@ -581,7 +581,8 @@
 		inset: 0;
 		z-index: 39;
 		pointer-events: none;
-		will-change: opacity, transform;
+		/* 不写 will-change：opacity 动画本身已经会合成这一层，多写一句只会
+		   提前建出 backdrop root，让 dock 里依赖背景模糊的表面看不到背后内容。 */
 	}
 	:global(.dock-swap) {
 		position: fixed;
