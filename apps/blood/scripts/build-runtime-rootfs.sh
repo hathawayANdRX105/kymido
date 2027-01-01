@@ -105,6 +105,28 @@ sudo rm -rf "$ROOTFS/usr/share/doc" "$ROOTFS/usr/share/man" "$ROOTFS/usr/share/i
 sudo find "$ROOTFS/usr" -name "*.a" -delete 2>/dev/null || true
 sudo find "$ROOTFS/usr" -name "*.la" -delete 2>/dev/null || true
 
+# git 的网络传输件：harness 只跑本地仓库（clone 走 apk/宿主），这三件 2.5MB 纯负重。
+sudo rm -f "$ROOTFS/usr/libexec/git-core/git-http-push" \
+           "$ROOTFS/usr/libexec/git-core/git-http-fetch" \
+           "$ROOTFS/usr/libexec/git-core/git-remote-http" \
+           "$ROOTFS/usr/libexec/git-core/git-sh-i18n--envsubst" \
+           "$ROOTFS/usr/bin/git-shell" 2>/dev/null || true
+
+# strip 全部 ELF（git 3MB / rg 3.1MB 的符号表占 30-40%）。用 runner 自带 NDK 的 llvm-strip。
+STRIP_BIN=""
+for cand in "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" \
+            "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"; do
+    [ -x "$cand" ] && STRIP_BIN="$cand" && break
+done
+if [ -n "$STRIP_BIN" ]; then
+    echo "--- strip: $STRIP_BIN"
+    sudo find "$ROOTFS" -type f -perm -u+x -exec file {} \; 2>/dev/null \
+      | grep -F "ELF 64-bit LSB" | cut -d: -f1 \
+      | xargs -r -I{} sudo "$STRIP_BIN" --strip-unneeded {} 2>/dev/null || true
+else
+    echo "::warning::没有 llvm-strip，跳过 strip"
+fi
+
 # 构建残骸：qemu、resolv、apk 缓存、tmp —— 运行时全不需要。
 sudo rm -f "$ROOTFS/usr/bin/qemu-aarch64-static" "$ROOTFS/etc/resolv.conf"
 sudo rm -rf "$ROOTFS/var/cache/apk/"* "$ROOTFS/tmp/"* 2>/dev/null || true
