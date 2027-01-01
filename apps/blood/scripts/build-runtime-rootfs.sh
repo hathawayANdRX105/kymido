@@ -25,8 +25,21 @@ ROOTFS="$WORK/rootfs"
 rm -rf "$ROOTFS" && mkdir -p "$ROOTFS"
 tar -xzf "$WORK/base.tgz" -C "$ROOTFS"
 
+# 新 runner 的 apt 索引可能过期，先 update（qemu-user-static 在 universe）。
+sudo apt-get update -qq >/dev/null
 sudo apt-get install -y -qq qemu-user-static >/dev/null
 cp /usr/bin/qemu-aarch64-static "$ROOTFS/usr/bin/"
+# binfmt_misc 必须在：chroot 里的 aarch64 ELF 要靠它转交 qemu。
+if ! ls /proc/sys/fs/binfmt_misc/qemu-aarch64 >/dev/null 2>&1; then
+    sudo systemctl restart systemd-binfmt 2>/dev/null || sudo service binfmt-support restart 2>/dev/null || true
+    sleep 2
+fi
+ls /proc/sys/fs/binfmt_misc/ | grep -q qemu-aarch64 || {
+    echo "::error::qemu-aarch64 binfmt 不可用（chroot 会 exec format error）"
+    ls /proc/sys/fs/binfmt_misc/ || true
+    exit 1
+}
+echo "  ✓ qemu-aarch64 binfmt 已注册"
 
 # apk 要 DNS + 真实时区无关；bind 不了宿主 resolv 就写一份（构建期临时，打完删）。
 sudo cp /etc/resolv.conf "$ROOTFS/etc/resolv.conf"
