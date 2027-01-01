@@ -46,12 +46,15 @@ priv fn probe(url: str) -> ProbeReport needs { http.Client } {
     }
 
     let len: u64 = resp.body.len()
-    let healthy: bool = resp.status >= 200u16 && resp.status < 300u16
+    // 自检目的是「TLS + HTTP 出站通」：拿到任何 HTTP 响应（包括 403/429/503）就证明
+    // DNS、TLS 握手、请求、响应整条链都通了——4xx/5xx 是上游限流策略，不是我们的故障。
+    // （之前判 2xx，GitHub zen 对 runner IP 限流回 403 就误报。）
+    let healthy: bool = resp.status > 0u16 && resp.status < 600u16
     ProbeReport {
         ok: healthy,
         status: resp.status,
         bytes: len,
-        detail: if healthy { "HTTPS 出站正常".clone() } else { "HTTP 状态异常".clone() },
+        detail: if healthy { "HTTPS 出站正常（拿到 HTTP 响应）".clone() } else { "HTTP 状态异常".clone() },
     }
 }
 
