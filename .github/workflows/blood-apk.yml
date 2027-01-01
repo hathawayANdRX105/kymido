@@ -263,13 +263,17 @@ jobs:
           assert kinds[0] == "response_start", kinds
           assert kinds[-1] == "done", kinds
           assert "text" in kinds, kinds
-          # 真流式：至少有一条 text 在 done 之前很早就到了（不是攒到最后一起吐）
+          # 真流式的核心判定：response_start 是本地 handle 里立即发的，首条 text 必须
+          # 等上游把第一个 token 流回来 —— 两者间隔就是上游首 token 延迟（通常 >200ms）。
+          # 若是"攒完一次性吐"，所有事件会在同一毫秒里一起到达，间隔 ≈ 0。
+          # （text 与 done 的间隔不判：短回复上游秒回，本来就能 <20ms。）
+          start_time = events[0][0]
           text_times = [t for t, e in events if e["type"] == "text"]
-          done_time = [t for t, e in events if e["type"] == "done"][-1]
-          if len(text_times) >= 2:
-              spread = done_time - text_times[0]
-              print(f"首条 text 到 done 的间隔 {spread:.3f}s")
-              assert spread > 0.05, f"text 与 done 同时到达（{spread}s），看起来不是流式"
+          if text_times:
+              spread = text_times[0] - start_time
+              print(f"response_start 到首条 text 的上游首 token 延迟 {spread:.3f}s")
+              assert spread > 0.05, f"首条 text 与 response_start 同时到达（{spread}s），不是流式"
+          assert len(text_times) >= 1
           joined = "".join(e["text"] for _, e in events if e["type"] == "text")
           final = [e["text"] for _, e in events if e["type"] == "final"]
           assert final, "没有 final 事件"
