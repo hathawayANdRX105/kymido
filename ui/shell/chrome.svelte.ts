@@ -17,7 +17,7 @@ import { type ScrollIntent, scrollPresence } from '$helper/scroll_intent.svelte.
 export type ChromeHoldReason = 'composer-focus' | 'composer-error' | 'composer-queue'
 
 export class ChromeState {
-	/** 外壳主面板的滚动意图（与页面读到的是同一个实例）。 */
+	/** 外壳主面板的滚动意图（与页面读到的是同一个实例）；业务组件只读派生结论，不直接改它。 */
 	readonly intent: ScrollIntent
 	/** 是否启用滚动让位：由外壳注入窄屏判定，桌面恒为 false。 */
 	readonly #isEnabled: () => boolean
