@@ -282,16 +282,18 @@ jobs:
           assert kinds[0] == "response_start", kinds
           assert kinds[-1] == "done", kinds
           assert "text" in kinds, kinds
-          # 真流式的核心判定：response_start 是本地 handle 里立即发的，首条 text 必须
-          # 等上游把第一个 token 流回来 —— 两者间隔就是上游首 token 延迟（通常 >200ms）。
-          # 若是"攒完一次性吐"，所有事件会在同一毫秒里一起到达，间隔 ≈ 0。
-          # （text 与 done 的间隔不判：短回复上游秒回，本来就能 <20ms。）
+          # 真流式的结构判定（对上游快慢不敏感）：
+          #   - 真流式：事件在生成期间陆续到达 → 整体到达跨度（span）必然是几十~几千 ms
+          #   - 攒完一次性吐：所有行进同一个 socket 缓冲，Python 一次读完 → span ≈ 0（<5ms）
+          # 所以判 span >= 0.02，而不是判某个固定"首 token 延迟"阈值——
+          # 后者对上游缓存/快慢敏感（今天 49ms 就过，昨天 700ms，误报过一次）。
           start_time = events[0][0]
+          span = events[-1][0] - start_time
           text_times = [t for t, e in events if e["type"] == "text"]
           if text_times:
-              spread = text_times[0] - start_time
-              print(f"response_start 到首条 text 的上游首 token 延迟 {spread:.3f}s")
-              assert spread > 0.05, f"首条 text 与 response_start 同时到达（{spread}s），不是流式"
+              print(f"首条 text 的上游首 token 延迟 {text_times[0] - start_time:.3f}s")
+          print(f"事件整体到达跨度 span={span:.3f}s（<0.02 视为一次性吐）")
+          assert span >= 0.02, f"所有事件在 {span*1000:.1f}ms 内一起到达，是缓冲后一次性吐，不是流式"
           assert len(text_times) >= 1
           joined = "".join(e["text"] for _, e in events if e["type"] == "text")
           final = [e["text"] for _, e in events if e["type"] == "final"]
