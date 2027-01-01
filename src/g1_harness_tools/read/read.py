@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 
+from g0_core.harness_types.prompt_contract import PromptCatalog
 from g0_core.harness_types.tool_contract import (
     Call,
     Env,
@@ -19,19 +20,6 @@ from ..common.results import make_result
 from . import file_version, line_range, stream
 from .file_version import FileError
 
-TOOL_DESCRIPTION = (
-    "Read a text file or selected lines. Use grep to find an unknown path or line, then read "
-    "the surrounding text. Example: {\"path\":\"src/config.py\"} reads the whole file. "
-    "{\"path\":\"src/config.py\",\"offset\":24,\"limit\":8} reads lines 24 through 31. "
-    "Results include original line numbers and file_hash for write.expected_hash. If next_offset "
-    "appears, continue from it. For a bounded request, subtract returned lines from the requested "
-    "count. To continue through EOF, use TOTAL-next_offset+1 from the read result as limit. "
-    "Omit both range fields "
-    "to read the whole file. With offset set, limit defaults to 1. A limit requires "
-    "offset, and a count extending past EOF reads through EOF. Empty files are readable. If the file "
-    "is binary, over 512 MiB, or has a line too large to return, use bash with a targeted command. "
-    "If the file changes before an edit, read it again."
-)
 
 PARAMETERS = Parameters(
     properties=(
@@ -58,9 +46,17 @@ PARAMETERS = Parameters(
 class ReadTool:
     """read 工具实现：输出文件版本（file_hash）与带行号的文本块。"""
     name = "read"
-    description = TOOL_DESCRIPTION
     risk = Risk.READ
     parameters = PARAMETERS
+
+    def __init__(self, *, prompts: PromptCatalog) -> None:
+        """`prompts` 是构造时注入的提示目录（消费端装配时传入，见 PromptCatalog）。"""
+        self._prompts = prompts
+
+    @property
+    def description(self) -> str:
+        """工具描述（构造注入的 catalog，prompts/tools/read.md，取用时读、reload 生效）。"""
+        return self._prompts.text("tools/read")
 
     def invoke(self, call: Call, env: Env) -> Result:
         """执行 read：成功返回 file_hash + 分页正文，失败返回稳定错误文本。"""
@@ -159,4 +155,4 @@ def _read_all(fd: int, size: int) -> bytes:
     return b"".join(chunks)
 
 
-tool = ReadTool()
+# 单例已删除：描述由消费端注入的 PromptCatalog 提供（见 assembly.builder）。

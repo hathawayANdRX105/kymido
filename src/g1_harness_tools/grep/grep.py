@@ -38,31 +38,13 @@ from g0_core.harness_types.tool_contract import (
     Result,
     Risk,
 )
+from g0_core.harness_types.prompt_contract import PromptCatalog
 
 from ..common.args import arg_boolean, arg_integer, arg_string
 from ..common.paths import OutsideCwd, resolve_in_cwd
+from g0_core.harness_types.prompt_contract import PromptCatalog
 from ..common.results import make_result
 
-TOOL_DESCRIPTION = (
-    "Search file contents to locate symbols, references, imports, configuration keys, errors, or TODOs. Use "
-    "read to inspect a known file. "
-    "Every call MUST include `pattern` as a regex, `path` as a file or directory inside the session cwd, and "
-    "`glob` as the candidate-file filter. "
-    "Directories are searched recursively, and `glob` filters files rather than directory traversal, so "
-    "narrow path first. "
-    "Example, one call per line:\n```json\n{\"pattern\":\"TODO\",\"path\":\"src/tool\",\"glob\":\"*.py\"}\n```\n"
-    "Optional: `fixed_strings=true` matches literal text, `context=N` adds surrounding lines, and `limit=N` "
-    "caps returned output lines with context, default 200. Matching is case-insensitive by default, and "
-    "`case_insensitive=false` gives exact case. Directory traversal skips hidden and ignore-excluded entries "
-    "by default. `include_hidden_and_ignored=true` includes both within the same path and glob, without "
-    "lifting binary, size or fixed directory exclusions. "
-    "Example, one call per line:\n```json\n{\"pattern\":\"timeout\",\"path\":\"src/.config\",\"glob\":\"*.toml\",\"include_hidden_and_ignored\":true}\n```\n"
-    "Each search has a 3-minute cooperative budget, 100,000 traversal entries, 10,000 files, and 64 MiB total "
-    "input. One blocking filesystem or regex operation may overrun the budget. Limits produce incomplete or "
-    "truncated results, not proof of no matches. "
-    "Before retrying, narrow path/glob and check hidden/ignore filtering, and enable inclusion only in that "
-    "narrowed scope when needed."
-)
 
 PARAMETERS = Parameters(
     properties=(
@@ -558,9 +540,17 @@ def _run_python(root: str, base: str, opts: _Options, deadline: float) -> _Outpu
 class GrepTool:
     """grep 工具实现：rg 快路径优先，回退纯 Python 走查。"""
     name = "grep"
-    description = TOOL_DESCRIPTION
     risk = Risk.READ
     parameters = PARAMETERS
+
+    def __init__(self, *, prompts: PromptCatalog) -> None:
+        """`prompts` 是构造时注入的提示目录（消费端装配时传入，见 PromptCatalog）。"""
+        self._prompts = prompts
+
+    @property
+    def description(self) -> str:
+        """工具描述（构造注入的 catalog，prompts/tools/grep.md，取用时读、reload 生效）。"""
+        return self._prompts.text("tools/grep")
 
     def invoke(self, call: Call, env: Env) -> Result:
         """执行 grep 并把参数/边界错误转成 failed 结果。"""
@@ -667,4 +657,4 @@ def _parse_call(call: Call) -> dict[str, object]:
     return value
 
 
-tool = GrepTool()
+# 单例已删除：描述由消费端注入的 PromptCatalog 提供（见 assembly.builder）。

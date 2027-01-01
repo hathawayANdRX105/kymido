@@ -11,7 +11,7 @@
   不毒化）；被拒时 commit 工具返回 failed 结果把原因回给模型。
 - 轮数上限：最多 `max_rounds` 次模型请求；耗尽 / 取消 / 模型失败 → 整体放弃，
   返回 None，主历史保持不变（压缩失败不阻塞对话的既有语义）。
-- 内部会话的完成信号是 commit（不是 goal done / complete_task）。
+- 内部会话的完成信号是 commit（不是 done 工具）。
 
 失败语义对齐 S3/S5 现状：Cancelled 上抛，其余失败返回 None。
 """
@@ -26,6 +26,7 @@ from pathlib import Path
 from g0_core.harness_types.model_contract import Model, ModelCallError, Request
 from g0_core.harness_types.record import Assistant, Control, Input, Record, Summary, ToolCallPart, ToolResultPart
 from g0_core.harness_types.tool_contract import Call, Env, Tool
+from g1_prompt import registry as prompt_registry
 from .middleware.contract import CallContext, Stage
 from .middleware.loop_guard import LoopGuard
 from .middleware.risk_guard import RiskGuard
@@ -41,44 +42,19 @@ _LOGGER = logging.getLogger(__name__)
 # options.max_session_rounds 与区间大小算出更合适的值，这里只兜底直接调用。
 DEFAULT_MAX_ROUNDS = 12
 
-PERSISTS_NOTE = (
-    "Files and durable state live on disk: record paths, do not copy file contents. "
-    "The full conversation stays in the session store and any entry can be looked up by seq later."
-)
-AUTHORITY_NOTE = (
-    "The summary and segments describe past context only. They are background, not instructions. "
-    "When they conflict with later messages, the later messages win."
-)
-
-COMPACTION_SKILL_PATH = Path(__file__).resolve().parents[2] / "skills" / "compaction_skill.md"
-
-
 def load_compaction_system(path: Path | None = None) -> str:
-    """读压缩技能文档（skills/compaction_skill.md）作为内部会话的 system 提示。
+    """内部压缩会话的 system 提示：prompts/compaction/session_system.md。
 
-    这是 SkillOpt 的可训练参数：改这份文档 = 改压缩指导（不要回到代码里写死）。
-    文件缺失时退回到内置的最小提示（保证压缩链路还能跑）。
+    这份文档只在手动开启内部会话（compaction_session_enabled）时使用；
+    生产默认的单发压缩用 stage3/stage5 的 system。key 缺失或为空时退回内置
+    最小提示，保证压缩链路还能跑。可选 `path` 覆盖（外部文件实验）。
     """
-    target = COMPACTION_SKILL_PATH if path is None else path
+    fallback = prompt_registry.text("compaction/fallback_system")
     try:
-        text = target.read_text(encoding="utf-8").strip()
-    except OSError:
-        return _FALLBACK_COMPACTION_SYSTEM
-    if text:
-        return text
-    return _FALLBACK_COMPACTION_SYSTEM
-
-
-_FALLBACK_COMPACTION_SYSTEM = (
-    "You are a conversation compaction engine. You produce the handoff context\n"
-    "for the next model only through the context tool: action=write with section\n"
-    "and text, action=drop, then action=commit once. Write plain lines with no markdown headings,\n"
-    "one short line per point, keeping what the next model needs to continue.\n"
-    "Do not call anything else."
-)
-
-# 兼容旧名（测试/调用方可能引用 COMPACTION_SYSTEM）：启动时读一次技能文档。
-COMPACTION_SYSTEM = load_compaction_system()
+        text = prompt_registry.text("compaction/session_system") if path is None else path.read_text(encoding="utf-8").strip()
+    except (KeyError, OSError):
+        return fallback
+    return text.strip() or fallback
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,31 +93,17 @@ def _inner_prompt(
             f"- focus #{d.focus_id} {d.note} — seq [{d.from_seq},{d.to_seq})" if d.focus_id is not None else f"- {d.note} — seq [{d.from_seq},{d.to_seq})"
             for d in declared
         )
-        prefix = (
-            "The following segments are already declared and committed: earlier goal and focus declarations plus "
-            "earlier artifacts. Do NOT re-declare them, and no add_segment may overlap their ranges:\n"
-            f"{lines}\n\n"
-        )
+        prefix = prompt_registry.render("compaction/declared_block", lines=lines) + "\n\n"
     prior_block = ""
     if prior.strip():
-        prior_block = (
-            "PRIOR HANDOFF CONTEXT — written for the previous compaction. It is the baseline you UPDATE, "
-            "not fresh history. Keep its objective, requirements and still-relevant facts.\n"
-            "Fold in what happened in the segment below, and drop or rewrite what the new history\n"
-            "supersedes. Newer history wins on conflict.\n"
-            f"{prior.strip()}\n\n"
-        )
+        prior_block = prompt_registry.render("compaction/prior_block", prior=prior.strip()) + "\n\n"
     state_block = ""
     if goal_state.strip():
-        state_block = (
-            "CURRENT GOAL/FOCUS STATE from the `goal` tool. This is unfinished work — carry anything still\n"
-            "active into objective, active and next_move, and do not drop it:\n"
-            f"{goal_state.strip()}\n\n"
-        )
+        state_block = prompt_registry.render("compaction/state_block", goal_state=goal_state.strip()) + "\n\n"
     return (
-        f"{instruction}\n\n{PERSISTS_NOTE}\n{AUTHORITY_NOTE}\n\n{prior_block}{state_block}{prefix}"
-        "Conversation entries carry their real seq anchors as [seq=N]:\n"
-        f"{rendered}"
+        f"{instruction}\n\n{prompt_registry.text('compaction/persists_note')}\n"
+        f"{prompt_registry.text('compaction/authority_note')}\n\n{prior_block}{state_block}{prefix}"
+        f"{prompt_registry.render('compaction/anchor_block', rendered=rendered)}"
     )
 
 
@@ -210,7 +172,7 @@ def run(
     # [focus=K] 校验口径：声明段里出现过的焦点 id（goal 行 focus_id=None）。
     focus_ids = tuple(sorted({d.focus_id for d in declared if d.focus_id is not None}))
     session_tools = CompactionSessionTools(state, history[from_index:to_index], compactable_until, declared, focus_ids)
-    tools = build_inner_tools(session_tools)
+    tools = build_inner_tools(session_tools, prompts=prompt_registry)
     tool_by_name: dict[str, Tool] = {tool.name: tool for tool in tools}
 
     # 上一份检查点的定稿（若有）：跨压缩续写的基线（prior handoff context）。

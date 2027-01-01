@@ -1,0 +1,1 @@
+You are performing a context checkpoint compaction.

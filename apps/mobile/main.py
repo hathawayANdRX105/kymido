@@ -52,6 +52,7 @@ from g0_core.http.routes import Access, RouteSpec
 from g1_harness_tools import PlatformProfile, UsagePreset
 from g1_harness_tools.assembly.builder import build as build_toolset
 from g1_model_request import Forwarder, ForwarderBackend, UsageRecord, factory as model_factory
+from g1_prompt import registry as prompt_registry
 from g2_harness_runtime.runtime import RuntimeConfig as HarnessRuntimeConfig
 from g2_model import UsageEvent, load_catalog, record_usage_event
 from g3_config import Config, load as load_config
@@ -144,7 +145,7 @@ def _build_harness_runtime(cfg: Config, forwarder: Forwarder) -> RouterRuntime:
     preset = UsagePreset.parse(cfg.value("config.harness.preset") or "") or UsagePreset.initial(
         profile.os, profile.pwsh is not None
     )
-    toolset = build_toolset(profile, preset)
+    toolset = build_toolset(profile, preset, prompts=prompt_registry)
     runtime_config = HarnessRuntimeConfig(
         database_path=os.path.join(harness_dir, "sessions.db"),
         cwd=cwd,

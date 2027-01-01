@@ -1,0 +1,1 @@
+Look up this session's tools. `action="list"` names every tool available right now with a one-line summary. `action="query"` with `tool="<name>"` returns that tool's full usage, examples and parameter table. Call it when a tool call failed or you are unsure which tool, action or argument to use.

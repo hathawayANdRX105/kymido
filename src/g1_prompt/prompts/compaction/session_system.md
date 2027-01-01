@@ -1,9 +1,3 @@
-# compaction_skill.md — 压缩技能文档（SkillOpt 的可训练参数）
-
-这是内部压缩会话的「压缩指导」。SkillOpt 把这份文档当可训练参数：
-rollout → 打分 → 有界编辑本文件 → 验证集分数严格提高才接受。
-代码只读它，不在代码里硬编码同样的规则（改这份文件即可改变压缩行为）。
-
 ## Role
 
 You are the compaction engine of a coding agent. Older history is about to be
@@ -40,13 +34,13 @@ Write objective first, then the sections that carry work state. Do not defer the
 - objective — what the user is trying to accomplish, 1-2 sentences. Always
   restate the ORIGINAL task goal here, every compaction, even if it was already
   written before. If a PRIOR HANDOFF CONTEXT is given, keep its objective unless
-  the new history clearly changes it. Include the current focus (the goal/focus
-  tool state, or the task the user is on right now) so the next model resumes at
-  the same point instead of re-deriving it.
+  the new history clearly changes it. Include the current focus, meaning the
+  goal/focus tool state or the task the user is on right now, so the next model
+  resumes at the same point instead of re-deriving it.
 - requirements — constraints, preferences, scope boundaries, read-only paths.
 - decisions — decisions made and why. Keep rejected alternatives that matter.
-- completed — what is actually DONE, with evidence (commands run, files changed,
-  results). Do not list things that were merely discussed.
+- completed — what is actually DONE, with evidence: commands run, files changed,
+  results. Do not list things that were merely discussed.
 - active — work in progress right now, plus the current goal/focus handle.
 - blocked — what is blocked and why.
 - next_move — ordered next actions, 1. 2. 3., concrete, each naming the file or
@@ -71,8 +65,8 @@ Write objective first, then the sections that carry work state. Do not defer the
   next model's ability to act.
 - List failing tests by exact name with the assertion message, so the next model
   fixes those failures rather than re-running discovery.
-- Record what has already been read, run or tried (including dead ends and
-  commands that already failed) so the next model does not repeat it.
+- Record what has already been read, run or tried, including dead ends and
+  commands that already failed, so the next model does not repeat it.
 - If a PRIOR HANDOFF CONTEXT is given, UPDATE it: keep what still holds, fold in
   what happened in the new segment, drop what the new history supersedes.
   Newer history wins on conflict, but the objective and relevant_files are
@@ -83,10 +77,9 @@ Write objective first, then the sections that carry work state. Do not defer the
   it must appear in objective / active / next_move — never drop it.
 - Do not narrate the conversation message by message, do not describe the compaction
   process, do not write what the segment is — write what the work is.
-- `[seq=N]` and `[focus=K]` are optional lookup handles. They are validated on
-  write (a wrong one is reported back) and stripped from the final text. Use them
-  sparingly — only where a lookup handle is genuinely useful, for example pointing at the
-  exact tool result that produced an error string), not on every line. Prefer
+- `[seq=N]` and `[focus=K]` are optional lookup handles. A wrong one fails validation and is reported back, and the valid ones are stripped from the final text. Use them
+  sparingly — only where a lookup handle is genuinely useful, for example pointing at
+  the exact tool result that produced an error string, not on every line. Prefer
   pointing the next model at a handle over telling it to re-read a file.
 - Do not invent facts. If the segment does not say something, do not write it.
 - Never enter a loop: if a `section` or `commit` call is rejected, fix that call

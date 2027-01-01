@@ -16,6 +16,7 @@ from aiohttp import web
 from g0_core.db import Database
 from g0_core.http.errors import json_error
 from g0_core.http.routes import Access, RouteSpec
+from g1_prompt import registry as prompt_registry
 from g2_model import (
     ChannelService,
     ModelService,
@@ -322,6 +323,18 @@ async def handle_delete_preset(request: web.Request) -> web.StreamResponse:
     return web.Response(status=204)
 
 
+async def handle_reload_prompts(request: web.Request) -> web.StreamResponse:
+    """POST /api/prompts/reload：清 prompt 注册表缓存，下次取用时重读磁盘。
+
+    开发用：改完 src/g1_prompt/prompts/*.md 不用重启进程。返回当前 key 数与
+    路径，方便确认改动被加载了哪些。
+    """
+    del request
+    prompt_registry.reload()
+    loaded = prompt_registry.load()
+    return web.json_response({"keys": len(loaded), "path": str(prompt_registry.PROMPTS_DIR)})
+
+
 ROUTES: tuple[RouteSpec, ...] = (
     RouteSpec("GET", "/api/channel", _wrap(handle_list_channels), Access.ADMIN),
     RouteSpec("GET", "/api/channel/{key}", _wrap(handle_get_channel), Access.ADMIN),
@@ -344,4 +357,5 @@ ROUTES: tuple[RouteSpec, ...] = (
     RouteSpec("POST", "/api/presets", _wrap(handle_create_preset), Access.ADMIN),
     RouteSpec("PUT", "/api/presets/{key}", _wrap(handle_update_preset), Access.ADMIN),
     RouteSpec("DELETE", "/api/presets/{key}", _wrap(handle_delete_preset), Access.ADMIN),
+    RouteSpec("POST", "/api/prompts/reload", _wrap(handle_reload_prompts), Access.ADMIN),
 )

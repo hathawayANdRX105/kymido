@@ -1,105 +1,81 @@
-"""完成协议：完成调用（`goal(action="done")`）、提示文本与纯规则函数。
+"""回复完成协议：这条回复什么时候算完成，什么时候继续请求。纯规则函数，不碰存储。
 
-完成语义：
-- 完成调用只有一个：`goal(action="done")`（goal 是默认注册的常驻工具，不再有
-  `complete_task`）。最终报告放在同响应正文，或写在更早的纯文本响应里由完成调用
-  定稿；turn 收尾为 completed。
-- 连发协议纠正上限 3 次：漏调完成、混批、参数非法、纯文本未走终止协议、
-  缺最终报告，达到上限收尾为 final_missing。
-- 本模块只保留规则与提示文本；goal 工具本身的实现在 g1_harness_tools.goal。
+判定依据是协议层的事实（g0 的 `Response.finish_reason`，上游直接给的），不是模型
+自己声明的——旧协议靠「模型必须调 done 工具」间接声明，现在改为：
+
+- `finish_reason == "stop"` 且正文可见：模型自己认为这轮回复说完了。没有目标
+  （active goal）打开时它就是最终回复，直接定稿。这对应实测规律：tool_calls 轮
+  的正文基本为空，stop 一定附带正文（见 scripts/finish_probe.py）。
+- `finish_reason == "tool_calls"`：工具轮，回复还没结束，执行工具。
+- stop 但正文不可见：模型停了却什么都没说——不是回复，要求它重说。
+- length / 断联在解析层就抛 ModelCallError（Truncated / IncompleteStream /
+  ReadFailed），走重试，到不了这里。
+
+任务优先：目标打开时 stop 一律不算完成——扣住正文、继续请求，提醒先把目标收尾
+（`goal(action="done")` 完成 / `goal(action="cancel")` 放弃），然后重新回复。
+目标开着就一直请求，这同时挡住了上游提前返回 stop 200 的情况。
+
+提醒文本在 prompts/reminders/（goal_open.md 软 / goal_open_hard.md 第二次起）。
 """
 
 from __future__ import annotations
 
-import json
 from collections.abc import Sequence
 from enum import Enum
 
 from g0_core.harness_types.tool_contract import (
     Call,
-    Env,
-    Parameters,
-    Result,
-    Risk,
     Tool,
 )
-from g1_prompt import DEFAULT_TEXT
 
-SYSTEM_PROMPT = DEFAULT_TEXT
-
-MAX_PROTOCOL_CORRECTIONS = 3
+# 空回复连续多少次就放弃（不再请求）：模型反复 stop 却不说话，不是笔误。
+MAX_EMPTY_REPLY_RETRY = 2
+# stop+有正文但目标还开着：连续这么多次后提醒升级成硬话术（仍不终止——目标开着
+# 就一直请求，收尾出口是 goal(done)/cancel）。
+GOAL_OPEN_HARD_AFTER = 2
 MAX_TRANSIENT_RETRIES = 3
 
-REMINDER_FINAL_MISSING = (
-    "The final report is missing. Write the report and call `goal(action=\"done\")` in the same response, "
-    "or call it now if you already wrote the report. Text alone never finishes the work, even for a plain "
-    "reply with no task."
-)
-REMINDER_BATCH_REJECTED = (
-    "`goal(action=\"done\")` must be the only tool call in its response, and the final report goes in the same "
-    "response's text. The mixed batch was rejected without side effects. Call it alone when the task is fully done."
-)
-REMINDER_EMPTY_ARGUMENTS = (
-    "`goal(action=\"done\")` takes nothing but `action`: pass exactly {\"action\":\"done\"} and call it alone."
-)
-COMPLETE_ACCEPTED = "goal done accepted: the final report was received and the work is complete."
-
-# goal 工具的完成动作名（action 参数的值）。
-GOAL_COMPLETE_ACTION = "done"
+# 协议纠正提醒的文本不在这里：见 reminders.py（取用 prompts/reminders/*.md）。
 
 
-class ResponseVerdict(Enum):
-    """一次模型响应在完成协议下的归类。"""
+class ReplyVerdict(Enum):
+    """一次模型响应在回复协议下的归类。"""
 
-    ACCEPTED = "accepted"
-    CORRECTED = "corrected"
-    REJECTED = "rejected"
-    HELD = "held"
+    TOOL_CALLS = "tool_calls"   # 有工具调用：执行工具，回复未结束
+    FINAL = "final"             # 定稿：stop + 可见正文 + 无目标
+    GOAL_OPEN = "goal_open"     # stop + 可见正文 + 目标打开：扣住正文，继续请求
+    EMPTY = "empty"             # stop + 不可见正文：不是回复，要求重说
 
 
 def has_visible_text(text: str) -> bool:
-    """报告至少要有可读字符；只有标点或空白（例如占位符 "..."）不算有效最终报告。"""
+    """回复至少要有可读字符；只有标点或空白（例如占位符 "..."）不算回复。"""
     for ch in text:
         if ch.isalnum() or ord(ch) >= 0x80:
             return True
     return False
 
 
+def classify_reply(has_tool_calls: bool, finish_reason: str | None, text: str, goal_open: bool) -> ReplyVerdict:
+    """按协议事实分类。`finish_reason` 缺失（上游没给）按 stop 处理——与实测一致。
+
+    终态合法性由解析层把关（response_parser.check_terminal_reason：只放行
+    stop/tool_calls，None 报 IncompleteStream，length/content_filter 抛错），
+    所以这里不再重复防御非 stop 值；第三方 Model 实现绕过解析层自行构造
+    Response 时，须自己保证 finish_reason 只取 None/stop/tool_calls。
+    """
+    if has_tool_calls:
+        return ReplyVerdict.TOOL_CALLS
+    if not has_visible_text(text):
+        return ReplyVerdict.EMPTY
+    if goal_open:
+        return ReplyVerdict.GOAL_OPEN
+    return ReplyVerdict.FINAL
+
+
 def prepare_tools(tools: Sequence[Tool]) -> tuple[Tool, ...]:
-    """本 turn 的工具表：原样保留（完成调用 goal 已在工具表里，没有额外的控制工具要注入）。
+    """本 turn 的工具表：原样保留（直接下发，注入类工具在装配期已就位）。
 
     保留这个入口是为了让 agent loop 与内部压缩会话共用同一个「组工具表」步骤，
     以后要注入控制工具时只有一个地方改。
     """
     return tuple(tools)
-
-
-def _goal_call(arguments: str) -> dict[str, object] | None:
-    """goal 工具调用参数（JSON 对象）；参数非法返回 None。"""
-    try:
-        parsed = json.loads(arguments)
-    except (ValueError, TypeError):
-        return None
-    return parsed if isinstance(parsed, dict) else None
-
-
-def is_completion_call(call: Call) -> bool:
-    """一次调用是否是完成调用：`goal(action="done")`（唯一完成调用）。"""
-    if call.name != "goal":
-        return False
-    parsed = _goal_call(call.arguments)
-    return parsed is not None and parsed.get("action") == GOAL_COMPLETE_ACTION
-
-
-def first_completion_call(calls: Sequence[Call]) -> int | None:
-    """响应里第一个完成调用（goal action=done）的下标；没有返回 None。"""
-    for index, call in enumerate(calls):
-        if is_completion_call(call):
-            return index
-    return None
-
-
-def completion_arguments_ok(call: Call) -> bool:
-    """完成调用的参数校验：必须是且只是 {"action":"done"}。"""
-    parsed = _goal_call(call.arguments)
-    return parsed is not None and parsed == {"action": GOAL_COMPLETE_ACTION}

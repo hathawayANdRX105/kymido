@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -184,32 +185,36 @@ def _seed_usage(db: Database, created_at: str) -> None:
 
 
 def test_usage_trend_buckets_by_day_and_filters_window(db: Database) -> None:
-    """trend 按天分桶、应用 [start, end] 窗口并返回 token 与请求数。"""
-    _seed_usage(db, "2026-12-01T10:00:00Z")
-    _seed_usage(db, "2026-12-02T10:00:00Z")
+    """trend 按天分桶、应用 [start, end] 窗口并返回 token 与请求数。日期相对今天：固定日期跨年后会滑出默认 30 天窗口。"""
+    day = datetime.now(timezone.utc).date()
+    older, newer = day - timedelta(days=3), day - timedelta(days=2)
+    _seed_usage(db, f"{older}T10:00:00Z")
+    _seed_usage(db, f"{newer}T10:00:00Z")
     svc = UsageService(db)
-    items = svc.trend("day", "2026-12-02T00:00:00Z", "2026-12-02T23:59:59Z")
+    items = svc.trend("day", f"{newer}T00:00:00Z", f"{newer}T23:59:59Z")
     assert len(items) == 1
-    assert items[0]["bucket"] == "2026-12-02" and items[0]["tokens"] == 15
+    assert items[0]["bucket"] == str(newer) and items[0]["tokens"] == 15
     assert items[0]["calls"] == 1
-    hourly = svc.trend("hour", "2026-12-01T00:00:00Z")
-    assert hourly[0]["bucket"] == "2026-12-01T10:00:00Z"
+    hourly = svc.trend("hour", f"{older}T00:00:00Z")
+    assert hourly[0]["bucket"] == f"{older}T10:00:00Z"
     both = svc.trend("day")
     assert len(both) == 2
 
 
 def test_usage_top_applies_window_and_rejects_bad_by(db: Database) -> None:
-    """top 同时应用 start/end；by 只接受 user 或 model。"""
-    _seed_usage(db, "2026-12-01T10:00:00Z")
-    _seed_usage(db, "2026-12-05T10:00:00Z")
+    """top 同时应用 start/end；by 只接受 user 或 model。日期相对今天，原因同上。"""
+    day = datetime.now(timezone.utc).date()
+    old, mid, new = day - timedelta(days=25), day - timedelta(days=24), day - timedelta(days=23)
+    _seed_usage(db, f"{old}T10:00:00Z")
+    _seed_usage(db, f"{new}T10:00:00Z")
     svc = UsageService(db)
-    rows = svc.top("user", 50, "2026-12-01T00:00:00Z", "2026-12-02T23:59:59Z")
+    rows = svc.top("user", 50, f"{old}T00:00:00Z", f"{old}T23:59:59Z")
     assert len(rows) == 1 and rows[0]["tokens"] == 15 and rows[0]["name"] == "u1"
-    assert svc.top("user", 50, "2026-12-03T00:00:00Z", "2026-12-04T23:59:59Z") == []
+    assert svc.top("user", 50, f"{mid}T00:00:00Z", f"{mid}T23:59:59Z") == []
     with pytest.raises(UsageError) as exc:
         svc.top("channel")
     assert exc.value.code == "bad_request"
-    by_model = svc.top("model", 50, None, "2026-12-02T00:00:00Z")
+    by_model = svc.top("model", 50, None, f"{mid}T00:00:00Z")
     assert len(by_model) == 1 and by_model[0]["name"] == "gpt-a"
 
 

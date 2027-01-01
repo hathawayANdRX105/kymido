@@ -19,22 +19,13 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from g0_core.harness_types.prompt_contract import PromptCatalog
 from g0_core.harness_types.tool_contract import Call, Env, Kind, Parameters, Property, Result, Risk, Tool, ToolError
 from g1_harness_tools.common.args import ArgsError, arg_string, parse_args
 from g1_harness_tools.common.results import make_result
 
 HELP_NAME = "help"
 
-HELP_DESCRIPTION = (
-    "Look up this session's tools. Call it when a tool call failed or when you are unsure which tool, "
-    "action or argument to use. Omitting action does the same as action=list. "
-    "action=list names every tool available right now with a one-line summary. "
-    "action=query takes `tool`, a tool name from list, and returns that tool's full description, examples and "
-    "parameter table with each parameter's name, type, whether it is required or optional, allowed values and "
-    "meaning. "
-    "Example, one call per line:\n```json\n{\"action\":\"list\"}\n{\"action\":\"query\",\"tool\":\"goal\"}\n```\n"
-    "An unknown tool name fails and names the tools that exist."
-)
 
 LIST = "list"
 QUERY = "query"
@@ -54,7 +45,6 @@ class HelpTool:
     """列出可用工具（list）与查询单个工具的用法（query）；常驻，不走门控。"""
 
     name = HELP_NAME
-    description = HELP_DESCRIPTION
     risk = Risk.READ
     parameters = Parameters(
         properties=(
@@ -65,9 +55,15 @@ class HelpTool:
         required=(),
     )
 
-    def __init__(self) -> None:
-        """初始为空工具表；bind 之后才知道本轮能用什么。"""
+    def __init__(self, *, prompts: PromptCatalog) -> None:
+        """初始为空工具表（bind 后才知道本轮能用什么）；`prompts` 是注入的提示目录。"""
         self._tools: tuple[Tool, ...] = ()
+        self._prompts = prompts
+
+    @property
+    def description(self) -> str:
+        """工具描述（构造注入的 catalog，prompts/tools/help.md，取用时读、reload 生效）。"""
+        return self._prompts.text("tools/help")
 
     def bind(self, tools: Sequence[Tool]) -> None:
         """agent loop 每 turn 组好 sent_tools 后调用：help 以这一轮真正可用的工具为准。"""
@@ -81,10 +77,26 @@ class HelpTool:
         lines.extend(f"- {tool.name}: {_first_sentence(tool.description)}" for tool in self._tools)
         return "\n".join(lines)
 
-    @staticmethod
-    def _describe(tool: Tool) -> str:
-        """一个工具的完整描述 + 参数表（名字、类型、必需/可省、枚举值、说明）。"""
-        lines = [tool.name, tool.description, ""]
+    def _manual(self, tool: Tool) -> str | None:
+        """工具的手册全文；没有手册返回 None。
+
+        push 描述（tools/*.md，随 tools 数组发出去的那一句）只写目的与何时用，
+        完整用法、示例、参数语义在这里，help(action="query") 才返回它。
+        工具可以自带 `manual` 属性（带配置数值的渲染结果，如 goal），否则读
+        prompts/manuals/<name>.md。
+        """
+        own = getattr(tool, "manual", None)
+        if isinstance(own, str):
+            return own
+        try:
+            return self._prompts.text(f"manuals/{tool.name}")
+        except KeyError:
+            return None
+
+    def _describe(self, tool: Tool) -> str:
+        """一个工具的完整用法 + 参数表（名字、类型、必需/可省、枚举值、说明）。"""
+        manual = self._manual(tool)
+        lines = [tool.name, manual if manual is not None else tool.description, ""]
         params = tool.parameters
         if not params.properties:
             lines.append("Parameters: none")

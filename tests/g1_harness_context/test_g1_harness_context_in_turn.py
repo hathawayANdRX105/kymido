@@ -4,6 +4,7 @@ from g0_core.harness_types.context_options import Options, Thresholds
 from g0_core.harness_types.record import Assistant, Control, Input, Record, Summary, ToolResultPart
 from g1_harness_context import compact_in_turn
 from g1_harness_context.stage0_checkpoint import cut_for_tokens
+from g1_prompt import registry as prompt_registry
 
 
 class _ToyModel:
@@ -44,7 +45,7 @@ def test_compact_in_turn_noop_below_threshold() -> None:
     history = _long_turn(3)
     options = Options(window_tokens=1_000_000)
     model = _ToyModel()
-    assert compact_in_turn(model, history, 1, options, Control(), lambda t, p: None) is False
+    assert compact_in_turn(model, history, 1, options, Control(), lambda t, p: None, prompts=prompt_registry) is False
     assert model.requests == []
 
 
@@ -54,7 +55,7 @@ def test_compact_in_turn_writes_summary_after_tool_results() -> None:
     options = Options(window_tokens=2000, in_turn_keep_tokens=500, thresholds=Thresholds(budget_reduce=0.5, snip=0.6, microcompact=0.7, context_collapse=0.8, auto_compact=0.9))
     model = _ToyModel("handoff text")
     appended = []
-    ok = compact_in_turn(model, history + [Record(id=len(history) + 1, parent_id=len(history), turn_id=1, part=Assistant("note"))], 1, options, Control(), lambda t, p: appended.append(p))
+    ok = compact_in_turn(model, history + [Record(id=len(history) + 1, parent_id=len(history), turn_id=1, part=Assistant("note"))], 1, options, Control(), lambda t, p: appended.append(p), prompts=prompt_registry)
     assert ok is True and len(appended) == 1 and isinstance(appended[0], Summary)
     # until 是切点前最后一条记录的 id（小于最后一条记录 id = turn 内切点）。
     # 切点落在 turn 内部：until 小于最后一条记录的 id（22）。
@@ -68,7 +69,7 @@ def test_compact_in_turn_skips_when_no_new_work_after_last_summary() -> None:
     history.append(Record(id=len(history) + 1, parent_id=len(history), turn_id=1, part=Summary(until=5, text="old handoff")))
     options = Options(window_tokens=200, in_turn_keep_tokens=100, thresholds=Thresholds(budget_reduce=0.5, snip=0.6, microcompact=0.7, context_collapse=0.8, auto_compact=0.9))
     model = _ToyModel()
-    assert compact_in_turn(model, history, 1, options, Control(), lambda t, p: None) is False
+    assert compact_in_turn(model, history, 1, options, Control(), lambda t, p: None, prompts=prompt_registry) is False
     assert model.requests == []
 
 

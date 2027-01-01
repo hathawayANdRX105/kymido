@@ -8,6 +8,9 @@ dist/
 logs/
 *.log
 .kymido/
+.kymido-v9-bak/
+.run/
+probe_tmp.txt
 .env
 .env.*
 !.env.example
@@ -29,3 +32,4 @@ evals/
 # 本地计划/设计草稿：只留在工作树，不持久化。
 PLAN.md
 NOTES.md
+HANDOFF.md

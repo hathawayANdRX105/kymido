@@ -33,31 +33,13 @@ from g0_core.harness_types.record import (
     ToolResultPart,
     TurnEnd,
 )
+from g0_core.harness_types.prompt_contract import PromptCatalog
 from g0_core.harness_types.tool_contract import Call, Env, Kind, Parameters, Property, Result, Risk, ToolError
 from g1_harness_tools.common.args import ArgsError, arg_integer, arg_string, parse_args
 from g1_harness_tools.common.results import make_result
 
 SESSION_HISTORY_NAME = "session_history"
 
-SESSION_HISTORY_DESCRIPTION = (
-    "Look up the session history that compaction has replaced. It becomes available only after a compaction, "
-    "because the live context then keeps only the summary and recent exchanges. "
-    "action=summary returns the latest compaction summary as an outline — the same text shown as "
-    "`[context summary]`. One line per section with its first line and line count. Pass section to read that "
-    "section's full body. "
-    "action=list returns a one-line index of every record by seq, oldest first. It is paginated: pass `limit`, "
-    "default 20, and `offset`. The header states the total count. "
-    "action=query searches record contents for a case-insensitive substring pattern, like grep. It searches "
-    "user, assistant and reasoning text, tool calls, tool results and summaries. Pass pattern and optionally "
-    "limit and offset. Each match shows its seq and a snippet. "
-    "action=read returns the full text of one record by its real seq. "
-    "Example, one call per line:\n```json\n"
-    "{\"action\":\"summary\"}\n"
-    "{\"action\":\"query\",\"pattern\":\"timeout\"}\n"
-    "{\"action\":\"read\",\"seq\":42}\n"
-    "```\n"
-    "A seq is the record id shown as `[seq=N]` in the compacted history, and a seq that does not exist fails."
-)
 
 PAGE_SIZE = 20
 LINE_MAX_CHARS = 2000
@@ -208,7 +190,6 @@ class SessionHistoryTool:
     """按 seq 查回历史的只读查询工具（ToolGate 条件解锁）。"""
 
     name = SESSION_HISTORY_NAME
-    description = SESSION_HISTORY_DESCRIPTION
     risk = Risk.READ
     parameters = Parameters(
         properties=(
@@ -222,9 +203,15 @@ class SessionHistoryTool:
         required=("action",),
     )
 
-    def __init__(self, history: Callable[[], list[Record]]) -> None:
-        """`history()` 返回当前活动路径的记录（含 Summary 检查点）。"""
+    def __init__(self, history: Callable[[], list[Record]], *, prompts: PromptCatalog) -> None:
+        """`history()` 返回当前活动路径的记录（含 Summary 检查点）；`prompts` 为构造时注入的提示目录。"""
         self._history = history
+        self._prompts = prompts
+
+    @property
+    def description(self) -> str:
+        """工具描述（构造注入的 catalog，prompts/tools/session_history.md，取用时读、reload 生效）。"""
+        return self._prompts.text("tools/session_history")
 
     # ---- action ----
     def _action_summary(self, args: dict[str, object]) -> str:

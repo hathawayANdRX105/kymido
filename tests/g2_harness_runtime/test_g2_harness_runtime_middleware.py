@@ -10,6 +10,7 @@ from g2_harness_runtime.middleware.loop_guard import LoopGuard
 from g2_harness_runtime.middleware.pipeline import default_stages, run_pipeline
 from g2_harness_runtime.middleware.risk_guard import RiskGuard
 from g2_harness_runtime.tool_dispatch import dispatch
+from g1_prompt import registry as prompt_registry
 
 
 class _Counter:
@@ -182,7 +183,7 @@ def test_loop_guard_and_context_edit_actions_interact() -> None:
     for i in range(1, 7):
         part = Input(f"in {i}") if i % 2 == 1 else Assistant(f"out {i}")
         history.append(Record(id=i, parent_id=None if i == 1 else i - 1, turn_id=(i + 1) // 2, part=part))
-    (tool,) = build_inner_tools(CompactionSessionTools(CompactionState(), history, 6))
+    (tool,) = build_inner_tools(CompactionSessionTools(CompactionState(), history, 6), prompts=prompt_registry)
     stages = (LoopGuard(),)
     ctx = CallContext(session_id=0, turn_id=0, round=1, internal=True, call_index=0)
     env = Env(".")

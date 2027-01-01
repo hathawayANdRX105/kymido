@@ -1,28 +1,18 @@
 <script lang="ts">
 	// 助手消息：工作过程折叠面板 + 最终汇报 + 终态提示 + 复制。
-	// 工作过程（思考、工具、过程正文）全部进入折叠列表；只有最终汇报（final）放在面板外。
+	// 工作过程（思考、工具、过程正文）按 goal/focus 分组成折叠列表；只有最终汇报（final）放在面板外。
 	import type { Snippet } from 'svelte'
-	import {
-		ChainOfThought,
-		ChainOfThoughtContent,
-		ChainOfThoughtHeader,
-	} from '$kit/chain-of-thought/index.js'
-	import { StateMatrix, type MatrixEffect } from '$kit/dot-matrix/index.js'
-	import { Icon, type IconName } from '$ui/icon/index.js'
-	import { t, formatKey } from '$i18n/index.svelte.js'
-	import ChainEntry from './chain_entry.svelte'
-	import ChainSummary from './chain_summary.svelte'
+	import { ChainOfThought, ChainOfThoughtContent } from '$kit/chain-of-thought/index.js'
+	import { t } from '$i18n/index.svelte.js'
+	import ChainHeader from './chain_header.svelte'
+	import ChainStats from './chain_stats.svelte'
+	import ChainWorkList from './chain_work_list.svelte'
 	import ErrorStep from './error_step.svelte'
 	import MessageTray from './message_tray.svelte'
 	import { MessageTrayState } from './message_tray_state.svelte.js'
-	import RollingNumber from './rolling_number.svelte'
 	import TextPart from './text_part.svelte'
-	import {
-		chainCountsOf,
-		chainPhaseOf,
-		isChainPartActive,
-		type ChainPart,
-	} from './chain_phase.js'
+	import { isAwaitingModel, type ChainPart } from './chain_phase.js'
+	import { buildChainWork } from './chain_work.js'
 	import type { ChatMessage, ChatFinalPart, ChatDetailLoader } from './types.js'
 
 	let {
@@ -46,8 +36,6 @@
 	// 最后一个片段是否已经显现完毕；完成前不显示复制按钮。
 	let revealDone = $state(true)
 	const tray = new MessageTrayState()
-	// 中间过程（思考/工具/过程正文）按到达顺序留在工作记录里；回合结束只收起面板，不删除条目。
-	// 最终 Markdown 独立渲染在面板外，因此“过期”的过程内容仍可展开回看。
 
 	// 流式期间本地计时；结束后只展示 Harness 持久化的 elapsedMs，旧历史没有就不显示。
 	let now = $state(Date.now())
@@ -82,55 +70,20 @@
 			: ''
 	})
 
-	// 点阵状态与会话树共用同一套映射：流式时跟 chainPhaseOf（thinking / coding / writing / syncing），
-	// 结束后按消息终态落到 done / error / idle。
-	const matrixEffect = $derived.by((): MatrixEffect => {
-		if (message.status === 'streaming') return chainPhaseOf(message)
-		if (message.status === 'done') return 'done'
-		if (message.status === 'error' || message.status === 'max_iters' || message.status === 'final_missing')
-			return 'error'
-		return 'idle'
+	// 点阵四种样式：running / thinking / tool / blocked。
+	// 等待模型输出超过阈值才切到 blocked，避免每个响应开头的短暂等待都闪一下。
+	const BLOCKED_DELAY_MS = 2000
+	const awaitingModel = $derived(isAwaitingModel(message))
+	let stalled = $state(false)
+	$effect(() => {
+		// message.parts 每次更新都重新计时：有新内容就不再算堵塞。
+		void message.parts
+		void message.status
+		stalled = false
+		if (!awaitingModel) return
+		const timer = setTimeout(() => (stalled = true), BLOCKED_DELAY_MS)
+		return () => clearTimeout(timer)
 	})
-
-	// 工作过程统计：思考块与工具调用各按到达顺序计数；失败的工具调用单独累计。
-	const counts = $derived(chainCountsOf(message))
-
-	// 行 1 的统计项：图标与数值一组，组与组之间用折叠列表同款圆点（·）隔开。
-	type StatItem = { key: string; icon: IconName; value: number; label: string; tone?: string }
-	const stats = $derived.by(() => {
-		const items: StatItem[] = []
-		if (counts.reasoning > 0) {
-			items.push({
-				key: 'reasoning',
-				icon: 'brain',
-				value: counts.reasoning,
-				label: formatKey('kit.chat.think_count', { n: counts.reasoning }),
-			})
-		}
-		if (counts.tools > 0) {
-			items.push({
-				key: 'tool',
-				icon: 'wrench',
-				value: counts.tools,
-				label: formatKey('kit.chat.tool_count', { n: counts.tools }),
-			})
-		}
-		if (counts.failedTools > 0) {
-			items.push({
-				key: 'tool-failed',
-				icon: 'alert-circle',
-				value: counts.failedTools,
-				label: formatKey('kit.chat.tool_failed_count', { n: counts.failedTools }),
-				tone: 'text-destructive',
-			})
-		}
-		return items
-	})
-
-	// 展开列表里的条目是否仍在进行中（与第二行摘要同一口径）。
-	function stepStatus(part: ChainPart): 'complete' | 'active' {
-		return isChainPartActive(message, part) ? 'active' : 'complete'
-	}
 
 	// 与默认折叠相同的开合事件视为程序同步，不固定用户选择。
 	function onChainOpenChange(open: boolean): void {
@@ -140,7 +93,7 @@
 	const finalParts = $derived(
 		message.parts.filter((part): part is ChatFinalPart => part.type === 'final'),
 	)
-	// 工作记录列表：思考、工具、过程正文按到达顺序排列。
+	// 工作记录片段：思考、工具、过程正文按到达顺序排列。
 	// 同 attempt 的 text 与 final 是同一份内容（流式末期双发），只保留 final 在下方。
 	const chainParts = $derived(
 		message.parts.filter(
@@ -153,6 +106,7 @@
 					)),
 		),
 	)
+	const work = $derived(buildChainWork(chainParts, message.status))
 	const latestPart = $derived(chainParts.at(-1) ?? null)
 </script>
 
@@ -162,63 +116,22 @@
 <article class="group min-w-0 space-y-3" data-chat-role="assistant" data-message-id={message.id} onclick={tray.toggle}>
 	{#if chainParts.length > 0 || message.status === 'streaming'}
 		<ChainOfThought open={chainOpen} onOpenChange={onChainOpenChange}>
-			<!-- 头部：两行结构，整块都是折叠触发器，字号与展开列表一致。
-				行 1（信息行）：点阵（仅运行中）+ 思考数 + 工具数 + 失败工具数 + 耗时。
-				行 2（进度行）：仅运行中显示最新进度；结束后只剩行 1。 -->
-			<ChainOfThoughtHeader>
-				<span class="flex min-w-0 flex-1 flex-col gap-1 text-left text-sm">
-					<!-- 行 1：点阵 + 统计项（圆点间隔）+ 耗时 -->
-					<span class="flex min-w-0 items-center gap-2 leading-5">
-						<StateMatrix kind={matrixEffect} size={20} speed={1.1} active={matrixEffect !== 'idle'} />
-						{#each stats as stat, index (stat.key)}
-							{#if index > 0}
-								<span class="shrink-0" aria-hidden="true">·</span>
-							{/if}
-							<span class="flex shrink-0 items-center gap-1" data-chain-stats>
-								<Icon
-									name={stat.icon}
-									size={16}
-									class="size-4 {stat.tone ?? 'text-muted-foreground/80'}"
-								/>
-								<RollingNumber
-									value={stat.value}
-									label={stat.label}
-									class={stat.tone}
-								/>
-							</span>
-						{/each}
-						<!-- 统计为空又无耗时时（如只有过程正文的回合）：回退成文字标签，保证头部有名称、能展开。 -->
-						{#if message.status !== 'streaming' && stats.length === 0 && !elapsedLabel}
-							<span class="shrink-0">{t('kit.chat.chain')}</span>
-						{/if}
-						{#if elapsedLabel}
-							<span class="ml-auto shrink-0 whitespace-nowrap tabular-nums">{elapsedLabel}</span>
-						{/if}
-					</span>
-					<!-- 行 2：最新进度（仅运行中）。按片段 id 重新挂载，新条目到达时立即换新。 -->
-					{#if message.status === 'streaming' && latestPart}
-						<span class="block min-w-0 truncate leading-5" data-chain-progress>
-							{#key latestPart.id}
-								<ChainSummary
-									part={latestPart}
-									active={isChainPartActive(message, latestPart)}
-								/>
-							{/key}
-						</span>
-					{/if}
-				</span>
-			</ChainOfThoughtHeader>
+			<ChainHeader
+				{message}
+				{work}
+				{elapsedLabel}
+				{stalled}
+				{latestPart}
+				open={chainOpen}
+				hasRows={chainParts.length > 0}
+			/>
 			{#if chainParts.length > 0}
 				<ChainOfThoughtContent>
-					{#each chainParts as part (part.id)}
-						<ChainEntry {part} active={stepStatus(part) === 'active'} {onloaddetail}>
-							{children}
-						</ChainEntry>
-					{/each}
+					<ChainWorkList {work} streaming={message.status === 'streaming'} {children} {onloaddetail} />
 					<!-- 列表末尾的折叠按钮：滚到底也能直接收起，不用再滚回顶部。 -->
 					<button
 						type="button"
-						class="flex w-full items-center justify-center rounded-md py-1.5 text-xs text-muted-foreground"
+						class="flex min-h-10 w-full items-center justify-center rounded-md py-1.5 text-xs text-muted-foreground"
 						onclick={() => (chainOpenChoice = null)}
 					>
 						{t('kit.chat.collapse_chain')}
@@ -253,10 +166,16 @@
 		<p class="text-xs text-muted-foreground">{t('kit.chat.final_missing')}</p>
 	{/if}
 
-	{#if message.text && message.status !== 'streaming' && revealDone}
-		<MessageTray
-			text={finalParts.length > 0 ? finalParts.map((part) => part.text).join('') : message.text}
-			open={tray.open}
-		/>
+	{#if message.status !== 'streaming' && revealDone}
+		<!-- 统计与耗时跟随最终回复：放在回复下方、和复制按钮同一行。 -->
+		<div class="flex min-w-0 items-center gap-2">
+			{#if message.text}
+				<MessageTray
+					text={finalParts.length > 0 ? finalParts.map((part) => part.text).join('') : message.text}
+					open={tray.open}
+				/>
+			{/if}
+			<ChainStats {work} {elapsedLabel} />
+		</div>
 	{/if}
 </article>

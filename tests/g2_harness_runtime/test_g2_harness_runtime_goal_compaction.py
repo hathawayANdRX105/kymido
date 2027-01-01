@@ -8,6 +8,7 @@ from g1_harness_context import compact_if_needed, last_summary
 from g1_harness_storage import Storage
 from g1_harness_tools.goal import GoalTool
 from g2_harness_runtime.scheduler import build_default_toolset_spec
+from g1_prompt import registry as prompt_registry
 
 
 class _OneShotSummaryModel:
@@ -48,13 +49,13 @@ def _seed_history(storage: Storage, agent_id: int, count: int) -> None:
 
 
 def test_goal_registered_in_default_toolset_by_default(storage: Storage) -> None:
-    """goal 默认注册且默认解锁；config 关闭 goal 时隐藏。"""
+    """goal 恒在：无门控、无视 config；session_history 仍受压缩门控。"""
     spec = build_default_toolset_spec(1, storage)
     resolved = spec.resolve({})
     assert [tool.name for tool in resolved] == ["goal", "help"]
-    # config 显式关闭 goal：goal 消失（session_history 仍受压缩门控，同样不可见）。
+    # config 里带 "goal" 键也不影响：goal 不走配置开关。
     locked = spec.resolve({}, config={"goal": False})
-    assert [tool.name for tool in locked] == ["help"]  # help 常驻，不走门控
+    assert [tool.name for tool in locked] == ["goal", "help"]  # help 常驻，不走门控
 
 
 def test_goal_committed_segments_flow_into_compaction(tmp_path) -> None:
@@ -74,7 +75,7 @@ def test_goal_committed_segments_flow_into_compaction(tmp_path) -> None:
             agent.append(turn, TurnEnd(Completed()))
         storage.append_turn(1, list(agent.records))
         # work 声明主目标 + 焦点（焦点行 until 封到 head）。
-        goal_tool = GoalTool(storage, 1)
+        goal_tool = GoalTool(storage, 1, prompts=prompt_registry)
         env = Env(cwd=".")
         assert goal_tool.invoke(Call(id="w1", name="goal", arguments='{"action": "set", "title": "main goal"}'), env).failed is False
         assert goal_tool.invoke(Call(id="w2", name="goal", arguments='{"action": "focus_next", "title": "declared early work"}'), env).failed is False
@@ -148,7 +149,7 @@ def test_compact_if_needed_sums_work_rows_into_runner(tmp_path) -> None:
             agent.append(turn, Assistant("x" * 1000))
             agent.append(turn, TurnEnd(Completed()))
         storage.append_turn(1, list(agent.records))
-        goal_tool = GoalTool(storage, 1)
+        goal_tool = GoalTool(storage, 1, prompts=prompt_registry)
         env = Env(cwd=".")
         assert goal_tool.invoke(Call(id="w1", name="goal", arguments='{"action": "set", "title": "main"}'), env).failed is False
         assert goal_tool.invoke(Call(id="w2", name="goal", arguments='{"action": "focus_next", "title": "declared"}'), env).failed is False
@@ -156,6 +157,7 @@ def test_compact_if_needed_sums_work_rows_into_runner(tmp_path) -> None:
         compact_if_needed(
             _OneShotSummaryModel("compacted"),
             list(agent.records), 4, 80_000, agent.context_options, Control(), agent.append,
+            prompts=prompt_registry,
         )
         assert last_summary(agent.records) is not None
         # segments 只含 work 声明的行：声明优先，未被内部会话重复覆盖。

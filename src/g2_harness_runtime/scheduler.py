@@ -30,9 +30,10 @@ from g1_harness_storage.checkpoint.types import (
     Origin as CheckpointOrigin,
 )
 from g1_harness_tools.assembly.gating import FLAG_COMPACTED, ToolGate, ToolsetSpec
-from g1_harness_tools.goal import GOAL_NAME, GoalTool, focus_budget_reason
+from g1_harness_tools.goal import GoalTool, focus_budget_reason
 from g1_harness_tools.help import HelpTool
 from g1_harness_tools.session_history import SESSION_HISTORY_NAME, SessionHistoryTool
+from g1_prompt import registry as prompt_registry
 from g1_prompt import Prompt
 
 from . import checkpointing
@@ -49,11 +50,11 @@ def build_default_toolset_spec(
     options: Options | None = None,
     records: Callable[[], list[Record]] | None = None,
 ) -> ToolsetSpec:
-    """默认工具集声明：goal 默认开（config 开关门控）；session_history 由压缩状态解锁。
+    """默认工具集声明：goal 恒在（不声明门控）；session_history 由压缩状态解锁。
 
     静态工具由调用方在 run 时传入；spec 只带额外工具与门控规则。历史与分段
     读取都走 Storage（延迟求值，工具被调用时才读库）。goal 是双层任务声明
-    （主线目标 + 任务焦点），requires 为空 + config_key 门控：默认开，配置可关。
+    （主线目标 + 任务焦点），无条件可用：gates 里没有它的条目，默认放行。
     阶段链在这里组装（g2 侧：拦截器与调度器同居一层，见 middleware/）：
     主会话不带白名单（RiskGuard(None)）+ LoopGuard + FocusGuard（focus 预算检查：
     读 segments 的 active focus 与 records 的工具调用数，options 提供预算/延长上限；
@@ -66,14 +67,13 @@ def build_default_toolset_spec(
             return list(records())
         return storage.load_history(agent_id)
 
-    budget = options.focus_budget_tools if options is not None else 30
-    extend_max = options.focus_extend_tools if options is not None else 20
+    budget = options.focus_budget_tools if options is not None else 50
 
     def focus_status() -> str | None:
         """active focus 超预算时的拒绝文本；没超/没 active focus 返回 None。"""
         if options is None or records is None:
             return None
-        return focus_budget_reason(storage, agent_id, records(), budget, extend_max)
+        return focus_budget_reason(storage, agent_id, records(), budget, prompts=prompt_registry)
 
     def live_head() -> int:
         """当前会话 head：agent.records 的最后一条（turn 进行中还没落盘）。"""
@@ -85,13 +85,12 @@ def build_default_toolset_spec(
     return ToolsetSpec(
         tools=(),
         extra_tools=(
-            GoalTool(storage, agent_id, extend_max=extend_max, head=live_head, budget_tools=budget),
-            SessionHistoryTool(history_loader),
+            GoalTool(storage, agent_id, head=live_head, budget_tools=budget, prompts=prompt_registry),
+            SessionHistoryTool(history_loader, prompts=prompt_registry),
             # help：常驻工具，不走门控（不受压缩状态影响）。
-            HelpTool(),
+            HelpTool(prompts=prompt_registry),
         ),
         gates=(
-            ToolGate(name=GOAL_NAME, requires=frozenset(), config_key="goal"),
             ToolGate(name=SESSION_HISTORY_NAME, requires=frozenset({FLAG_COMPACTED})),
         ),
         middlewares=default_stages(focus_status=focus_status),

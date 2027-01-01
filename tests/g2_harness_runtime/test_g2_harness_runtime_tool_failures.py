@@ -7,10 +7,9 @@ from g0_core.harness_types.record import Completed, Control, Observer
 from g0_core.harness_types.tool_contract import Call, Env, Parameters, Result, Risk
 from g2_harness_runtime.agent_loop import (
     MAX_CONSECUTIVE_TOOL_FAILURES,
-    REMINDER_TOOL_FAILURES,
     Agent,
 )
-from g2_harness_runtime.completion import GOAL_COMPLETE_ACTION
+from g2_harness_runtime.reminders import reminder_tool_failures
 
 
 class _ScriptModel:
@@ -63,19 +62,20 @@ def _probe(call_id: str, n: int) -> Call:
 
 
 def _complete() -> Call:
-    """完成调用：goal action=done。"""
+    """目标收尾调用：goal(action="done")。"""
     return Call("done", "goal", '{"action":"done"}')
 
 
 def test_three_consecutive_tool_failures_add_reminder() -> None:
-    """连续 3 次失败后，下一次请求带 REMINDER_TOOL_FAILURES；成功一次清零后不再带。"""
+    """连续 3 次失败后，下一次请求带工具失败提醒；成功一次清零后不再带。"""
     assert MAX_CONSECUTIVE_TOOL_FAILURES == 3
     script = _ScriptModel([
         Response("", tool_calls=(_probe("c1", 1),)),
         Response("", tool_calls=(_probe("c2", 2),)),
         Response("", tool_calls=(_probe("c3", 3),)),
         Response("", tool_calls=(Call(id="c4", name="ok", arguments="{}"),)),
-        Response("report", tool_calls=(_complete(),)),
+        Response("", tool_calls=(_complete(),)),
+        Response("report", finish_reason="stop"),
     ])
     agent = Agent(1)
     reason = agent.run(script, [_FailTool(), _OkTool()], "hi", Observer(), Control(), Env("."))
@@ -84,19 +84,25 @@ def test_three_consecutive_tool_failures_add_reminder() -> None:
     assert script.requests[0].reminder is None
     assert script.requests[1].reminder is None
     assert script.requests[2].reminder is None
-    assert script.requests[3].reminder == REMINDER_TOOL_FAILURES
+    assert script.requests[3].reminder == reminder_tool_failures()
     # 第 4 步成功 → 计数清零 → 第 5 次请求不再带提醒。
     assert script.requests[4].reminder is None
 
 
 def test_failures_below_threshold_do_not_remind() -> None:
     """两次失败（<3）不带提醒。"""
+    # 第 3 轮成功调用 goal(done) → tool_failures 清零，不发工具失败提醒。
     script = _ScriptModel([
         Response("", tool_calls=(_probe("c1", 1),)),
         Response("", tool_calls=(_probe("c2", 2),)),
-        Response("report", tool_calls=(_complete(),)),
+        Response("", tool_calls=(Call("g1", "goal", '{"action":"set","title":"t"}'),)),
+        Response("", tool_calls=(_complete(),)),
+        Response("report", finish_reason="stop"),
     ])
     agent = Agent(1)
     reason = agent.run(script, [_FailTool()], "hi", Observer(), Control(), Env("."))
     assert isinstance(reason, Completed)
-    assert all(request.reminder is None for request in script.requests)
+    # 只有前两次失败：第 3 次请求起才可能有提醒，但这里第 3 轮是 goal 成功、清零。
+    assert script.requests[0].reminder is None
+    assert script.requests[1].reminder is None
+    assert script.requests[2].reminder is None

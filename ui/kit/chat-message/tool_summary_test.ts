@@ -15,16 +15,14 @@ function makeTool(over: Partial<ChatToolCall> = {}): ChatToolCall {
 }
 
 describe('工具摘要', () => {
-	it('execute 统一显示为 shell，完成调用显示 goal done，其余用工具名', () => {
+	it('execute 统一显示为 shell，其余用工具名', () => {
 		expect(toolKind(makeTool())).toBe('shell')
-		expect(toolKind(makeTool({ name: 'goal', kind: 'completion', input: '{"action":"done"}' }))).toBe('goal done')
 		expect(toolKind(makeTool({ name: 'read', kind: 'read' }))).toBe('read')
 	})
 
 	it('摘要内容优先关键参数，空对象参数不展示', () => {
 		expect(toolContent(makeTool({ input: '{"command":"ls -la"}' }))).toBe('ls -la')
 		expect(toolDetail(makeTool({ input: '{"path":" src/a.ts "}' }))).toBe('src/a.ts')
-		expect(toolContent(makeTool({ name: 'goal', kind: 'completion', title: 'goal {"action":"done"}' }))).toBe('')
 	})
 })
 
@@ -50,7 +48,6 @@ describe('展开区输入文本', () => {
 		expect(toolInputText(makeTool({ input: '{"command":"ls","case_insensitive":true}' }))).toBe(
 			'command: ls\ncase_insensitive: true',
 		)
-		expect(toolInputText(makeTool({ name: 'goal', kind: 'completion', input: '{"action":"done"}' }))).toBeNull()
 		expect(toolInputText(makeTool({ input: 'raw not json' }))).toBe('raw not json')
 		expect(toolInputText(makeTool({ input: undefined }))).toBeNull()
 	})

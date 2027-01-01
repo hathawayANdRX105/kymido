@@ -100,4 +100,10 @@ def parse_response(body: str | bytes) -> Response:
     calls = _parse_tool_calls(message_obj.get("tool_calls"))
     if (reason_text == "tool_calls") != (len(calls) != 0):
         raise ModelCallError("Failed")
-    return Response(text=output_text, reasoning=reasoning, tool_calls=tuple(calls), usage=parse_usage(root))
+    return Response(
+        text=output_text,
+        reasoning=reasoning,
+        tool_calls=tuple(calls),
+        usage=parse_usage(root),
+        finish_reason=reason_text,
+    )

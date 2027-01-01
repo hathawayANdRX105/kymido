@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from g0_core.harness_types.prompt_contract import PromptCatalog
 from g0_core.harness_types.tool_contract import Tool
 
-from ..grep.grep import tool as grep_tool
-from ..read.read import tool as read_tool
-from ..write.write import tool as write_tool
+from ..grep.grep import GrepTool
+from ..read.read import ReadTool
+from ..write.write import WriteTool
 from .platform_profile import PlatformProfile
 from .preset import ToolName, UsagePreset
 from ..shell.bash import BashTool
@@ -43,8 +44,12 @@ class Toolset:
     diagnostics: tuple[Diagnostic, ...] = ()
 
 
-def build(profile: PlatformProfile, preset: UsagePreset, extra_tools: tuple[Tool, ...] = ()) -> Toolset:
-    """按 preset 与主机能力装配工具集；缺少必需 shell 或工具重名时报错。"""
+def build(profile: PlatformProfile, preset: UsagePreset, extra_tools: tuple[Tool, ...] = (), *, prompts: PromptCatalog) -> Toolset:
+    """按 preset 与主机能力装配工具集；缺少必需 shell 或工具重名时报错。
+
+    `prompts` 是消费端注入的提示目录：工具描述的文本归 g1_prompt 所有，
+    这里只负责把目录交给每个工具（工具内不 import g1_prompt）。
+    """
     tools: list[Tool] = []
     diagnostics: list[Diagnostic] = []
 
@@ -53,19 +58,19 @@ def build(profile: PlatformProfile, preset: UsagePreset, extra_tools: tuple[Tool
             if not profile.grep_available:
                 diagnostics.append(Diagnostic.grep_unavailable())
                 continue
-            tools.append(grep_tool)
+            tools.append(GrepTool(prompts=prompts))
         elif name is ToolName.READ:
-            tools.append(read_tool)
+            tools.append(ReadTool(prompts=prompts))
         elif name is ToolName.WRITE:
-            tools.append(write_tool)
+            tools.append(WriteTool(prompts=prompts))
         elif name is ToolName.BASH:
             if profile.bash is None:
                 raise BuildError("BashUnavailable")
-            tools.append(BashTool(profile.bash).with_host(profile.os))
+            tools.append(BashTool(profile.bash, prompts=prompts).with_host(profile.os))
         elif name is ToolName.PWSH:
             if profile.pwsh is None:
                 raise BuildError("PowerShellUnavailable")
-            tools.append(PwshTool(profile.pwsh))
+            tools.append(PwshTool(profile.pwsh, prompts=prompts))
 
     for tool in extra_tools:
         tools.append(tool)
