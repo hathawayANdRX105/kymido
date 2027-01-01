@@ -12,17 +12,11 @@ from g0_core.harness_types.tool_contract import (
     Risk,
 )
 
+from g0_core.harness_types.prompt_contract import PromptCatalog
 from ..common.args import arg_string
 from ..common.results import make_result
 from .execute import Executable, HostOs, Interpreter, run_process
 
-DESCRIPTION = (
-    "Run terminal commands for builds, tests, package operations and other command-line work in the session working directory. "
-    "Required command contains the complete script, for example {\"command\":\"printf '%s\\n' hello\"}. "
-    "Quote paths with spaces and use commands installed on the execution host. Each call starts a fresh process, so directory changes and variables do not persist between calls. "
-    "Commands may read or modify paths outside the working directory. Calls time out after 3 minutes by default; pass timeout (milliseconds) to change it up to 10 minutes, and each output stream is limited to 32 KiB. "
-    "A nonzero exit code marks the result failed, and stderr is returned separately in the output."
-)
 
 PARAMETERS = Parameters(
     properties=(
@@ -30,7 +24,8 @@ PARAMETERS = Parameters(
         Property(
             "timeout",
             Kind.INTEGER,
-            "Optional timeout in milliseconds before the command is stopped; defaults to 180000 (3 minutes), maximum 600000 (10 minutes). Raise it for long builds or test runs.",
+            "Optional timeout in milliseconds before the command is stopped, defaults to 180000 for 3 minutes, "
+            "maximum 600000 for 10 minutes. Raise it for long builds or test runs.",
         ),
     ),
     required=("command",),
@@ -49,10 +44,10 @@ _PLATFORM_HINTS = {
 }
 
 
-def describe_bash(os_kind: HostOs, posix: bool) -> str:
-    """拼接当前主机和实际 shell 的使用提示。"""
+def describe_bash(prompts: PromptCatalog, os_kind: HostOs, posix: bool) -> str:
+    """拼接当前主机和实际 shell 的使用提示（描述文本由注入的 catalog 提供）。"""
     language = _LANGUAGE_POSIX if posix else _LANGUAGE_BASH
-    return f"{DESCRIPTION} {language} {_PLATFORM_HINTS[os_kind]}"
+    return f"{prompts.text('tools/bash')} {language} {_PLATFORM_HINTS[os_kind]}"
 
 
 class BashTool:
@@ -61,14 +56,16 @@ class BashTool:
     risk = Risk.WRITE
     parameters = PARAMETERS
 
-    def __init__(self, shell: Executable) -> None:
+    def __init__(self, shell: Executable, *, prompts: PromptCatalog) -> None:
+        """`prompts` 是构造时注入的提示目录（消费端装配时传入，见 PromptCatalog）。"""
         self.shell = shell
-        self.description = DESCRIPTION
+        self._prompts = prompts
+        self.description = prompts.text("tools/bash")
 
     def with_host(self, os_kind: HostOs) -> BashTool:
         """返回带当前主机描述的 BashTool 副本。"""
-        described = BashTool(self.shell)
-        described.description = describe_bash(os_kind, self.shell.interpreter is Interpreter.POSIX)
+        described = BashTool(self.shell, prompts=self._prompts)
+        described.description = describe_bash(self._prompts, os_kind, self.shell.interpreter is Interpreter.POSIX)
         return described
 
     def invoke(self, call: Call, env: Env) -> Result:
@@ -90,6 +87,6 @@ def _parse(call: Call) -> dict[str, object]:
     return value if isinstance(value, dict) else {}
 
 
-def tool_for(shell: Executable, os_kind: HostOs) -> BashTool:
+def tool_for(shell: Executable, os_kind: HostOs, *, prompts: PromptCatalog) -> BashTool:
     """按主机与解释器构造带正确描述的 BashTool。"""
-    return BashTool(shell).with_host(os_kind)
+    return BashTool(shell, prompts=prompts).with_host(os_kind)

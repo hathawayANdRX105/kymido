@@ -20,6 +20,8 @@ PRIOR HANDOFF CONTEXT，新摘要是在它基础上更新而不是从零开始�
 
 from __future__ import annotations
 
+
+from g0_core.harness_types.prompt_contract import PromptCatalog
 from g0_core.harness_types.tool_contract import Call, Env, Kind, Parameters, Property, Result, Risk, ToolError
 from g1_harness_tools.common.args import ArgsError, arg_string, parse_args
 from g1_harness_tools.common.results import make_result
@@ -28,29 +30,6 @@ from .state import SECTIONS
 
 CONTEXT_NAME = "context"
 
-CONTEXT_DESCRIPTION = (
-    "Compose the structured handoff context during a compaction; this is the only writable tool of the internal "
-    "compaction session. Write the context section by section, then finalize it with commit. "
-    "action=write takes section and text and writes or rewrites one section (a later write overwrites the whole "
-    "section). "
-    "action=drop deletes a written section. "
-    "action=show returns the composed content so far: pass section for that section's text, or compiled=true for the "
-    "final compiled text the next model will see; without either it lists every written section. "
-    "action=commit finalizes; it requires the objective section and a clean round. "
-    "Write plain text for the next model: one short line per point, no prose paragraphs, no markdown headings, "
-    "tables or code fences (the section name is already the label). "
-    "Put in what the next model needs to continue the work: the task, constraints, decisions, what is done, in "
-    "progress or blocked, the next steps, important files and facts that cannot easily be looked up. "
-    "Do not narrate the conversation turn by turn and do not restate the compaction process. "
-    "The sections are objective (the task in one or two sentences), requirements (constraints, preferences, scope), "
-    "decisions (what was decided and why), completed / active / blocked (work state), next_move (ordered next "
-    "actions), relevant_files (path: why, at most 15), and important_context (facts the next model needs and cannot "
-    "easily look up). "
-    "Cite [seq=N] (a real anchor in the rendered history; ranges like [seq=10-15] are allowed) or [focus=K] (a "
-    "declared focus id) when a point needs a lookup handle; they are validated on write (a wrong one fails with the "
-    "exact bad id) and stripped from the final context. "
-    "Section enum: " + ", ".join(SECTIONS) + "."
-)
 
 ACTIONS = ("write", "drop", "show", "commit")
 
@@ -62,21 +41,26 @@ class CompactionTool:
     """内部会话编排工具（工具名 context）：结构化 section 写/改/删、commit 定稿。"""
 
     name = CONTEXT_NAME
-    description: str = CONTEXT_DESCRIPTION
+
+    @property
+    def description(self) -> str:
+        """工具描述（构造注入的 catalog，prompts/tools/context.md，取用时读、reload 生效）。"""
+        return self._prompts.text("tools/context")
     risk = Risk.WRITE
     parameters = Parameters(
         properties=(
             Property("action", Kind.STRING, "write | drop | show | commit", enum_values=ACTIONS),
-            Property("section", Kind.STRING, "section name, for actions section / drop / show (optional for show)", enum_values=SECTIONS),
+            Property("section", Kind.STRING, "section name for action section, drop and show, optional for show", enum_values=SECTIONS),
             Property("text", Kind.STRING, "terse markdown bullets for that section, for action=write"),
             Property("compiled", Kind.BOOLEAN, "true = show the compiled final text, for action=show"),
         ),
         required=("action",),
     )
 
-    def __init__(self, session_tools) -> None:
-        """session_tools 是内部会话编排器构造的共享上下文（状态 + 校验）。"""
+    def __init__(self, session_tools, *, prompts: PromptCatalog) -> None:
+        """session_tools 是内部会话编排器构造的共享上下文（状态 + 校验）；`prompts` 是注入的提示目录。"""
         self._session_tools = session_tools
+        self._prompts = prompts
 
     # ---- Tool 契约 ----
     def invoke(self, call: Call, env: Env) -> Result:
@@ -108,6 +92,6 @@ class CompactionTool:
             return make_result(call, f"context failed: {exc}", failed=True)
 
 
-def build_inner_tools(session_tools) -> tuple["CompactionTool", ...]:
+def build_inner_tools(session_tools, *, prompts: PromptCatalog) -> tuple["CompactionTool", ...]:
     """内部会话的完整白名单工具表：一个权限面一个工具（`context` 写）。"""
-    return (CompactionTool(session_tools),)
+    return (CompactionTool(session_tools, prompts=prompts),)

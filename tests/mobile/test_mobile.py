@@ -140,7 +140,7 @@ def test_build_app_wires_data_routes(tmp_path: Path) -> None:
 
 
 class _ChatUpstream:
-    """假上游：/v1/chat/completions 返回带完成调用（goal action=done）的 SSE。"""
+    """假上游：/v1/chat/completions 返回 stop + 正文的 SSE。"""
 
     def __init__(self) -> None:
         self.requests: list[dict[str, Any]] = []
@@ -159,8 +159,7 @@ class _ChatUpstream:
         await response.prepare(request)
         frames = (
             'data: {"choices":[{"delta":{"content":"done"}}]}\n\n'
-            'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"goal","arguments":"{\\"action\\":\\"done\\"}"}}]}}]}\n\n'
-            'data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}\n\n'
+            'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n'
             'data: {"choices":[],"usage":{"prompt_tokens":11,"completion_tokens":7,"total_tokens":18}}\n\n'
             "data: [DONE]\n\n"
         )

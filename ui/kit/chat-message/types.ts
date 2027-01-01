@@ -2,7 +2,7 @@
 // 只描述组件渲染所需字段，不携带传输层或业务 DTO。
 
 /** 工具种类的展示词汇：与 harness 线协议取值一致，但 kit 不依赖 $api，映射由页面在边界完成。 */
-export type ChatToolKind = 'read' | 'search' | 'edit' | 'execute' | 'completion' | 'other'
+export type ChatToolKind = 'read' | 'search' | 'edit' | 'execute' | 'other'
 
 export type ChatRole = 'user' | 'assistant'
 

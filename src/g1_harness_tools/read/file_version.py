@@ -78,19 +78,19 @@ def parse_expected_hash(args: dict[str, object]) -> str | None:
 
 _FAILURE_MESSAGES: dict[str, str] = {
     "InvalidArguments": "invalid arguments: expected a non-empty path and valid tool arguments",
-    "InvalidRange": "invalid range: offset must be positive; limit requires offset and must be positive for read or non-negative for write",
-    "RangeOutOfBounds": "line range is outside the file; read the current file and retry",
+    "InvalidRange": "invalid range: offset must be positive, and limit requires offset. It must be positive for read and non-negative for write.",
+    "RangeOutOfBounds": "line range is outside the file. Read the current file and retry.",
     "InvalidHash": "expected_hash must contain all 64 hexadecimal characters from read's file_hash",
-    "HashRequired": "expected_hash is required to modify an existing file; read it first",
-    "HashMismatch": "file changed; read the target range again and retry with its file_hash",
-    "FileChanged": "file changed; read the target range again and retry with its file_hash",
+    "HashRequired": "expected_hash is required to modify an existing file. Read it first.",
+    "HashMismatch": "file changed. Read the target range again and retry with its file_hash.",
+    "FileChanged": "file changed. Read the target range again and retry with its file_hash.",
     "FileNotFound": "no such file",
     "FileTooLarge": "file or generated content exceeds 512 MiB",
-    "OutputTooLarge": "a requested line is too large to fit within the 256 KiB read response; choose another range",
+    "OutputTooLarge": "a requested line is too large to fit within the 256 KiB read response. Choose another range.",
     "InvalidText": "file and content must be UTF-8 text without NUL bytes",
     "NotRegularFile": "path is not a regular file",
     "SymbolicLink": "write refuses a symbolic link at the destination path",
-    "PathAlreadyExists": "destination already exists; read it first and supply expected_hash",
+    "PathAlreadyExists": "destination already exists. Read it first and supply expected_hash.",
     "OutsideCwd": "path is outside the session cwd",
 }
 

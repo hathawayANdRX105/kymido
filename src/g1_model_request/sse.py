@@ -176,7 +176,13 @@ class Accumulator:
                 raise ModelCallError("Failed")
             calls.append(ToolCall(call_id, name, "".join(builder.arguments) or "{}"))
         reasoning = "".join(self._reasoning) if self._reasoning else None
-        return Response(text="".join(self._text), reasoning=reasoning, tool_calls=tuple(calls), usage=self._usage)
+        return Response(
+            text="".join(self._text),
+            reasoning=reasoning,
+            tool_calls=tuple(calls),
+            usage=self._usage,
+            finish_reason=self._finish_reason,
+        )
 
     def _emit(self, kind: Literal["text", "reasoning"], text: str) -> None:
         if self.sink is not None:

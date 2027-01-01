@@ -10,6 +10,7 @@ from g1_harness_tools.assembly.gating import FLAG_COMPACTED
 from g2_harness_runtime.agent_loop import Agent
 from g2_harness_runtime.compaction_session import run as run_compaction_session
 from g2_harness_runtime.scheduler import build_default_toolset_spec
+from g1_prompt import registry as prompt_registry
 
 
 class _OneShotSummaryModel:
@@ -56,7 +57,7 @@ def test_gate_unlocks_after_compaction_and_relocks_after_rewind(tmp_path) -> Non
         spec = build_default_toolset_spec(1, storage)
         assert [tool.name for tool in spec.resolve(_flags(agent))] == ["goal", "help"]
         model = _OneShotSummaryModel("compacted summary")
-        compact_if_needed(model, agent.records, 4, 80_000, agent.context_options, Control(), agent.append)
+        compact_if_needed(model, agent.records, 4, 80_000, agent.context_options, Control(), agent.append, prompts=prompt_registry)
         assert last_summary(agent.records) is not None
         assert [tool.name for tool in spec.resolve(_flags(agent))] == ["goal", "session_history", "help"]
         # rewind 掉检查点所在边界，flags 重新为假。
@@ -81,7 +82,7 @@ def test_compaction_session_artifacts_persist_and_query_back(tmp_path) -> None:
         storage.append_turn(1, history)  # entry 动作要从 Storage 读回历史
         state = CompactionState()
         session_tools = CompactionSessionTools(state, history, 6)
-        (compaction,) = build_inner_tools(session_tools)
+        (compaction,) = build_inner_tools(session_tools, prompts=prompt_registry)
         assert compaction.invoke(Call(id="w", name="context", arguments='{"action": "write", "section": "objective", "text": "summarize"}'), None).failed is False  # type: ignore[arg-type]
         assert compaction.invoke(Call(id="a", name="context", arguments='{"action": "write", "section": "completed", "text": "- user asked [seq=2]"}'), None).failed is False  # type: ignore[arg-type]
         assert compaction.invoke(Call(id="c", name="context", arguments='{"action": "commit"}'), None).failed is False  # type: ignore[arg-type]
@@ -96,18 +97,19 @@ def test_compaction_session_artifacts_persist_and_query_back(tmp_path) -> None:
         # 压缩状态来自 Summary：这里直接置 flags 模拟压缩后。
         tools = spec.resolve({FLAG_COMPACTED: True})
         assert [tool.name for tool in tools] == ["goal", "session_history", "help"]
-        result = tools[1].invoke(Call(id="q", name="session_history", arguments='{"action": "summary"}'), None)  # type: ignore[arg-type]
+        history_tool = next(tool for tool in tools if tool.name == "session_history")
+        result = history_tool.invoke(Call(id="q", name="session_history", arguments='{"action": "summary"}'), None)  # type: ignore[arg-type]
         assert result.failed is False
         # overview 是 Summary 原文（定稿）的大纲：段名 + 首行 —— 与模型看到的摘要对得上。
         assert "summary until=6" in result.output
         assert "Objective: summarize" in result.output
         assert "Completed: - user asked" in result.output
-        result = tools[1].invoke(Call(id="q2", name="session_history", arguments='{"action": "read", "seq": 2}'), None)  # type: ignore[arg-type]
+        result = history_tool.invoke(Call(id="q2", name="session_history", arguments='{"action": "read", "seq": 2}'), None)  # type: ignore[arg-type]
         assert result.failed is False
         assert result.output.startswith("[seq=2] assistant")
-        listed = tools[1].invoke(Call(id="q3", name="session_history", arguments='{"action": "list", "limit": 3}'), None)  # type: ignore[arg-type]
+        listed = history_tool.invoke(Call(id="q3", name="session_history", arguments='{"action": "list", "limit": 3}'), None)  # type: ignore[arg-type]
         assert "history: 7 total" in listed.output and "[seq=1]" in listed.output
-        queried = tools[1].invoke(Call(id="q4", name="session_history", arguments='{"action": "query", "pattern": "summarize"}'), None)  # type: ignore[arg-type]
+        queried = history_tool.invoke(Call(id="q4", name="session_history", arguments='{"action": "query", "pattern": "summarize"}'), None)  # type: ignore[arg-type]
         assert "[seq=7] summary:" in queried.output
     finally:
         storage.close()

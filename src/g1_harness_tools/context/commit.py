@@ -108,6 +108,6 @@ def commit(session_tools: CompactionSessionTools) -> str:
         reasons = "；".join(f"{result.output}" for result in state.round_failures if result.failed)
         raise ToolError(f"this round has failed actions, fix them first: {reasons}")
     if not clean_section_text(state.sections["objective"].text):
-        raise ToolError("objective section is empty after cleaning; write the objective again")
+        raise ToolError("objective section is empty after cleaning. Write the objective again")
     state.committed = True
     return f"ready: {len(state.sections)} sections ({', '.join(name for name in SECTIONS if name in state.sections)})"

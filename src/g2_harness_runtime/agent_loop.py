@@ -9,7 +9,6 @@
 from __future__ import annotations
 
 import logging
-import re
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -52,24 +51,26 @@ from g1_harness_storage.checkpoint.types import Origin
 from g1_harness_tools.assembly.gating import FLAG_COMPACTED, ToolsetSpec, resolve_turn_tools
 from g1_harness_tools.context.state import DeclaredSegment
 from g1_harness_tools.goal import GOAL_NAME, ITEM_FOCUS, ITEM_GOAL, ITEM_SWITCH, GoalTool, parse_segment_line
-from g1_prompt import HISTORY_COMPACTED_NOTE, Prompt, goal_reminder
-from g1_state import View as StateView
+from g1_prompt import registry as prompt_registry
+from g1_prompt import Prompt, history_compacted_note, goal_reminder
+from g0_core.harness_types.state import View as StateView
 
 from . import checkpointing, compaction_session
 from .checkpointing import Frame as CheckpointFrame
 from .completion import (
-    COMPLETE_ACCEPTED,
-    MAX_PROTOCOL_CORRECTIONS,
+    GOAL_OPEN_HARD_AFTER,
+    MAX_EMPTY_REPLY_RETRY,
     MAX_TRANSIENT_RETRIES,
-    REMINDER_BATCH_REJECTED,
-    REMINDER_EMPTY_ARGUMENTS,
-    REMINDER_FINAL_MISSING,
-    ResponseVerdict,
-    completion_arguments_ok,
-    first_completion_call,
+    ReplyVerdict,
+    classify_reply,
     has_visible_text,
-    is_completion_call,
     prepare_tools,
+)
+from .reminders import (
+    reminder_empty_reply,
+    reminder_goal_open,
+    reminder_goal_open_hard,
+    reminder_tool_failures,
 )
 from .tool_dispatch import dispatch, record_tool_result
 from g2_harness_runtime.middleware.contract import CallContext
@@ -77,13 +78,8 @@ from g2_harness_runtime.middleware.pipeline import default_stages
 
 _LOGGER = logging.getLogger(__name__)
 
-# 连续工具调用失败达到这个次数 → 下一次请求带提醒（别重复瞎调，先看工具描述/参数）。
+# 连续工具调用失败达到这个次数 → 下一次请求带提醒；提醒文本由 reminders 模块取。
 MAX_CONSECUTIVE_TOOL_FAILURES = 3
-REMINDER_TOOL_FAILURES = (
-    "[system] The last 3 tool calls failed in a row. Do not repeat the same call: re-read the tool's "
-    "description with help(action=\"query\", tool=\"<name>\") (full description, examples and parameter "
-    "table), check which arguments are required, and omit optional arguments instead of passing empty strings."
-)
 
 
 class AgentError(Exception):
@@ -114,10 +110,10 @@ class _TurnCtx:
     start_len: int
     terminal: StopReason | None = None
     has_input: bool = False
-    candidate: int | None = None
     sent_tools: tuple[Tool, ...] = ()
     reminder: str | None = None
-    corrections: int = 0
+    empty_replies: int = 0        # 连续 stop + 空正文
+    stop_with_goal: int = 0      # 连续 stop + 有正文但目标还开着
     retries: int = 0
     attempt: int = 0
     response: Response | None = None
@@ -263,7 +259,7 @@ def _load_declared_segments(storage: Any, agent_id: int, from_seq: int, to_seq: 
     for title in title_order:
         end, text = latest_by_title[title]
         if pending_notes:
-            text = " ; ".join([*pending_notes, text])[:400]
+            text = " — ".join([*pending_notes, text])[:400]
             pending_notes = []
         persistent = _focus_id_of(text)
         # 当前 active 的焦点一直延伸到本次压缩范围末尾（它的最新一行只记到声明时的 head）。
@@ -281,7 +277,7 @@ def _load_declared_segments(storage: Any, agent_id: int, from_seq: int, to_seq: 
             if declared:
                 prev = declared[-1]
                 declared[-1] = DeclaredSegment(
-                    from_seq=prev.from_seq, to_seq=prev.to_seq, note=f"{prev.note} ; {text}"[:400], focus_id=prev.focus_id,
+                    from_seq=prev.from_seq, to_seq=prev.to_seq, note=f"{prev.note} — {text}"[:400], focus_id=prev.focus_id,
                 )
             else:
                 # 没有上一段可挂：记成待合并，挂到下一段；如果到最后都没有下一段，
@@ -307,7 +303,7 @@ def _load_declared_segments(storage: Any, agent_id: int, from_seq: int, to_seq: 
             if declared:
                 prev = declared[-1]
                 declared[-1] = DeclaredSegment(
-                    from_seq=prev.from_seq, to_seq=prev.to_seq, note=f"{prev.note} ; {text}"[:400], focus_id=prev.focus_id,
+                    from_seq=prev.from_seq, to_seq=prev.to_seq, note=f"{prev.note} — {text}"[:400], focus_id=prev.focus_id,
                 )
             else:
                 # 没有上一段可挂：记成待合并，挂到下一段；如果到最后都没有下一段，
@@ -320,11 +316,11 @@ def _load_declared_segments(storage: Any, agent_id: int, from_seq: int, to_seq: 
     # 还有没挂出去的 note（整段都在同一 head 上、没有前一段）：补一段覆盖本次范围，
     # 否则这段历史不会有任何段指向它（压缩模型看不到）。
     if pending_notes:
-        note = " ; ".join(pending_notes)[:400]
+        note = " — ".join(pending_notes)[:400]
         if declared:
             prev = declared[-1]
             declared[-1] = DeclaredSegment(
-                from_seq=prev.from_seq, to_seq=prev.to_seq, note=f"{prev.note} ; {note}"[:400], focus_id=prev.focus_id,
+                from_seq=prev.from_seq, to_seq=prev.to_seq, note=f"{prev.note} — {note}"[:400], focus_id=prev.focus_id,
             )
         elif from_seq <= to_seq:
             declared.append(DeclaredSegment(from_seq=from_seq, to_seq=to_seq, note=note))
@@ -551,7 +547,7 @@ class Agent:
                     has_calls = bool(ctx.response is not None and ctx.response.tool_calls)
                     self.state = AgentState.TOOLING if has_calls else AgentState.PERSISTING
                 elif happened is _Transition.RETRY:
-                    pass
+                    self.state = AgentState.MODELING
                 elif happened is _Transition.CANCEL_REQUESTED:
                     self.state = AgentState.CANCELLING
                 else:
@@ -591,6 +587,7 @@ class Agent:
                 control,
                 self.append,
                 session_runner=self._compaction_session_runner(),
+                prompts=prompt_registry,
             )
         except ModelCallError as exc:
             if exc.kind == "Cancelled":
@@ -619,7 +616,7 @@ class Agent:
         if self.toolset_spec is not None:
             flags = {FLAG_COMPACTED: last_summary(self.records) is not None}
             tools = resolve_turn_tools(self.toolset_spec, tools, flags)
-        # 完成调用就是 goal(action="done")：goal 是常驻工具，没有额外的控制工具要注入。
+        # 完成由协议层按 finish_reason + 可见正文 + 目标状态判定，没有额外的控制工具要注入。
         ctx.sent_tools = prepare_tools(tools)
         # 常驻工具（help）要看本 turn 真正可用的工具表：把 sent_tools 绑给它。
         for item in ctx.sent_tools:
@@ -644,7 +641,7 @@ class Agent:
             declared = _load_declared_segments(self.storage, self.id, from_index, to_index)
             # goal/focus 当前状态（goal 行 + focus 栈）：压缩时没完成的 goal/focus
             # 要在内部会话 prompt 里提醒模型带进交接（不能让压缩把未完成工作丢掉）。
-            goal_state = GoalTool(self.storage, self.id).list_text()
+            goal_state = GoalTool(self.storage, self.id, prompts=prompt_registry).list_text()
             # 转录出参：无论 commit 成败（含轮数耗尽 / commit 被拒 / 模型失败）都落库。
             transcript: list[Record] = []
             outcome = compaction_session.run(
@@ -699,13 +696,9 @@ class Agent:
         observer: Observer,
         control: Control,
     ) -> _Transition:
-        try:
-            return self._modeling_inner(ctx, model, observer, control)
-        finally:
-            # 任何终局路径（取消、失败、纠正耗尽）都要把扣住的候选作为普通文本交付；
-            # 正常完成时候选已在 classify 里定稿或作废，这里为空操作。
-            if ctx.terminal is not None:
-                self._release_candidate(ctx, observer)
+        # 终局失败不补发中间文本：正文交付由 _classify 分支控制
+        # （FINAL 才 flush_final，GOAL_OPEN/EMPTY 的中间 stop 正文不发）。
+        return self._modeling_inner(ctx, model, observer, control)
 
     def _modeling_inner(
         self,
@@ -726,6 +719,7 @@ class Agent:
             if compact_in_turn(
                 model, self.records, ctx.turn_id, self.context_options, control,
                 self.append, session_runner=self._compaction_session_runner(),
+                prompts=prompt_registry,
             ):
                 self._save_checkpoint(
                     CheckpointFrame(origin=Origin.UPDATE, turn_id=ctx.turn_id,
@@ -742,16 +736,17 @@ class Agent:
         try:
             system_prompt = self.prompt.render(self._state_view(ctx.turn_id))
             # 压缩后的一次性事实：动态渲染未追加时在这里补（对静态 Prompt 也生效）。
-            if HISTORY_COMPACTED_NOTE not in system_prompt and last_summary(self.records) is not None:
-                system_prompt = f"{system_prompt}\n\n{HISTORY_COMPACTED_NOTE}"
-            # goal/focus 条件提醒（每 turn 现拼，不写 records）：有 goal 工具、且还没声明过
-            # goal 或距上次 goal 调用已过 interval 个工具调用时补一行。
-            if any(tool.name == GOAL_NAME for tool in ctx.sent_tools):
+            note = history_compacted_note()
+            if note not in system_prompt and last_summary(self.records) is not None:
+                system_prompt = f"{system_prompt}\n\n{note}"
+            # goal/focus 条件提醒：收尾阶段（ctx.reminder 已有 goal 收尾/空回复提醒）不拼，
+            # 否则「先收尾目标」和「去设新目标」会同时出现、自相矛盾。
+            if ctx.reminder is None and any(tool.name == GOAL_NAME for tool in ctx.sent_tools):
                 recent: list[str] = []
                 target_line = ""
                 if self.storage is not None:
                     try:
-                        goal_tool = GoalTool(self.storage, self.id)
+                        goal_tool = GoalTool(self.storage, self.id, prompts=prompt_registry)
                         recent = goal_tool.recent_focus_lines(20)
                         target_line = goal_tool.target_line()
                     except Exception:  # noqa: BLE001 - 提醒读不到目标/focus 不影响请求
@@ -759,7 +754,6 @@ class Agent:
                 note = goal_reminder(
                     self.records,
                     budget_tools=self.context_options.focus_budget_tools,
-                    extend_tools=self.context_options.focus_extend_tools,
                     interval=self.context_options.goal_reminder_interval,
                     target_line=target_line,
                     recent_focuses=recent,
@@ -807,26 +801,23 @@ class Agent:
         outcome = self._classify(ctx, observer)
 
         match outcome:
-            case ResponseVerdict.REJECTED:
-                self._emit_reset(observer, ctx.attempt)
-            case ResponseVerdict.HELD:
-                pass  # 正文被扣住，等完成调用（goal done）定稿
-            case ResponseVerdict.ACCEPTED if ctx.terminal is not None:
-                proxy.flush_final(response)  # 终止响应只交付最终报告
-            case ResponseVerdict.ACCEPTED:
+            case ReplyVerdict.FINAL:
+                proxy.flush_final(response)  # 定稿：只交付最终报告
+            case ReplyVerdict.TOOL_CALLS:
                 proxy.flush()
                 proxy.finish(response)
-            case _:
-                proxy.flush()
-                proxy.finish(response)
+            case ReplyVerdict.GOAL_OPEN | ReplyVerdict.EMPTY:
+                # 中间 stop 的正文不发给用户：它不是最终回复，下一轮重问。
+                pass
 
         if ctx.terminal is not None:
             ctx.response = None
             return _Transition.TURN_STOPPED
-        if outcome is not ResponseVerdict.ACCEPTED:
-            ctx.response = None
-            return _Transition.RETRY
-        return _Transition.MODEL_RESPONSE
+        if outcome is ReplyVerdict.TOOL_CALLS:
+            return _Transition.MODEL_RESPONSE
+        # GOAL_OPEN / EMPTY：响应已记录，继续请求模型，不要结束 turn。
+        ctx.response = None
+        return _Transition.RETRY
 
     def _tooling(
         self,
@@ -860,117 +851,64 @@ class Agent:
             record_tool_result(self.append, ctx.turn_id, observer, result.call_id, result.output, result.failed)
         # 连续 3 次工具调用失败：下一次请求带一条 reminder（别瞎调，先看工具描述/help）。
         if ctx.tool_failures >= MAX_CONSECUTIVE_TOOL_FAILURES:
-            ctx.reminder = REMINDER_TOOL_FAILURES
+            ctx.reminder = reminder_tool_failures()
         ctx.response = None
         return _Transition.TOOL_RESULT
 
-    # ---- 完成分类、纠正与重试 ----
-    def _classify(self, ctx: _TurnCtx, observer: Observer) -> ResponseVerdict:
+    # ---- 回复完成分类、目标优先与重试 ----
+    def _goal_open(self) -> bool:
+        """当前是否有未收尾的主线目标（读声明日志，不依赖系统提示是否带 goal 提醒）。"""
+        if self.storage is None:
+            return False
+        try:
+            return GoalTool(self.storage, self.id, prompts=prompt_registry).has_active_goal()
+        except Exception:  # noqa: BLE001 - 读不到目标时按「无目标」处理，不让存储抖动卡住对话
+            return False
+
+    def _classify(self, ctx: _TurnCtx, observer: Observer) -> ReplyVerdict:
         assert ctx.response is not None
         response = ctx.response
-        completion = first_completion_call(response.tool_calls)
 
-        if completion is not None:
-            if len(response.tool_calls) != 1:
-                return self._reject_batch(ctx, observer, REMINDER_BATCH_REJECTED)
-            if not completion_arguments_ok(response.tool_calls[completion]):
-                return self._reject_batch(ctx, observer, REMINDER_EMPTY_ARGUMENTS)
-            if has_visible_text(response.text):
-                ctx.candidate = None
-                self._commit(ctx, observer, final=True)
-                ctx.terminal = Completed()
-                return ResponseVerdict.ACCEPTED
-            if ctx.candidate is not None:
-                self._commit(ctx, observer, final=True)
-                self._promote_candidate(ctx, observer)
-                ctx.terminal = Completed()
-                return ResponseVerdict.ACCEPTED
-            return self._reject_batch(ctx, observer, REMINDER_FINAL_MISSING)
+        verdict = classify_reply(
+            bool(response.tool_calls),
+            response.finish_reason,
+            response.text,
+            self._goal_open(),
+        )
 
-        if not response.tool_calls:
-            if not has_visible_text(response.text):
-                self._commit(ctx, observer, final=False)
-                self._correct(ctx, REMINDER_FINAL_MISSING)
-                return ResponseVerdict.CORRECTED
-            self._release_candidate(ctx, observer)
+        if verdict is ReplyVerdict.TOOL_CALLS:
+            # 工具轮：进入 TOOLING 执行。
+            ctx.empty_replies = 0
+            ctx.stop_with_goal = 0
             self._commit(ctx, observer, final=False)
-            self._hold_candidate(ctx)
-            self._correct(ctx, REMINDER_FINAL_MISSING)
-            return ResponseVerdict.HELD
+            ctx.reminder = None
+            return ReplyVerdict.TOOL_CALLS
 
-        self._release_candidate(ctx, observer)
+        if verdict is ReplyVerdict.FINAL:
+            # stop + 可见正文 + 无目标：这就是最终回复，定稿。
+            ctx.empty_replies = 0
+            ctx.stop_with_goal = 0
+            self._commit(ctx, observer, final=True)
+            ctx.terminal = Completed()
+            return ReplyVerdict.FINAL
+
+        if verdict is ReplyVerdict.GOAL_OPEN:
+            # 目标开着时 stop 不算完成：扣住正文，提醒先收尾目标，再重新回复。
+            self._commit(ctx, observer, final=False)
+            ctx.stop_with_goal += 1
+            ctx.reminder = (
+                reminder_goal_open_hard() if ctx.stop_with_goal >= GOAL_OPEN_HARD_AFTER else reminder_goal_open()
+            )
+            return ReplyVerdict.GOAL_OPEN
+
+        # stop + 不可见正文：不算给用户回复，重问；2 次仍空就放弃。
         self._commit(ctx, observer, final=False)
-        ctx.corrections = 0
-        ctx.reminder = None
-        return ResponseVerdict.ACCEPTED
-
-    def _hold_candidate(self, ctx: _TurnCtx) -> None:
-        ctx.candidate = self.records[-1].id
-
-    def _candidate_text(self, candidate: int) -> str | None:
-        for record in self.records:
-            if record.id != candidate:
-                continue
-            part = record.part
-            if isinstance(part, Assistant):
-                return part.text
-            if isinstance(part, Final):
-                return part.text
-            return None
-        return None
-
-    def _release_candidate(self, ctx: _TurnCtx, observer: Observer) -> None:
-        if ctx.candidate is None:
-            return
-        candidate = ctx.candidate
-        ctx.candidate = None
-        text = self._candidate_text(candidate)
-        if text and observer.on_delta is not None:
-            observer.on_delta(("text", text))
-
-    def _promote_candidate(self, ctx: _TurnCtx, observer: Observer) -> None:
-        candidate = ctx.candidate
-        if candidate is None:
-            raise AgentError("InvalidCandidate")
-        ctx.candidate = None
-        at = next((i for i, r in enumerate(self.records) if r.id == candidate), None)
-        if at is None:
-            raise AgentError("InvalidCandidate")
-        part = self.records[at].part
-        if not isinstance(part, Assistant):
-            raise AgentError("InvalidCandidate")
-        text = part.text
-        moved = self.records.pop(at)
-        # 候选之后的记录整体前移一格，再把定稿报告放到末尾；最后重排序号为 1..n。
-        tail = self.records[at:]
-        new_ids: list[int] = []
-        for record in tail:
-            new_ids.append(candidate)
-            candidate += 1
-        self.records[at:] = [_replace_record(record, new_id) for record, new_id in zip(tail, new_ids, strict=True)]
-        self.records.append(_replace_record(moved, self.next_id - 1, part=Final(text)))
-        for index, record in enumerate(self.records):
-            parent = None if index == 0 else self.records[index - 1].id
-            self.records[index] = _replace_record(record, record.id, parent_id=parent)
-        if observer.on_delta is not None:
-            observer.on_delta(("final", text))
-
-    def _correct(self, ctx: _TurnCtx, reminder: str) -> None:
-        ctx.corrections += 1
-        ctx.reminder = reminder
-        if ctx.corrections >= MAX_PROTOCOL_CORRECTIONS:
+        ctx.empty_replies += 1
+        if ctx.empty_replies >= MAX_EMPTY_REPLY_RETRY:
             ctx.terminal = FinalMissing()
-
-    def _reject_batch(self, ctx: _TurnCtx, observer: Observer, reminder: str) -> ResponseVerdict:
-        assert ctx.response is not None
-        for call in ctx.response.tool_calls:
-            self.append(ctx.turn_id, ToolCallPart(call))
-        for call in ctx.response.tool_calls:
-            if observer.on_tool is not None:
-                observer.on_tool(("call", call))
-            record_tool_result(self.append, ctx.turn_id, observer, call.id, reminder, True)
-        self._correct(ctx, reminder)
-        return ResponseVerdict.REJECTED
+            return ReplyVerdict.EMPTY
+        ctx.reminder = reminder_empty_reply()
+        return ReplyVerdict.EMPTY
 
     def _commit(self, ctx: _TurnCtx, observer: Observer, *, final: bool) -> None:
         assert ctx.response is not None
@@ -980,25 +918,10 @@ class Agent:
             if response.reasoning:
                 self.append(ctx.turn_id, Reasoning(response.reasoning))
             if final:
-                for call in response.tool_calls:
-                    self.append(ctx.turn_id, ToolCallPart(call))
-                    if is_completion_call(call):
-                        if observer.on_tool is not None:
-                            observer.on_tool(("call", call))
-                        message = COMPLETE_ACCEPTED
-                        failed = False
-                        if call.name == GOAL_NAME:
-                            # goal(action="done")：执行 goal 工具把 active goal/focus 标 done。
-                            tool = next((item for item in ctx.sent_tools if item.name == GOAL_NAME), None)
-                            if tool is not None:
-                                res = tool.invoke(call, Env("."))
-                                message = res.output
-                                failed = res.failed
-                        record_tool_result(self.append, ctx.turn_id, observer, call.id, message, failed)
                 if has_visible_text(response.text):
                     self.append(ctx.turn_id, Final(response.text))
                 return
-            if response.text:
+            if has_visible_text(response.text):
                 self.append(ctx.turn_id, Assistant(response.text))
             for call in response.tool_calls:
                 self.append(ctx.turn_id, ToolCallPart(call))

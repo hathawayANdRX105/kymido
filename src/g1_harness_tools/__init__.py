@@ -7,8 +7,8 @@
 - `common/`：共享小件（参数解析、cwd 边界、结果构造）
 - `assembly/`：装配与门控（builder / preset / platform_profile / gating）
 - `context/`：压缩期写入面（write / drop / show / commit），只在内部压缩会话里可调
-- `goal_tool.py`：任务状态（target 的 set/update/cancel/done/show + focus 的
-  focus_next / focus_extend）——用声明出来的状态模拟节点工作流
+- `goal.py`：任务状态（target 的 set/update/cancel/show + focus 的 focus_next）
+  ——用声明出来的状态模拟节点工作流
 - `session_history.py`：压缩后读取面（summary / list / query / read），压缩后解锁
 - `help_tool.py`：常驻的用法查询（list / query），不走门控
 
@@ -35,12 +35,12 @@ from .common.args import ArgsError, parse_args
 from .common.paths import OutsideCwd, resolve_in_cwd
 from .context.state import CompactionSessionTools, CompactionState
 from .context.tools import INNER_TOOL_NAMES, build_inner_tools
-from .grep.grep import GrepTool, tool as grep_tool
-from .goal import GOAL_DESCRIPTION, GOAL_NAME, GoalTool
-from .help import HELP_DESCRIPTION, HELP_NAME, HelpTool
-from .read.read import ReadTool, tool as read_tool
-from .session_history import SESSION_HISTORY_DESCRIPTION, SESSION_HISTORY_NAME, SessionHistoryTool, entry_one_line
+from .grep.grep import GrepTool
+from .goal import GOAL_NAME, GoalTool
+from .help import HELP_NAME, HelpTool
+from .read.read import ReadTool
+from .session_history import SESSION_HISTORY_NAME, SessionHistoryTool, entry_one_line
 from .shell.bash import BashTool
 from .shell.discovery import find_bash, find_pwsh
 from .shell.pwsh import PwshTool
-from .write.write import WriteTool, tool as write_tool
+from .write.write import WriteTool

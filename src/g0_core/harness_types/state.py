@@ -1,4 +1,4 @@
-"""State 契约：记录序列的只读投影与归并语义。
+"""记录序列的只读投影与归并语义（g0 共享契约：g1/g2 都读，谁都不用依赖谁）。
 
 kymido 的状态是 append-only 的 Record 列表，归并语义由 Part 的 tag 决定
 （见 `reducer_of`）。本模块只读，不改写任何记录。
@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 
-from g0_core.harness_types.record import (
+from .record import (
     Assistant,
     Final,
     Input,
@@ -23,7 +23,7 @@ from g0_core.harness_types.record import (
     ToolResultPart,
     TurnEnd,
 )
-from g0_core.harness_types.tool_contract import Result
+from .tool_contract import Result
 
 
 def last_summary(history: Sequence[Record]) -> Summary | None:

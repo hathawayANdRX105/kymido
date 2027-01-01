@@ -21,6 +21,7 @@ from g1_harness_tools.shell.execute import (
     _timeout_ms,
 )
 from g1_harness_tools.shell.pwsh import PwshTool, command_args
+from g1_prompt import registry as prompt_registry
 
 
 def test_preset_tool_sets() -> None:
@@ -42,9 +43,9 @@ def test_preset_initial_by_host() -> None:
 
 def test_describe_bash_includes_platform_and_language() -> None:
     """bash 描述拼接当前平台提示与 shell 语言提示（POSIX/Bash）。"""
-    android_posix = describe_bash(HostOs.ANDROID, True)
+    android_posix = describe_bash(prompt_registry, HostOs.ANDROID, True)
     assert "Android" in android_posix and "Use POSIX sh syntax" in android_posix
-    linux_bash = describe_bash(HostOs.LINUX, False)
+    linux_bash = describe_bash(prompt_registry, HostOs.LINUX, False)
     assert "Linux" in linux_bash and "Use Bash syntax." in linux_bash
 
 
@@ -82,7 +83,7 @@ def bash_shell() -> Executable:
 
 def test_bash_executes_and_reports_exit_and_stderr(bash_shell: Executable, tmp_path: Path) -> None:
     """bash 执行命令、非零退出码标 failed、stderr 单独成段。"""
-    tool = BashTool(bash_shell)
+    tool = BashTool(bash_shell, prompts=prompt_registry)
     env = Env(str(tmp_path))
     ok = tool.invoke(Call("c1", "bash", '{"command":"echo hi"}'), env)
     assert not ok.failed and ok.output == "hi\n"
@@ -94,7 +95,7 @@ def test_bash_executes_and_reports_exit_and_stderr(bash_shell: Executable, tmp_p
 
 def test_bash_output_limit_marks_failed(bash_shell: Executable, tmp_path: Path) -> None:
     """输出超过 32 KiB 上限时标 failed 并给 output exceeded。"""
-    tool = BashTool(bash_shell)
+    tool = BashTool(bash_shell, prompts=prompt_registry)
     res = tool.invoke(
         Call("c1", "bash", '{"command":"head -c 40000 /dev/zero | tr \'\\\\0\' \'a\'"}'),
         Env(str(tmp_path)),
@@ -104,14 +105,14 @@ def test_bash_output_limit_marks_failed(bash_shell: Executable, tmp_path: Path) 
 
 def test_bash_missing_command_reports_failed(tmp_path: Path) -> None:
     """解释器不存在时返回 failed 结果而不是抛异常。"""
-    tool = BashTool(Executable("/nonexistent/bash-xyz", Interpreter.BASH))
+    tool = BashTool(Executable("/nonexistent/bash-xyz", Interpreter.BASH), prompts=prompt_registry)
     res = tool.invoke(Call("c1", "bash", '{"command":"echo hi"}'), Env(str(tmp_path)))
     assert res.failed
 
 
 def test_bash_timeout_override(bash_shell: Executable, tmp_path: Path) -> None:
     """timeout 参数（毫秒）覆盖默认超时，超时消息带毫秒值。"""
-    tool = BashTool(bash_shell)
+    tool = BashTool(bash_shell, prompts=prompt_registry)
     res = tool.invoke(Call("c1", "bash", '{"command":"sleep 5","timeout":1000}'), Env(str(tmp_path)))
     assert res.failed and "timed out after 1000ms" in res.output
 
@@ -129,7 +130,7 @@ def test_timeout_override_bounds() -> None:
 
 def test_pwsh_tool_requires_command(tmp_path: Path) -> None:
     """pwsh 缺少 command 参数时返回 failed。"""
-    tool = PwshTool(Executable("pwsh", Interpreter.POWERSHELL))
+    tool = PwshTool(Executable("pwsh", Interpreter.POWERSHELL), prompts=prompt_registry)
     res = tool.invoke(Call("c1", "pwsh", "{}"), Env(str(tmp_path)))
     assert res.failed
 
@@ -147,7 +148,7 @@ def _profile(tmp_path: Path, **overrides: object) -> PlatformProfile:
 
 def test_builder_coding_tools(tmp_path: Path) -> None:
     """coding 预设装配 read/write/grep/bash，bash 描述带主机提示。"""
-    built = build(_profile(tmp_path), UsagePreset.CODING)
+    built = build(_profile(tmp_path), UsagePreset.CODING, prompts=prompt_registry)
     assert [tool.name for tool in built.tools] == ["read", "write", "grep", "bash"]
     bash = built.tools[-1]
     assert isinstance(bash, BashTool)
@@ -165,11 +166,11 @@ def test_builder_appends_extras_and_rejects_duplicates(tmp_path: Path) -> None:
         def invoke(self, call: Call, env: Env) -> object:  # type: ignore[override]
             raise NotImplementedError
 
-    built = build(_profile(tmp_path), UsagePreset.REVIEW, extra_tools=(Extra(),))  # type: ignore[arg-type]
+    built = build(_profile(tmp_path), UsagePreset.REVIEW, extra_tools=(Extra(),), prompts=prompt_registry)  # type: ignore[arg-type]
     assert [tool.name for tool in built.tools] == ["read", "grep", "extra"]
 
     with pytest.raises(BuildError) as exc:
-        build(_profile(tmp_path), UsagePreset.REVIEW, extra_tools=(Extra(), Extra()))  # type: ignore[arg-type]
+        build(_profile(tmp_path), UsagePreset.REVIEW, extra_tools=(Extra(), Extra()), prompts=prompt_registry)  # type: ignore[arg-type]
     assert exc.value.kind == "DuplicateTool"
 
     class DuplicateRead:
@@ -179,30 +180,30 @@ def test_builder_appends_extras_and_rejects_duplicates(tmp_path: Path) -> None:
         parameters = None
 
     with pytest.raises(BuildError):
-        build(_profile(tmp_path), UsagePreset.REVIEW, extra_tools=(DuplicateRead(),))  # type: ignore[arg-type]
+        build(_profile(tmp_path), UsagePreset.REVIEW, extra_tools=(DuplicateRead(),), prompts=prompt_registry)  # type: ignore[arg-type]
 
 
 def test_builder_grep_missing_diagnostic_and_shell_errors(tmp_path: Path) -> None:
     """grep 不可用时降级为诊断；缺 bash/pwsh 报对应错误，review 预设不依赖 shell。"""
-    review = build(_profile(tmp_path, grep_available=False), UsagePreset.REVIEW)
+    review = build(_profile(tmp_path, grep_available=False), UsagePreset.REVIEW, prompts=prompt_registry)
     assert [tool.name for tool in review.tools] == ["read"]
     assert review.diagnostics == (Diagnostic.grep_unavailable(),)
 
     no_shell = _profile(tmp_path, bash=None, pwsh=None)
     with pytest.raises(BuildError) as exc:
-        build(no_shell, UsagePreset.CODING)
-    assert exc.value.kind == "BashUnavailable"
-    assert len(build(no_shell, UsagePreset.REVIEW).tools) >= 1
+        build(no_shell, UsagePreset.CODING, prompts=prompt_registry)
+        assert exc.value.kind == "BashUnavailable"
+    assert len(build(no_shell, UsagePreset.REVIEW, prompts=prompt_registry).tools) >= 1
 
     with pytest.raises(BuildError) as exc:
-        build(_profile(tmp_path), UsagePreset.CODING_PWSH)
-    assert exc.value.kind == "PowerShellUnavailable"
+        build(_profile(tmp_path), UsagePreset.CODING_PWSH, prompts=prompt_registry)
+        assert exc.value.kind == "PowerShellUnavailable"
 
 
 def test_builder_windows_coding_pwsh_uses_profile_pwsh(tmp_path: Path) -> None:
     """Windows coding-pwsh 装配的 pwsh 使用 profile 里的路径。"""
     pwsh = Executable("C:\\Program Files\\PowerShell\\7\\pwsh.exe", Interpreter.POWERSHELL)
     profile = _profile(tmp_path, os=HostOs.WINDOWS, pwsh=pwsh)
-    built = build(profile, UsagePreset.initial(profile.os, profile.pwsh is not None))
+    built = build(profile, UsagePreset.initial(profile.os, profile.pwsh is not None), prompts=prompt_registry)
     assert [tool.name for tool in built.tools] == ["read", "write", "grep", "pwsh"]
     assert built.tools[-1].shell.executable == pwsh.executable  # type: ignore[attr-defined]
