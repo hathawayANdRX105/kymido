@@ -103,7 +103,7 @@
 <ComposerBeam
 	{running}
 	{focused}
-	class="composer-beam composer-glass rounded-2xl bg-card/55 backdrop-blur-xl {beamStateClass}"
+	class="composer-beam composer-glass rounded-2xl {beamStateClass}"
 >
 	<div class="composer flex flex-col rounded-2xl">
 		{#if topbar}
@@ -171,19 +171,32 @@
 
 <style>
 
-	/* 玻璃表面：半透明卡片底上叠一层极淡的自上而下高光，
-	   让模糊过的背景透出来，同时保持内容可读。
+	/* 玻璃表面：磨砂玻璃不是「一块半透明的卡片底」——深色主题下
+	   --card 与 --background 几乎同色，单靠卡片底只会得到一块平板。
+	   真正的玻璃靠三件事：透出并模糊背后的内容（backdrop blur + saturate）、
+	   上缘一条细亮边（光线在玻璃边缘的反射）、以及自上而下的极淡提亮。
 	   class 由父层以 prop 传入（不经 Svelte 作用域），因此写成 :global。
 	   不写 will-change —— 会新建 backdrop root 让自身的 backdrop-filter 失效。 */
 	:global(.composer-glass) {
 		position: relative;
-		background-image: linear-gradient(
-			to bottom,
-			color-mix(in srgb, var(--foreground) 6%, transparent) 0%,
-			transparent 38%
-		);
-		-webkit-backdrop-filter: blur(22px) saturate(160%);
-		backdrop-filter: blur(22px) saturate(160%);
+		/* 底色用极低的 alpha：让背后内容真正透上来，而不是盖一层实色。 */
+		background-color: color-mix(in srgb, var(--card) 42%, transparent);
+		background-image:
+			/* 上缘高光：玻璃边缘的反光，2px 内衰减掉。 */
+			linear-gradient(
+				to bottom,
+				color-mix(in srgb, var(--foreground) 18%, transparent) 0,
+				color-mix(in srgb, var(--foreground) 7%, transparent) 2px,
+				transparent 3px
+			),
+			/* 自上而下极淡提亮，模拟光从上方掠过玻璃。 */
+			linear-gradient(
+				to bottom,
+				color-mix(in srgb, var(--foreground) 9%, transparent) 0%,
+				transparent 45%
+			);
+		-webkit-backdrop-filter: blur(24px) saturate(180%) brightness(1.05);
+		backdrop-filter: blur(24px) saturate(180%) brightness(1.05);
 	}
 
 	.composer {

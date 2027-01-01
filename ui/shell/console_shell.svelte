@@ -705,8 +705,16 @@
 			transparent 82%
 		);
 	}
+	/* 标题与按钮必须压在渐隐带之上：::before 是绝对定位，会画在静态定位的
+	 * 子元素上面，导致文字被那层半透明底罩住、看起来像被截断。
+	 * 内容与渐隐带同用 --header-veil 淡出：顶栏与底部输入区必须同显同隐，
+	 * 只淡背板会让“让位”时标题仍留在页面上，看起来只有一半收起。 */
 	.site-header > :global(*) {
+		position: relative;
+		z-index: 1;
 		pointer-events: auto;
+		opacity: var(--header-veil, 1);
+		transition: opacity 120ms ease-out;
 	}
 	/* 页面声明 leading 内容（如目录选择器）时顶栏扩成两行：标题一行、入口一行。
 	 * 高度与滚动区让位都走同一变量，过渡时不会露缝。 */
@@ -718,9 +726,6 @@
 	.app-panel-body.leading-header {
 		padding-top: calc(var(--header-height) * 2 - 0.125rem);
 		transition: padding-top 180ms ease;
-	}
-	.site-header > :global(*) {
-		pointer-events: auto;
 	}
 	/* 与面板头部同高；卡片内部不加分隔线。 */
 	.app-shell :global([data-slot='sidebar-header']) {
