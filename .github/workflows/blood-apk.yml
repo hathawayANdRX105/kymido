@@ -229,6 +229,8 @@ jobs:
           fi
           export KYMIDO_WEB_ROOT=/tmp/webroot
           export KYMIDO_DATA_DIR=/tmp/kymido-data
+          export KYMIDO_LOG=/tmp/kymido-stream.log
+          rm -f /tmp/kymido-stream.log
           /tmp/kymido-host & SERVER=$!
           for i in $(seq 1 30); do
             curl -fsS --max-time 1 http://127.0.0.1:3123/healthz >/dev/null 2>&1 && break
@@ -278,6 +280,9 @@ jobs:
           cat /tmp/ndjson_shape.txt
           kill $SERVER 2>/dev/null || true
           wait $SERVER 2>/dev/null || true
+          echo "::group::服务端 trace"
+          cat /tmp/kymido-stream.log 2>/dev/null || echo "(没有 trace 日志)"
+          echo "::endgroup::"
 
       # JNI 签名对账：Blood 的 @export 按 C ABI 展开参数，而 Java 的 native 方法按 JNI
       # 传参。两边参数个数不一致时运行时必崩，且只在真机上暴露。这里静态对账。

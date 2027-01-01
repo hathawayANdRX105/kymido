@@ -716,8 +716,20 @@ priv fn flight_finish(mut f: Flight, mut out: str) {
     }
 }
 
+/// 关闭原因转名字（只用于日志）。
+priv fn reason_name(r: http.StreamCloseReason) -> str {
+    match r {
+        .PeerClosed => "PeerClosed".clone(),
+        .Overflow => "Overflow".clone(),
+        .WriteTimeout => "WriteTimeout".clone(),
+        .IoError => "IoError".clone(),
+        .Closed => "Closed".clone(),
+        .Shutdown => "Shutdown".clone(),
+    }
+}
+
 /// 我们的 Exchange：prompt 走流式，其余委托给现有的 http.App。
-layer KymidoExchange(upstream: Upstream): http.Exchange needs { http.App } {
+layer KymidoExchange(upstream: Upstream, log_path: str): http.Exchange needs { http.App, std.sys.Fs } {
     let state: std.sync.Mutex<StreamState> = stream_state_new()
     defer stream_state_drop(move state)
 
@@ -732,9 +744,11 @@ layer KymidoExchange(upstream: Upstream): http.Exchange needs { http.App } {
             let cfg: kymido_upstream.UpstreamConfig = kymido_upstream.config_of(
                 upstream.url.clone(), model)
             let fid: u64 = meta.request_id
+            trace(log_path, "handle rid=${fid} 构造流式请求")
             match kymido_upstream.stream_request(cfg, upstream.key.clone(), text) {
                 .Some(req_up) => {
                     let _ = body
+                    trace(log_path, "handle rid=${fid} -> Outcome.Pipe")
                     let _ = std.sync.Mutex.with<StreamState, ()>(state, |mut st: StreamState| {
                         st.flights.insert(fid, Flight {
                             phase: Phase.Opening,
@@ -749,7 +763,9 @@ layer KymidoExchange(upstream: Upstream): http.Exchange needs { http.App } {
                         flight: http.FlightId.new(fid),
                     }
                 },
-                .None => (),
+                .None => {
+                    trace(log_path, "handle rid=${fid} stream_request=None，回落一次性")
+                },
             }
         }
         let _ = body
@@ -764,12 +780,14 @@ layer KymidoExchange(upstream: Upstream): http.Exchange needs { http.App } {
         let known: bool = std.sync.Mutex.with<StreamState, bool>(state, |mut st: StreamState| -> bool {
             st.flights.contains(fid)
         })
+        trace(log_path, "on_send rid=${fid} status=${head.status} known=${if known { "y" } else { "n" }}")
         if !known {
             return
         }
         if !(head.status >= 200u16 && head.status < 300u16) {
             // 上游错误（4xx/5xx）或压根连不上（OpenFailed 502/504）：不接管，
             // 删掉状态让 pipe_chunk 原样透传错误体，前端按 HTTP 错误处理整轮。
+            trace(log_path, "on_send rid=${fid} 非 2xx，切透传")
             let _ = std.sync.Mutex.with<StreamState, ()>(state, |mut st: StreamState| {
                 let _ = st.flights.remove(fid)
             })
@@ -787,6 +805,7 @@ layer KymidoExchange(upstream: Upstream): http.Exchange needs { http.App } {
                 .None => (),
             }
         })
+        trace(log_path, "on_send rid=${fid} -> 200/ndjson")
     }
 
     fn pipe_chunk(meta: http.RequestMeta, _flight: http.FlightId, chunk: [u8], done: bool, mut out: std.bytes.Bytes) -> http.PullStep {
@@ -796,23 +815,26 @@ layer KymidoExchange(upstream: Upstream): http.Exchange needs { http.App } {
         })
         if !known {
             // 透传（非 2xx 的错误体或 OpenFailed 的空体）。
+            trace(log_path, "pipe_chunk rid=${fid} 透传 len=${chunk.len()} done=${if done { "y" } else { "n" }}")
             out.push_bytes(chunk)
             if done { return http.PullStep.Done } else { return http.PullStep.More }
         }
         let emitted: str = std.sync.Mutex.with<StreamState, str>(state, |mut st: StreamState| -> str {
             flight_feed(mut st, fid, chunk, done)
         })
+        trace(log_path, "pipe_chunk rid=${fid} 改写 in=${chunk.len()} out=${emitted.len()} done=${if done { "y" } else { "n" }}")
         if emitted.len() > 0u64 {
             out.push_str(emitted)
         }
         if done { http.PullStep.Done } else { http.PullStep.More }
     }
 
-    fn on_close(meta: http.RequestMeta, _reason: http.StreamCloseReason) {
+    fn on_close(meta: http.RequestMeta, reason: http.StreamCloseReason) {
         if meta.route_id != R_PROMPT {
             return
         }
         let fid: u64 = meta.request_id
+        trace(log_path, "on_close rid=${fid} reason=${reason_name(reason)}")
         let _ = std.sync.Mutex.with<StreamState, ()>(state, |mut st: StreamState| {
             let _ = st.flights.remove(fid)
         })
@@ -1009,7 +1031,7 @@ pub fn main() -> u8 needs { std.sys.Host } {
         Web(upstream.clone()),
         // serve_exchange 的依赖：Exchange 实现 + 三个空 lane。
         // PipeLane.Live：上游出站走 http 的 outbound reactor（https + 系统 CA）。
-        KymidoExchange(upstream),
+        KymidoExchange(upstream, log_path),
         http.Ticker.None,
         http.SseHub.None,
         http.WorkerLane.None,
@@ -1061,7 +1083,7 @@ pub fn jni_start(env: u64, cls: u64, port: i32, flags: i32) -> i32 {
             http.DnsLookup,
             http.ClientFetch(http.ClientFetchConfig.default()),
             Web(Upstream { key: key.clone(), url: url.clone(), model: model.clone() }),
-            KymidoExchange(Upstream { key: key.clone(), url: url.clone(), model: model.clone() }),
+            KymidoExchange(Upstream { key: key.clone(), url: url.clone(), model: model.clone() }, path),
             http.Ticker.None,
             http.SseHub.None,
             http.WorkerLane.None,
