@@ -322,7 +322,7 @@
 		<Button
 			variant="outline"
 			size="icon"
-			class="anchor-button pointer-events-auto size-8 rounded-lg border-border/70 bg-background/85 text-muted-foreground shadow-lg backdrop-blur hover:text-foreground"
+			class="anchor-button pointer-events-auto size-8 rounded-lg border-border/50 bg-transparent text-muted-foreground hover:bg-transparent hover:text-foreground dark:bg-transparent dark:hover:bg-transparent"
 			onclick={(event) => {
 				// 点完就把焦点交回去：否则按钮会一直挂着 focus-visible 环，
 				// 之后滑动页面看起来像“按钮被按住不放”。
@@ -392,8 +392,32 @@
 		pointer-events: none;
 		transition: opacity 120ms ease-out;
 	}
-	/* 锚点按钮：圆角与输入区同档（rounded-lg），点完由 onclick 主动失焦，
-	   因此滑动页面时不会再挂着 focus 环。键盘用户仍走 :focus-visible。 */
+	/* 锚点按钮：水玻璃——只有一层薄薄的半透明底 + 强背景模糊，背后的
+	   文字能透上来但被抹平；箭头自己画在最上面，保持清晰。
+	   白天（浅色主题）把底压得更白一些，让面板内容在亮背景上仍然可读；
+	   深色主题不需要这层补偿。圆角与输入区同档（rounded-lg），点完由
+	   onclick 主动失焦，因此滑动页面时不会再挂着 focus 环。 */
+	:global(.anchor-button) {
+		position: relative;
+		overflow: hidden;
+		background-color: color-mix(in srgb, var(--background) 22%, transparent);
+		/* 比输入区更重一档的模糊：32px 的小圆里背景会被完全抹平，只剩
+		   一团柔和色块，文字读不出来但“有东西在下面”仍看得见。 */
+		-webkit-backdrop-filter: blur(20px) saturate(170%);
+		backdrop-filter: blur(20px) saturate(170%);
+		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 14%, transparent);
+	}
+	/* 白天（浅色主题）：把玻璃压暗一档（用前景色的极低比例），
+	   面板内容在亮背景上透过来时仍然读得出层次；深色主题不需要补偿。 */
+	:global([data-theme='light']) :global(.anchor-button) {
+		background-color: color-mix(in srgb, var(--foreground) 12%, transparent);
+		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 16%, transparent);
+	}
+	/* 箭头不参与模糊与透明：图标层单独提到上层，始终清晰可读。 */
+	:global(.anchor-button) :global(svg) {
+		position: relative;
+		z-index: 1;
+	}
 	.chat-composer-footer {
 		/* 外层只是定位容器，不加高度与裁切：贴底与滚动高度由占位 spacer 决定，
 		   输入区自己不改变 scrollHeight，收起时也不会把任何尺寸反馈回测量。 */
@@ -401,29 +425,36 @@
 		background-color: transparent;
 		pointer-events: none;
 	}
-	/* 上沿渐隐带：从输入区顶端往上 COMPOSER_VEIL 的高度里，压暗与模糊
-	   自下而上衰减到零。窄、连续、没有下边界线，中段保持完全通透。 */
+	/* 底部渐隐带：从最底部（输入区背后）开始，向上穿过输入区再渐隐到零，
+	   越往上越透，顶端完全交还给对话内容。不再悬在输入区上方形成一条
+	   独立的深色横带——阴影必须从底边长出来，而不是从输入区顶边开始。 */
 	.chat-composer-scrim {
 		position: absolute;
 		inset-inline: 0;
-		bottom: 100%;
-		height: var(--composer-veil);
+		bottom: 0;
+		height: calc(var(--composer-height) + var(--composer-veil));
 		pointer-events: none;
+		/* 从最底部的深，一路向上衰减到透明：整段都在渐隐，没有任何一处是
+		   硬边，输入区背后因此仍是玻璃（能透出被模糊的内容），而不是被压成
+		   一块实色。 */
 		background-image: linear-gradient(
 			to top,
-			color-mix(in srgb, var(--background) 94%, transparent) 0%,
-			color-mix(in srgb, var(--background) 62%, transparent) 52%,
+			color-mix(in srgb, var(--background) 88%, transparent) 0%,
+			color-mix(in srgb, var(--background) 74%, transparent) 48%,
+			color-mix(in srgb, var(--background) 30%, transparent) 80%,
 			transparent 100%
 		);
 		-webkit-backdrop-filter: blur(10px) saturate(115%);
 		backdrop-filter: blur(10px) saturate(115%);
-		-webkit-mask-image: linear-gradient(to top, #000 0%, #000 45%, transparent 100%);
-		mask-image: linear-gradient(to top, #000 0%, #000 45%, transparent 100%);
 		transition: opacity 120ms ease-out;
 	}
 	/* 裁切只服务让位动画：滑动期间内容会被推到底部之下，裁掉才不会越界。
-	   测量的是内层内容层（.chat-composer-track），与外层高度无关。 */
+	   测量的是内层内容层（.chat-composer-track），与外层高度无关。
+	   抬到渐隐带之上：渐隐带是绝对定位、会盖住静态内容，不抬起来
+	   输入框和按钮就会被那层底罩住。 */
 	.chat-composer-clip {
+		position: relative;
+		z-index: 1;
 		overflow: hidden;
 	}
 	/* 让位只动内层：transform 走合成层，不触发重排；外层高度不变，
