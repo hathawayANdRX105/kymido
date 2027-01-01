@@ -26,6 +26,11 @@ rm -rf "$ROOTFS" && mkdir -p "$ROOTFS"
 tar -xzf "$WORK/base.tgz" -C "$ROOTFS"
 
 # 新 runner 的 apt 索引可能过期，先 update。
+# chroot 里先有 /dev/null（git 等工具硬要它），否则自检全挂。
+sudo mkdir -p "$ROOTFS/dev"
+sudo mknod -m 666 "$ROOTFS/dev/null" c 1 3 2>/dev/null || true
+sudo mknod -m 666 "$ROOTFS/dev/zero" c 1 5 2>/dev/null || true
+
 sudo apt-get update -qq >/dev/null
 # ubuntu-24.04 起 qemu-user-static 改名 qemu-user-binfmt，逐个试到装上一个。
 installed=""
@@ -73,11 +78,12 @@ echo "  ✓ qemu-aarch64 binfmt 已注册"
 # apk 要 DNS + 真实时区无关；bind 不了宿主 resolv 就写一份（构建期临时，打完删）。
 sudo cp /etc/resolv.conf "$ROOTFS/etc/resolv.conf"
 
-# busybox sh 没有 'command -v' 之外的复杂语法，直接跑 apk。
-# 这套是「基本 shell + 安装管理器 + harness 常用工具」的 19MB 版。
+# 「基本 shell + 安装管理器 + 工具」19MB 版的清单：只加 busybox 没有的：
+#   bash（git hook / 复杂脚本的 shell）、git（VCS）、ripgrep（搜索）。
+# curl/tar/gzip/sed/awk/find 都由 busybox 顶（busybox wget 出站），实测能压到 ~20MB。
 sudo chroot "$ROOTFS" /sbin/apk update >/dev/null
 sudo chroot "$ROOTFS" /sbin/apk add --no-cache \
-    bash git ripgrep curl tar gzip less xz || {
+    bash git ripgrep || {
     echo "::error::apk add 失败（chroot/qemu 环境问题）"
     exit 1
 }
@@ -88,7 +94,16 @@ sudo chroot "$ROOTFS" /bin/sh -c \
      echo "sh: $(/bin/sh -c echo OK)"
      echo "git: $(git --version)"
      echo "rg: $(rg --version | head -1)"
-     echo "apk: $(apk info | wc -l) 包"'
+     echo "apk: $(apk info | wc -l) 包"' || {
+    echo "::error::guest 自检失败"
+    exit 1
+}
+
+echo "--- 瘦身：文档/man/缓存（运行时用不到）"
+sudo rm -rf "$ROOTFS/usr/share/doc" "$ROOTFS/usr/share/man" "$ROOTFS/usr/share/info" \
+           "$ROOTFS/usr/share/vim" "$ROOTFS/var/cache/apk"/* "$ROOTFS/tmp/"* 2>/dev/null || true
+sudo find "$ROOTFS/usr" -name "*.a" -delete 2>/dev/null || true
+sudo find "$ROOTFS/usr" -name "*.la" -delete 2>/dev/null || true
 
 # 构建残骸：qemu、resolv、apk 缓存、tmp —— 运行时全不需要。
 sudo rm -f "$ROOTFS/usr/bin/qemu-aarch64-static" "$ROOTFS/etc/resolv.conf"
