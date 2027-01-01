@@ -194,7 +194,8 @@ jobs:
           done
           SID=$(curl -fsS -X POST -d '{"cwd":"/tmp"}' http://127.0.0.1:3123/api/harness/session \
             | python3 -c 'import json,sys; print(json.load(sys.stdin)["session_id"])')
-          curl -fsS --max-time 180 -X POST \
+          # 上游 CDN 偶发 522/524（我这边连 200），重试 4 次：把瞬时抖动和真回归分开。
+          curl -fsS --retry 4 --retry-all-errors --retry-delay 2 --max-time 180 -X POST \
             -d "{\"session_id\":\"$SID\",\"text\":\"只回答两个字：收到\"}" \
             http://127.0.0.1:3123/api/harness/prompt > /tmp/real.txt
           kill $SERVER 2>/dev/null || true
@@ -243,20 +244,38 @@ jobs:
           import json, sys, time, urllib.request
           sid = sys.argv[1]
           body = json.dumps({"session_id": sid, "text": "数到五，每个数字一行"}).encode()
-          req = urllib.request.Request("http://127.0.0.1:3123/api/harness/prompt", data=body,
-                                       headers={"Content-Type": "application/json"})
-          t0 = time.monotonic()
+          import urllib.error
+
+          def request_prompt(attempt):
+              req = urllib.request.Request("http://127.0.0.1:3123/api/harness/prompt", data=body,
+                                           headers={"Content-Type": "application/json"})
+              t0 = time.monotonic()
+              events = []
+              resp = urllib.request.urlopen(req, timeout=180)
+              while True:
+                  raw = resp.readline()
+                  if not raw:
+                      break
+                  line = raw.decode("utf-8", "replace").strip()
+                  if not line:
+                      continue
+                  ev = json.loads(line)
+                  events.append((round(time.monotonic() - t0, 3), ev))
+              return events
+
+          # 上游 CDN 偶发 522/524（本地 curl 200），重试 3 次：把瞬时抖动和真回归分开。
           events = []
-          resp = urllib.request.urlopen(req, timeout=180)
-          while True:
-              raw = resp.readline()
-              if not raw:
+          for attempt in range(3):
+              try:
+                  events = request_prompt(attempt)
                   break
-              line = raw.decode("utf-8", "replace").strip()
-              if not line:
-                  continue
-              ev = json.loads(line)
-              events.append((round(time.monotonic() - t0, 3), ev))
+              except (urllib.error.URLError, ConnectionError) as exc:
+                  print(f"prompt 尝试 {attempt + 1} 失败: {exc}")
+                  if attempt == 2:
+                      raise
+              import time as _t
+              _t.sleep(2)
+          assert events, "prompt 没有任何事件"
           kinds = [e["type"] for _, e in events]
           print("events:", kinds)
           print("arrival:", [t for t, _ in events])
