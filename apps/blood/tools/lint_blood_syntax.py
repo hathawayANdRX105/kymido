@@ -22,19 +22,6 @@ def strip_strings_and_comments(line: str) -> str:
     n = len(line)
     while i < n:
         c = line[i]
-        if c == "\'":
-            # 字符字面量：'x' 或 '\\n'，到下一个 ' 结束
-            i += 1
-            while i < n:
-                if line[i] == "\\":
-                    i += 2
-                    continue
-                if line[i] == "\'":
-                    i += 1
-                    break
-                i += 1
-            out.append("''")
-            continue
         if c == '"':
             i += 1
             while i < n:
@@ -54,6 +41,20 @@ def strip_strings_and_comments(line: str) -> str:
     return "".join(out)
 
 
+def count_unescaped_quotes(line: str) -> int:
+    count = 0
+    i = 0
+    n = len(line)
+    while i < n:
+        if line[i] == "\\":
+            i += 2
+            continue
+        if line[i] == '"':
+            count += 1
+        i += 1
+    return count
+
+
 def check_file(path: pathlib.Path) -> list[str]:
     problems: list[str] = []
     text = path.read_text(encoding="utf-8")
@@ -66,7 +67,7 @@ def check_file(path: pathlib.Path) -> list[str]:
     closing = {")": "(", "}": "{", "]": "["}
     for lineno, raw in enumerate(text.splitlines(), start=1):
         code = strip_strings_and_comments(raw)
-        if raw.count('"') % 2 != 0:
+        if count_unescaped_quotes(raw) % 2 != 0:
             problems.append(f"{lineno}: 引号数量为奇数：{raw.strip()[:60]}")
         for ch in code:
             if ch in depth:
