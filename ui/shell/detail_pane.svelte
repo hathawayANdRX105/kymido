@@ -51,7 +51,6 @@
 		class={cn('detail-pane-header', view?.header && 'detail-pane-header--custom')}
 		bind:offsetHeight={headerHeight}
 		style:opacity={mobile ? headerPresence.current : undefined}
-		style:transform={mobile ? `translate3d(0, ${(1 - headerPresence.current) * -8}px, 0)` : undefined}
 		inert={!headerVisible || undefined}
 		aria-hidden={!headerVisible || undefined}
 	>
@@ -190,7 +189,20 @@
 		inset-inline: 0;
 		top: 0;
 		z-index: 20;
-		background-color: var(--background);
+		/* 与主面板顶栏同一套外观：一条贴着标题的渐隐带，没有下边界线，
+		   越往下越透，绝不出现一块实心板。 */
+		background-color: transparent;
+		background-image: linear-gradient(
+			to bottom,
+			color-mix(in srgb, var(--background) 96%, transparent) 0%,
+			color-mix(in srgb, var(--background) 74%, transparent) 52%,
+			transparent 100%
+		);
+		border-bottom: 0;
+		pointer-events: none;
+	}
+	.detail-pane--mobile .detail-pane-header > :global(*) {
+		pointer-events: auto;
 	}
 	/* 正文用实测头部高度预留初始空间；--flush 的 0 上边距保持不变。 */
 	.detail-pane--mobile .detail-pane-body {

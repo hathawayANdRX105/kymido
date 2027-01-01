@@ -25,14 +25,22 @@
 	import ChatTranscript from './chat_transcript.svelte'
 	const mainPaneScroll = useMainPaneScroll()
 	const chrome = useChrome()
-	let composerElement = $state<HTMLElement | null>(null)
+	/** 内容层：高度来自内容，是唯一可量的对象。 */
+	let composerTrack = $state<HTMLElement | null>(null)
 	let composerHeight = $state(0)
+	/**
+	 * 输入区上沿的渐隐带高度（px）。只留一小条：blur 与压暗在这一条里淡出，
+	 * 再往上就完全交还给内容，避免一大块磨砂遮挡。
+	 */
+	const COMPOSER_VEIL = 28
 	onMount(() => {
-		if (!composerElement) return
+		// 量内容层而不是裁切外框：外框高度 = 这里的测量结果，
+		// 量外框会形成自引用，一旦从 0 开始就再也长不大（输入区被裁没）。
+		if (!composerTrack) return
 		const observer = new ResizeObserver(([entry]) => {
 			composerHeight = Math.ceil(entry.borderBoxSize[0]?.blockSize ?? entry.contentRect.height)
 		})
-		observer.observe(composerElement)
+		observer.observe(composerTrack)
 		return () => {
 			observer.disconnect()
 		}
@@ -325,31 +333,41 @@
 	</div>
 
 	<div aria-hidden="true" class="shrink-0" style:height={`${composerHeight}px`}></div>
-	<!-- 底部区域：sticky 贴底，浮层让位时内层整体下滑并被外层裁掉。
-	     外层高度固定为 --composer-height，裁剪掉的部分不产生滚动溢出，
-	     因此 scrollHeight 与“是否贴底”的判断都不受收起影响。 -->
+	<!-- 底部区域：sticky 贴底。浮层让位时只动内层（下滑并被外层裁掉），
+	     外层高度跟着实测内容走、不随让位改变，因此 scrollHeight 与
+	     “是否贴底”的判断都不会因收起而抖动。
+	     上沿的一条渐隐带自下而上由深到浅：压暗与模糊都收在这一条里，
+	     越往上越透，到顶端完全让给对话内容。 -->
 	<div
-		bind:this={composerElement}
 		class="chat-composer-footer sticky bottom-0 z-10 shrink-0"
 		style:--composer-height={`${composerHeight}px`}
+		style:--composer-veil={`${COMPOSER_VEIL}px`}
 		aria-hidden={!chrome.visible}
 		inert={!chrome.visible || undefined}
 	>
 		<div
-			class="chat-composer-track"
+			class="chat-composer-scrim"
 			style:opacity={chrome.presence.current}
-			style:transform={`translate3d(0, ${(1 - chrome.presence.current) * 100}%, 0)`}
-		>
-			<div class="relative mx-auto w-full max-w-3xl">
-				<ChatComposerPanel
-					running={selectedRunning}
-					error={chat.error}
-					onsubmit={send}
-					oncancel={() => void cancelCurrent()}
-					queued={queued}
-					onRemoveQueued={(i) => queued.splice(i, 1)}
-					onfocuschange={(focused) => (composerFocused = focused)}
-				/>
+			aria-hidden="true"
+		></div>
+		<div class="chat-composer-clip">
+			<div
+				bind:this={composerTrack}
+				class="chat-composer-track"
+				style:opacity={chrome.presence.current}
+				style:transform={`translate3d(0, ${(1 - chrome.presence.current) * 100}%, 0)`}
+			>
+				<div class="relative mx-auto w-full max-w-3xl">
+					<ChatComposerPanel
+						running={selectedRunning}
+						error={chat.error}
+						onsubmit={send}
+						oncancel={() => void cancelCurrent()}
+						queued={queued}
+						onRemoveQueued={(i) => queued.splice(i, 1)}
+						onfocuschange={(focused) => (composerFocused = focused)}
+					/>
+				</div>
 			</div>
 		</div>
 	</div>
@@ -370,13 +388,36 @@
 		transition: opacity 120ms ease-out;
 	}
 	.chat-composer-footer {
+		/* 外层只是定位容器，不加高度与裁切：贴底与滚动高度由占位 spacer 决定，
+		   输入区自己不改变 scrollHeight，收起时也不会把任何尺寸反馈回测量。 */
 		margin-top: calc(-1 * var(--composer-height));
-		/* 固定外层高度 = 输入区高度，让位时下滑的内容被裁掉；
-		   被裁掉的部分不计入滚动溢出，滚动高度保持稳定。 */
-		height: var(--composer-height);
-		overflow: hidden;
 		background-color: transparent;
 		pointer-events: none;
+	}
+	/* 上沿渐隐带：从输入区顶端往上 COMPOSER_VEIL 的高度里，压暗与模糊
+	   自下而上衰减到零。窄、连续、没有下边界线，中段保持完全通透。 */
+	.chat-composer-scrim {
+		position: absolute;
+		inset-inline: 0;
+		bottom: 100%;
+		height: var(--composer-veil);
+		pointer-events: none;
+		background-image: linear-gradient(
+			to top,
+			color-mix(in srgb, var(--background) 94%, transparent) 0%,
+			color-mix(in srgb, var(--background) 62%, transparent) 52%,
+			transparent 100%
+		);
+		-webkit-backdrop-filter: blur(10px) saturate(115%);
+		backdrop-filter: blur(10px) saturate(115%);
+		-webkit-mask-image: linear-gradient(to top, #000 0%, #000 45%, transparent 100%);
+		mask-image: linear-gradient(to top, #000 0%, #000 45%, transparent 100%);
+		transition: opacity 120ms ease-out;
+	}
+	/* 裁切只服务让位动画：滑动期间内容会被推到底部之下，裁掉才不会越界。
+	   测量的是内层内容层（.chat-composer-track），与外层高度无关。 */
+	.chat-composer-clip {
+		overflow: hidden;
 	}
 	/* 让位只动内层：transform 走合成层，不触发重排；外层高度不变，
 	   因此对话区底边与“是否贴底”的判断都不随收起而跳动。 */
@@ -400,6 +441,7 @@
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.chat-composer-track,
+		.chat-composer-scrim,
 		.scroll-anchor-layer {
 			transition: none;
 		}

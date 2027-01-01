@@ -426,7 +426,6 @@
 						$pageHeader?.leading && 'two-row',
 					)}
 					style:opacity={headerPresence.current}
-					style:transform={`translate3d(0, ${(1 - headerPresence.current) * -8}px, 0)`}
 					inert={!headerVisible || undefined}
 					aria-hidden={!headerVisible}
 				>
@@ -654,9 +653,9 @@
 	}
 
 
-	/* 顶栏：浮在滚动页面之上，内容在其下边缘处淡出。
-	 * 顶部纯色保证控件清晰可读，渐变
-	 * 再把视线交回内容。 */
+	/* 顶栏：浮在滚动页面之上。不再是整块实心条：一条贴着标题的渐隐带，
+	 * 越往下越透，进入中段之前视线就完全交还内容；没有下边界线。
+	 * 模糊同样用遮罩自上而下淡出，避免出现一块边缘生硬的磨砂板。 */
 	.site-header {
 		/* 固定高度让顶栏在有内容与否时都保持稳定。 */
 		position: absolute;
@@ -669,18 +668,36 @@
 		gap: 0.5rem;
 		padding: 0.5rem 1rem;
 		background-color: transparent;
-		background-image: linear-gradient(
-			to bottom,
-			var(--background) 0%,
-			color-mix(in srgb, var(--background) 82%, transparent) 62%,
-			transparent 100%
-		);
 		pointer-events: none;
 	}
-	.site-header.item-title-header {
-		background-image: none;
-		background-color: var(--background);
-		border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+	/* 渐隐带只比标题高一点点：色块窄，遮挡范围小，中段保持完全通透。 */
+	.site-header::before {
+		content: '';
+		position: absolute;
+		inset-inline: 0;
+		top: 0;
+		height: calc(100% + 0.75rem);
+		pointer-events: none;
+		background-image: linear-gradient(
+			to bottom,
+			color-mix(in srgb, var(--background) 92%, transparent) 0%,
+			color-mix(in srgb, var(--background) 70%, transparent) 52%,
+			transparent 100%
+		);
+		-webkit-backdrop-filter: blur(12px) saturate(120%);
+		backdrop-filter: blur(12px) saturate(120%);
+		-webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 45%, transparent 100%);
+		mask-image: linear-gradient(to bottom, #000 0%, #000 45%, transparent 100%);
+	}
+	/* 页面声明标题时不再是「实心条 + 分隔线」：只把渐隐带压深一档，
+	 * 保证标题可读，边界仍旧不存在。 */
+	.site-header.item-title-header::before {
+		background-image: linear-gradient(
+			to bottom,
+			color-mix(in srgb, var(--background) 96%, transparent) 0%,
+			color-mix(in srgb, var(--background) 74%, transparent) 50%,
+			transparent 100%
+		);
 	}
 	/* 页面声明 leading 内容（如目录选择器）时顶栏扩成两行：标题一行、入口一行。
 	 * 高度与滚动区让位都走同一变量，过渡时不会露缝。 */
