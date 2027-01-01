@@ -584,6 +584,8 @@ priv fn stream_state_drop(move slot: std.sync.Mutex<StreamState>) from {} {
 @derive(std.Json)
 struct SseDelta {
     content: Option<str>,
+    reasoning: Option<str>,
+    reasoning_content: Option<str>,
 }
 
 @derive(std.Json)
@@ -603,17 +605,35 @@ struct ErrorEvent {
     message: str,
 }
 
-/// 从 SSE 的一行 data 负载里取 delta.content；不是合法 chunk 返回 None。
-priv fn sse_delta_text(payload: str) -> Option<str> {
+/// 从 SSE 的一行 data 负载里取 delta 里的增量：(是否推理, 文本)。
+/// 推理型模型（本上游 sensenova）先大段发 `reasoning`，最后才发 `content`。
+priv fn sse_delta(payload: str) -> Option<(bool, str)> {
     let chunk: SseChunk = match (try std.json.decode<SseChunk>(payload.clone())) {
         .Ok(v) => v,
         .Err(_) => return .None,
     }
     match chunk.choices.get_cloned(0u64) {
         .Some(choice) => match choice.delta {
-            .Some(d) => d.content,
+            .Some(d) => match d.content {
+                .Some(c) => if c.len() > 0u64 { .Some((false, c.clone())) } else { pick_reasoning(d) },
+                .None => pick_reasoning(d),
+            },
             .None => .None,
         },
+        .None => .None,
+    }
+}
+
+priv fn pick_reasoning(d: SseDelta) -> Option<(bool, str)> {
+    match d.reasoning {
+        .Some(r) => if r.len() > 0u64 { .Some((true, r.clone())) } else { pick_reasoning2(d) },
+        .None => pick_reasoning2(d),
+    }
+}
+
+priv fn pick_reasoning2(d: SseDelta) -> Option<(bool, str)> {
+    match d.reasoning_content {
+        .Some(r) => if r.len() > 0u64 { .Some((true, r.clone())) } else { .None },
         .None => .None,
     }
 }
@@ -689,11 +709,16 @@ priv fn flight_consume_lines(mut f: Flight, text: str, mut out: str) {
             flight_finish(mut f, mut out)
             break
         }
-        match sse_delta_text(payload) {
-            .Some(piece) => {
+        match sse_delta(payload) {
+            .Some((is_reason, piece)) => {
                 if piece.len() > 0u64 {
-                    f.text.push(piece.clone())
-                    append_line(mut out, TextEvent { kind: "text", text: piece.clone(), attempt_id: 1u64 })
+                    if is_reason {
+                        // 思考过程：前端有独立的 reasoning 展示，不进 final 正文。
+                        append_line(mut out, TextEvent { kind: "reasoning", text: piece, attempt_id: 1u64 })
+                    } else {
+                        f.text.push(piece.clone())
+                        append_line(mut out, TextEvent { kind: "text", text: piece, attempt_id: 1u64 })
+                    }
                 }
             },
             .None => (),

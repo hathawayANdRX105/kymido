@@ -117,7 +117,7 @@ pub fn stream_request(cfg: UpstreamConfig, key: str, prompt: str) -> Option<http
         let built = typed.with_json_body(body)
         // 流式回复可能长于 ClientTimeout 的默认 60s 总时长，放宽到 10 分钟；
         // idle 放宽到 60s（上游两个 SSE 心跳之间的最大间隔）。
-        let slow = built.with_timeout(http.ClientTimeout { total_ms: 600_000u64, idle_ms: 60_000u64 })
+        let slow = built.with_timeout(http.ClientTimeout { total_ms: 600_000u64, idle_ms: 120_000u64 })
         Option.Some { value: slow }
     } catch {
         _ => Option<http.ClientRequest>.None,

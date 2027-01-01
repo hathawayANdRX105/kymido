@@ -1,0 +1,31 @@
+namespace kymido_server
+
+test "真实上游 chunk：role 行、reasoning 行、content 行、usage 行" {
+    let l1: str = "{\"id\":\"x\",\"created\":1,\"model\":\"m\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\"},\"finish_reason\":null}],\"request_id\":\"x\"}"
+    let l2: str = "{\"id\":\"x\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning\":\"The\"},\"finish_reason\":null}]}"
+    let l3: str = "{\"id\":\"x\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"1\\n2\\n3\\n4\\n5\"},\"finish_reason\":null}]}"
+    let l4: str = "{\"id\":\"x\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}"
+    let l5: str = "{\"id\":\"x\",\"choices\":[],\"usage\":{\"prompt_tokens\":77}}"
+    let l6: str = "{\"choices\":[{\"delta\":{\"reasoning_content\":\"think\"}}]}"
+    assert sse_delta(l1) is .None
+    let d2 = sse_delta(l2) ?? (false, "")
+    assert d2.0
+    assert d2.1 == "The"
+    let d3 = sse_delta(l3) ?? (true, "")
+    assert !d3.0
+    assert d3.1 == "1\n2\n3\n4\n5"
+    assert sse_delta(l4) is .None
+    assert sse_delta(l5) is .None
+    let d6 = sse_delta(l6) ?? (false, "")
+    assert d6.0
+    assert d6.1 == "think"
+}
+
+test "推理内容进 reasoning，正文进 text；final 只含正文" {
+    let sse: str = "data: {\"choices\":[{\"delta\":{\"reasoning\":\"thinking\"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"答\"}}]}\n\ndata: [DONE]\n\n"
+    let got: str = feed_all([sse], true)
+    assert got.contains("{\"type\":\"reasoning\",\"text\":\"thinking\"")
+    assert got.contains("{\"type\":\"text\",\"text\":\"答\"")
+    assert got.contains("{\"type\":\"final\",\"text\":\"答\"")
+    assert !got.contains("{\"type\":\"final\",\"text\":\"thinking")
+}
