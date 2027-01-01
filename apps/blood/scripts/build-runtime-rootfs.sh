@@ -114,10 +114,10 @@ sudo rm -f "$ROOTFS/usr/libexec/git-core/git-http-push" \
 
 # strip 全部 ELF（git 3MB / rg 3.1MB 的符号表占 30-40%）。用 runner 自带 NDK 的 llvm-strip。
 STRIP_BIN=""
-for cand in "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" \
-            "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"; do
-    [ -x "$cand" ] && STRIP_BIN="$cand" && break
-done
+# workflow 把 NDK 路径导出成 ANDROID_NDK_HOME（见 Locate Android NDK 步骤）。
+if [ -n "${ANDROID_NDK_HOME:-}" ] && [ -x "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" ]; then
+    STRIP_BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
+fi
 if [ -n "$STRIP_BIN" ]; then
     echo "--- strip: $STRIP_BIN"
     sudo find "$ROOTFS" -type f -perm -u+x -exec file {} \; 2>/dev/null \
