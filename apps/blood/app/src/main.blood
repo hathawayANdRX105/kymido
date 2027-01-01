@@ -534,27 +534,189 @@ priv fn not_implemented(req: http.Request) -> http.Response {
     res
 }
 
-// ── Exchange：prompt 走 Outcome.Pipe，其余照旧 ───────────
+// ── Exchange：prompt 真流式，其余照旧 ──────────────────────
 //
-// handle / pipe_chunk / on_send 都跑在 reactor 同一个线程上，所以跨调用状态
-// 只需要一个捕获的 Mutex（这是为了让编译器同意"可变状态"，不是真的跨线程）。
-priv struct StreamState {
-    /// 下一个 flight id 计数（同一个 reactor 里递增即可）。
-    seq: u64,
+// 四个钩子都在同一个 reactor 线程上，靠一个捕获的 Mutex 共享每个请求的流状态。
+// 关联键是 `meta.request_id`（check_head 起就固定，原样透传给所有钩子）。
+//
+//   handle     —— prompt + 有密钥：登记 flight，返回 Outcome.Pipe（stream:true 上游请求）
+//   on_send    —— 2xx：把上游的 text/event-stream 头改成 application/x-ndjson；
+//                 非 2xx / OpenFailed(502/504)：删掉状态（pipe_chunk 见到无状态就原样透传），
+//                 前端 responseError 会把错误体读成可读消息。
+//   pipe_chunk —— 有状态：上游 SSE 的 `data: {...}` 行改写成前端 NDJSON 事件；
+//                 无状态：原样透传（上游的错误详情就是普通 JSON）。
+//   on_close   —— 清掉请求的状态（它没有 out 参数，不能补发事件）。
+//
+// 上游 chunk 会切在半行上，所以 input 是跨 chunk 的字节缓冲；只有整行才解析。
+// `[DONE]` 或上游 EOF（done=true）时补 final + done 事件。
+priv enum Phase {
+    Opening,
+    Stream,
+    Passthrough,
 }
 
-/// layer 构造/销毁要经这两个 `from {}` 函数：这与 `pipe_state_new` / `pipe_state_drop`
-/// 同形，避免 `layer_step` 契约拒绝 layer 体内直接调 Mutex 构造。
+priv struct Flight {
+    phase: Phase,
+    /// 上游来的、还没凑成整行的字节。
+    input: Vec<u8>,
+    /// 已累计的完整回复文本（final 事件要用）。
+    text: str,
+    /// 给前端发过 response_start 了。
+    started: bool,
+    /// 给前端发过 final + done 了。
+    finished: bool,
+}
+
+priv struct StreamState {
+    seq: u64,
+    flights: std.Map<u64, Flight>,
+}
+
 priv fn stream_state_new() -> std.sync.Mutex<StreamState> from {} {
-    std.sync.Mutex.new<StreamState>(StreamState { seq: 0u64 })
+    std.sync.Mutex.new<StreamState>(StreamState { seq: 0u64, flights: std.Map.new<u64, Flight>() })
 }
 
 priv fn stream_state_drop(move slot: std.sync.Mutex<StreamState>) from {} {
     let _ = std.sync.Mutex.into_inner<StreamState>(slot)
 }
 
-/// 我们的 Exchange：prompt 路由返回 Outcome.Pipe（上游 stream:true），
-/// 其它路由委托给现有的 http.App（走 Outcome.Reply，行为不变）。
+/// 上游 SSE chunk 里 `choices[0].delta.content`（可能没有）。
+@derive(std.Json)
+struct SseDelta {
+    content: Option<str>,
+}
+
+@derive(std.Json)
+struct SseChoice {
+    delta: Option<SseDelta>,
+}
+
+@derive(std.Json)
+struct SseChunk {
+    choices: Vec<SseChoice>,
+}
+
+@derive(std.Json)
+struct ErrorEvent {
+    @std.Json(rename: "type")
+    kind: str,
+    message: str,
+}
+
+/// 从 SSE 的一行 data 负载里取 delta.content；不是合法 chunk 返回 None。
+priv fn sse_delta_text(payload: str) -> Option<str> {
+    let chunk: SseChunk = match (try std.json.decode<SseChunk>(payload.clone())) {
+        .Ok(v) => v,
+        .Err(_) => return .None,
+    }
+    match chunk.choices.get_cloned(0u64) {
+        .Some(choice) => match choice.delta {
+            .Some(d) => d.content,
+            .None => .None,
+        },
+        .None => .None,
+    }
+}
+
+/// 收下一个上游 chunk，产出 NDJSON 文本（可能为空）。所有状态变更写回 `st.flights`。
+priv fn flight_feed(mut st: StreamState, fid: u64, chunk: [u8], done: bool) -> str {
+    let out: str = ""
+    match st.flights.remove(fid) {
+        .None => return out,
+        .Some(moved_in) => {
+            let f: Flight = moved_in
+            if !f.started {
+                append_line(mut out, StartEvent { kind: "response_start", attempt_id: 1u64 })
+                f.started = true
+            }
+            if chunk.len() > 0u64 {
+                f.input.push_bytes(chunk)
+            }
+            // 只处理以换行结尾的完整行；不足一行的字节留在 input 里等下一个 chunk。
+            // 先 clone 出字节，免得 all 的 view 挡住后面改 f.input。
+            let all: Vec<u8> = f.input.clone()
+            let bytes: [u8] = all.view_of()
+            let cut: u64 = last_newline_end(bytes)
+            if cut > 0u64 {
+                let rest: Vec<u8> = if cut < bytes.len() { bytes[cut..].to_vec() } else { Vec.new<u8>() }
+                let consumed: str = (try std.bytes.to_str(bytes[0..cut])).ok() ?? ""
+                f.input = rest
+                if consumed.len() > 0u64 {
+                    flight_consume_lines(mut f, consumed, mut out)
+                }
+            }
+            // EOF 兜底：上游没发 [DONE] 也要收尾，否则前端等不到 done。
+            if done && !f.finished {
+                flight_finish(mut f, mut out)
+            }
+            st.flights.insert(fid, move f)
+            out
+        },
+    }
+}
+
+/// 在字节缓冲里找最后一个 '\n' 的结尾位置（0 表示没有换行）。
+priv fn last_newline_end(buf: [u8]) -> u64 {
+    let i: u64 = buf.len()
+    while i > 0u64 {
+        i -= 1u64
+        if buf[i] == 10u8 {
+            return i + 1u64
+        }
+    }
+    0u64
+}
+
+/// 处理已凑齐的整行 SSE（`data: {...}` 或 `data: [DONE]`）。
+priv fn flight_consume_lines(mut f: Flight, text: str, mut out: str) {
+    let parts: Vec<str> = std.text.split(text, "\n")
+    let idx: u64 = 0u64
+    while idx < parts.len() {
+        if f.finished {
+            break
+        }
+        let raw_line: str = parts.get_cloned(idx) ?? ""
+        idx += 1u64
+        let line: str = std.text.trim(raw_line)
+        if line.len() == 0u64 {
+            continue
+        }
+        if !line.starts_with("data:") {
+            continue
+        }
+        let payload: str = std.text.trim(line[5..])
+        if payload == "[DONE]" {
+            flight_finish(mut f, mut out)
+            break
+        }
+        match sse_delta_text(payload) {
+            .Some(piece) => {
+                if piece.len() > 0u64 {
+                    f.text.push(piece.clone())
+                    append_line(mut out, TextEvent { kind: "text", text: piece.clone(), attempt_id: 1u64 })
+                }
+            },
+            .None => (),
+        }
+    }
+}
+
+/// 收尾：有正文就发 final + done(end_turn)，没有就发 error + done(failed)。
+priv fn flight_finish(mut f: Flight, mut out: str) {
+    if f.finished {
+        return
+    }
+    f.finished = true
+    if f.text.len() > 0u64 {
+        append_line(mut out, FinalEvent { kind: "final", text: f.text.clone(), attempt_id: 1u64 })
+        append_line(mut out, DoneEvent { kind: "done", stop_reason: "end_turn".clone() })
+    } else {
+        append_line(mut out, ErrorEvent { kind: "error", message: "上游没有返回内容".clone() })
+        append_line(mut out, DoneEvent { kind: "done", stop_reason: "failed".clone() })
+    }
+}
+
+/// 我们的 Exchange：prompt 走流式，其余委托给现有的 http.App。
 layer KymidoExchange(upstream: Upstream): http.Exchange needs { http.App } {
     let state: std.sync.Mutex<StreamState> = stream_state_new()
     defer stream_state_drop(move state)
@@ -564,25 +726,29 @@ layer KymidoExchange(upstream: Upstream): http.Exchange needs { http.App } {
     }
 
     fn handle(meta: http.RequestMeta, mut req: http.Request, body: http.CompletedBody) -> http.Outcome {
-        // 有密钥、是 prompt → 交给 PipeLane（stream:true 上游）
         if meta.route_id == R_PROMPT && upstream.key.len() > 0u64 {
             let text: str = json_field_str(req, "text") ?? ""
             let model: str = json_field_str(req, "model") ?? upstream.model.clone()
             let cfg: kymido_upstream.UpstreamConfig = kymido_upstream.config_of(
                 upstream.url.clone(), model)
-            let flight: u64 = std.sync.Mutex.with<StreamState, u64>(state, |mut st: StreamState| -> u64 {
-                st.seq += 1u64
-                st.seq
-            })
+            let fid: u64 = meta.request_id
             match kymido_upstream.stream_request(cfg, upstream.key.clone(), text) {
                 .Some(req_up) => {
                     let _ = body
+                    let _ = std.sync.Mutex.with<StreamState, ()>(state, |mut st: StreamState| {
+                        st.flights.insert(fid, Flight {
+                            phase: Phase.Opening,
+                            input: Vec.new<u8>(),
+                            text: "",
+                            started: false,
+                            finished: false,
+                        })
+                    })
                     return http.Outcome.Pipe {
                         upstream: move req_up,
-                        flight: http.FlightId.new(flight),
+                        flight: http.FlightId.new(fid),
                     }
                 },
-                // 没造出请求（理论走不到，密钥已在前面判过）→ 回落到一次性回复
                 .None => (),
             }
         }
@@ -590,12 +756,66 @@ layer KymidoExchange(upstream: Upstream): http.Exchange needs { http.App } {
         http.Outcome.Reply(http.App.handle(mut req))
     }
 
-    fn pipe_chunk(_meta: http.RequestMeta, _flight: http.FlightId, chunk: [u8], done: bool, mut out: std.bytes.Bytes) -> http.PullStep {
-        // 现在先原样透传：这一步只验证 Pipe 通道能被触发（PipeLane.None 时应为 501）。
-        if chunk.len() > 0u64 {
+    fn on_send(meta: http.RequestMeta, mut head: http.ResponseHead) {
+        if meta.route_id != R_PROMPT {
+            return
+        }
+        let fid: u64 = meta.request_id
+        let known: bool = std.sync.Mutex.with<StreamState, bool>(state, |mut st: StreamState| -> bool {
+            st.flights.contains(fid)
+        })
+        if !known {
+            return
+        }
+        if !(head.status >= 200u16 && head.status < 300u16) {
+            // 上游错误（4xx/5xx）或压根连不上（OpenFailed 502/504）：不接管，
+            // 删掉状态让 pipe_chunk 原样透传错误体，前端按 HTTP 错误处理整轮。
+            let _ = std.sync.Mutex.with<StreamState, ()>(state, |mut st: StreamState| {
+                let _ = st.flights.remove(fid)
+            })
+            return
+        }
+        head.status = 200u16
+        head.headers.set("Content-Type", "application/x-ndjson; charset=utf-8") ?? ()
+        let _ = std.sync.Mutex.with<StreamState, ()>(state, |mut st: StreamState| {
+            match st.flights.remove(fid) {
+                .Some(moved_in) => {
+                    let f: Flight = moved_in
+                    f.phase = Phase.Stream
+                    st.flights.insert(fid, f)
+                },
+                .None => (),
+            }
+        })
+    }
+
+    fn pipe_chunk(meta: http.RequestMeta, _flight: http.FlightId, chunk: [u8], done: bool, mut out: std.bytes.Bytes) -> http.PullStep {
+        let fid: u64 = meta.request_id
+        let known: bool = std.sync.Mutex.with<StreamState, bool>(state, |mut st: StreamState| -> bool {
+            st.flights.contains(fid)
+        })
+        if !known {
+            // 透传（非 2xx 的错误体或 OpenFailed 的空体）。
             out.push_bytes(chunk)
+            if done { return http.PullStep.Done } else { return http.PullStep.More }
+        }
+        let emitted: str = std.sync.Mutex.with<StreamState, str>(state, |mut st: StreamState| -> str {
+            flight_feed(mut st, fid, chunk, done)
+        })
+        if emitted.len() > 0u64 {
+            out.push_str(emitted)
         }
         if done { http.PullStep.Done } else { http.PullStep.More }
+    }
+
+    fn on_close(meta: http.RequestMeta, _reason: http.StreamCloseReason) {
+        if meta.route_id != R_PROMPT {
+            return
+        }
+        let fid: u64 = meta.request_id
+        let _ = std.sync.Mutex.with<StreamState, ()>(state, |mut st: StreamState| {
+            let _ = st.flights.remove(fid)
+        })
     }
 }
 
@@ -762,6 +982,16 @@ priv fn serve_blocking(port: u16, log_path: str) -> i32 needs { http.Exchange, h
     if outcome { 0i32 } else { 1i32 }
 }
 
+/// PipeLane.Live 的上游出站配置。
+///
+/// `ClientReactorConfig.default()` 是 fail-closed 的：只有 https 且目标不是私网才放行
+/// （上游是 https://api.hcnsec.cn 这种公网地址，正合适）。CI runner 曾把域名解析成
+/// 127.0.0.x 导致被拒，所以 allow_private_ips 打开，避免测试环境 DNS 打回本地时失败。
+priv fn pipe_config() -> http.PipeConfig {
+    let client: http.ClientReactorConfig = http.ClientReactorConfig.default().with_allow_private_ips(true)
+    http.PipeConfig { client, max_in_flight: 64u64 }
+}
+
 /// 本地运行：`blood run kymido_server`。main 里的 std.sys.Host 自动装配全部宿主服务。
 pub fn main() -> u8 needs { std.sys.Host } {
     let port: u16 = listen_port()
@@ -778,13 +1008,12 @@ pub fn main() -> u8 needs { std.sys.Host } {
         http.ClientFetch(http.ClientFetchConfig.default()),
         Web(upstream.clone()),
         // serve_exchange 的依赖：Exchange 实现 + 三个空 lane。
-        // PipeLane.None：这一版只验证 Pipe 触发路径（prompt 会得到 501），
-        // 下一步换 PipeLane.Live 才真正打上游。
+        // PipeLane.Live：上游出站走 http 的 outbound reactor（https + 系统 CA）。
         KymidoExchange(upstream),
         http.Ticker.None,
         http.SseHub.None,
         http.WorkerLane.None,
-        http.PipeLane.None,
+        http.PipeLane.Live(pipe_config()),
     } {
         serve_blocking(port, log_path)
     }
@@ -836,7 +1065,7 @@ pub fn jni_start(env: u64, cls: u64, port: i32, flags: i32) -> i32 {
             http.Ticker.None,
             http.SseHub.None,
             http.WorkerLane.None,
-            http.PipeLane.None,
+            http.PipeLane.Live(pipe_config()),
         } {
             trace(path, "jni_start 进入，准备 serve")
             let rc: i32 = serve_blocking(p, path)

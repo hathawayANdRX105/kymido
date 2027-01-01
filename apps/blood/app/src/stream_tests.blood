@@ -1,0 +1,78 @@
+/// 流式改写的单元测试：上游 SSE → 前端 NDJSON。
+///
+/// 用 `blood test --engine vm` 跑（不需要 clang）。
+namespace kymido_server
+
+/// 把一串 chunk 依次喂进 flight_feed，返回拼起来的 NDJSON 文本。
+priv fn feed_all(chunks: Vec<str>, done: bool) -> str {
+    let st: StreamState = StreamState { seq: 0u64, flights: std.Map.new<u64, Flight>() }
+    let fid: u64 = 7u64
+    st.flights.insert(fid, Flight {
+        phase: Phase.Opening,
+        input: Vec.new<u8>(),
+        text: "",
+        started: false,
+        finished: false,
+    })
+    let out: str = ""
+    let i: u64 = 0u64
+    while i < chunks.len() {
+        let piece: str = chunks.get_cloned(i) ?? ""
+        let is_last: bool = i + 1u64 == chunks.len()
+        let got: str = flight_feed(mut st, fid, std.bytes.of_str(piece).view_of(), done && is_last)
+        out.push(got)
+        i += 1u64
+    }
+    out
+}
+
+test "完整的 SSE 流转成 NDJSON：response_start → text → final → done" {
+    let sse: str = "data: {\"choices\":[{\"delta\":{\"content\":\"你\"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"好\"}}]}\n\ndata: [DONE]\n\n"
+    let got: str = feed_all([sse], true)
+    let lines: Vec<str> = std.text.split(got, "\n")
+    let kinds: Vec<str> = []
+    let i: u64 = 0u64
+    while i < lines.len() {
+        let l: str = lines.get_cloned(i) ?? ""
+        if l.len() > 0u64 {
+            kinds.push(l)
+        }
+        i += 1u64
+    }
+    assert kinds.len() == 5u64
+    assert (kinds.get_cloned(0u64) ?? "") == "{\"type\":\"response_start\",\"attempt_id\":1}"
+    assert (kinds.get_cloned(1u64) ?? "") == "{\"type\":\"text\",\"text\":\"你\",\"attempt_id\":1}"
+    assert (kinds.get_cloned(2u64) ?? "") == "{\"type\":\"text\",\"text\":\"好\",\"attempt_id\":1}"
+    assert (kinds.get_cloned(3u64) ?? "") == "{\"type\":\"final\",\"text\":\"你好\",\"attempt_id\":1}"
+    assert (kinds.get_cloned(4u64) ?? "") == "{\"type\":\"done\",\"stop_reason\":\"end_turn\"}"
+}
+
+test "chunk 切在半行上：跨 chunk 拼行后仍然正确" {
+    let c1: str = "data: {\"choices\":[{\"delta\":{\"con"
+    let c2: str = "tent\":\"abc\"}}]}\n\ndata: [DONE]\n\n"
+    let got: str = feed_all([c1, c2], true)
+    assert got.contains("\"text\":\"abc\"")
+    assert got.contains("\"type\":\"final\"")
+    assert got.contains("\"text\":\"abc\",\"attempt_id\":1}")
+    assert got.contains("\"stop_reason\":\"end_turn\"")
+}
+
+test "上游没发 [DONE] 就 EOF：done 时兜底发 final + done" {
+    let sse: str = "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\n"
+    let got: str = feed_all([sse], true)
+    assert got.contains("\"type\":\"final\",\"text\":\"hi\"")
+    assert got.contains("\"stop_reason\":\"end_turn\"")
+}
+
+test "上游连内容都没有：发 error + done(failed)" {
+    let got: str = feed_all(["data: [DONE]\n\n"], true)
+    assert got.contains("\"type\":\"error\"")
+    assert got.contains("\"type\":\"done\",\"stop_reason\":\"failed\"")
+}
+
+test "重复 [DONE] 不重复收尾" {
+    let sse: str = "data: {\"choices\":[{\"delta\":{\"content\":\"x\"}}]}\n\ndata: [DONE]\n\ndata: [DONE]\n\n"
+    let got: str = feed_all([sse], true)
+    let count: u64 = got.split("\"type\":\"done\"").len() - 1u64
+    assert count == 1u64
+}
