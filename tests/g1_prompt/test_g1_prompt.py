@@ -61,7 +61,7 @@ def test_goal_reminder_only_when_goal_not_recently_used() -> None:
     work = [Record(1, None, 1, Input("task")), Record(2, 1, 1, call("b1", "bash"))]
     note = goal_reminder(work, budget_tools=50, interval=12)
     assert note is not None and "budget of 50" in note
-    assert "`done` tool" in note
+    assert "`goal(action=\"done\")`" in note
 
     # 刚调用过 goal：不提醒。
     records = [

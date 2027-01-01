@@ -55,14 +55,14 @@ def test_gate_unlocks_after_compaction_and_relocks_after_rewind(tmp_path) -> Non
         agent.context_options = agent.context_options.__class__(window_tokens=1000)
         _seed(agent)
         spec = build_default_toolset_spec(1, storage)
-        assert [tool.name for tool in spec.resolve(_flags(agent))] == ["goal", "done", "help"]
+        assert [tool.name for tool in spec.resolve(_flags(agent))] == ["goal", "help"]
         model = _OneShotSummaryModel("compacted summary")
         compact_if_needed(model, agent.records, 4, 80_000, agent.context_options, Control(), agent.append, prompts=prompt_registry)
         assert last_summary(agent.records) is not None
-        assert [tool.name for tool in spec.resolve(_flags(agent))] == ["goal", "done", "session_history", "help"]
+        assert [tool.name for tool in spec.resolve(_flags(agent))] == ["goal", "session_history", "help"]
         # rewind 掉检查点所在边界，flags 重新为假。
         agent.rollback_to(0)
-        assert [tool.name for tool in spec.resolve(_flags(agent))] == ["goal", "done", "help"]
+        assert [tool.name for tool in spec.resolve(_flags(agent))] == ["goal", "help"]
     finally:
         storage.close()
 
@@ -96,7 +96,7 @@ def test_compaction_session_artifacts_persist_and_query_back(tmp_path) -> None:
         spec = build_default_toolset_spec(1, storage)
         # 压缩状态来自 Summary：这里直接置 flags 模拟压缩后。
         tools = spec.resolve({FLAG_COMPACTED: True})
-        assert [tool.name for tool in tools] == ["goal", "done", "session_history", "help"]
+        assert [tool.name for tool in tools] == ["goal", "session_history", "help"]
         history_tool = next(tool for tool in tools if tool.name == "session_history")
         result = history_tool.invoke(Call(id="q", name="session_history", arguments='{"action": "summary"}'), None)  # type: ignore[arg-type]
         assert result.failed is False

@@ -45,7 +45,6 @@ from g1_harness_tools.assembly.platform_profile import PlatformProfile  # noqa: 
 from g1_harness_tools.assembly.preset import UsagePreset  # noqa: E402
 from g1_harness_tools.assembly.gating import FLAG_COMPACTED, ToolsetSpec  # noqa: E402
 from g2_harness_runtime.scheduler import build_default_toolset_spec  # noqa: E402
-from g1_harness_tools.done import DoneTool  # noqa: E402
 from g1_harness_tools.goal import GoalTool  # noqa: E402
 from g1_harness_tools.help import HelpTool  # noqa: E402
 from g1_harness_tools.session_history import SessionHistoryTool  # noqa: E402
@@ -125,10 +124,10 @@ CASES: tuple[Case, ...] = (
          "goal", {"action": "focus_next", "title": None}, seed_goal=True),
     Case("goal_cancel", "方向变了，把这个目标撤掉。", "goal",
          {"action": "cancel"}, seed_goal=True),
+    Case("goal_done", "工作已完成，把目标收尾关闭。", "goal",
+         {"action": "done"}, seed_goal=True),
     # ---- done：无参数 ----
-    # done 不在这里断言：模型收到「交结论」时通常还要再验证一遍（read/bash），
-    # 那是多轮循环的行为，由 agent_eval.py 的 --task 覆盖。单轮请求测它只会测出
-    # 「模型不肯立刻收尾」，不是描述缺陷。
+    # 最终回复由协议层的 stop + 正文判定，不是工具调用；由 agent_eval.py 覆盖。
     # ---- help：list 与 query ----
     Case("help_list", "先别干活，我想知道这个会话现在手上有哪些工具可用。", "help", {"action": "list"}),
     Case("help_query", "write 工具的各个参数分别是什么要求？", "help",

@@ -30,7 +30,6 @@ from g1_harness_storage.checkpoint.types import (
     Origin as CheckpointOrigin,
 )
 from g1_harness_tools.assembly.gating import FLAG_COMPACTED, ToolGate, ToolsetSpec
-from g1_harness_tools.done import DoneTool
 from g1_harness_tools.goal import GoalTool, focus_budget_reason
 from g1_harness_tools.help import HelpTool
 from g1_harness_tools.session_history import SESSION_HISTORY_NAME, SessionHistoryTool
@@ -87,8 +86,6 @@ def build_default_toolset_spec(
         tools=(),
         extra_tools=(
             GoalTool(storage, agent_id, head=live_head, budget_tools=budget, prompts=prompt_registry),
-            # done：结束会话的显式声明，常驻工具，不走门控（简单对话直接 done）。
-            DoneTool(storage, agent_id, head=live_head, prompts=prompt_registry),
             SessionHistoryTool(history_loader, prompts=prompt_registry),
             # help：常驻工具，不走门控（不受压缩状态影响）。
             HelpTool(prompts=prompt_registry),

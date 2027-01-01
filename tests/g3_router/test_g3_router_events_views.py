@@ -52,7 +52,6 @@ from g3_router import (
 
 def test_tool_kind_and_preview_mapping() -> None:
     """工具类别是展示映射，真实名字保持独立；preview_arg 截断到 120 字符。"""
-    assert event.tool_kind("done", "{}") == "completion"
     assert event.tool_kind("goal", '{"action":"done"}') == "other"
     assert event.tool_kind("read") == "read"
     assert event.tool_kind("grep") == "search"
@@ -75,10 +74,10 @@ def test_stop_wire_distinguishes_reasons() -> None:
 
 def test_encode_event_is_single_ndjson_line() -> None:
     """事件帧编码为单行 NDJSON，携带尝试 id 与真实工具名。"""
-    line = event.encode_event(event.tool_start("call-1", "done", "{}"))
+    line = event.encode_event(event.tool_start("call-1", "bash", "{}"))
     assert line.endswith(b"\n") and line.count(b"\n") == 1
     payload = json.loads(line)
-    assert payload["type"] == "tool_start" and payload["name"] == "done" and payload["kind"] == "completion"
+    assert payload["type"] == "tool_start" and payload["name"] == "bash" and payload["kind"] == "execute"
     final_line = event.text_event("final", "report", 2)
     assert json.loads(event.encode_event(final_line)) == {"type": "final", "text": "report", "attempt_id": 2}
     assert json.loads(event.encode_event(event.done_event("final_missing"))) == {"type": "done", "stop_reason": "final_missing"}
@@ -533,9 +532,9 @@ def test_http_session_crud_and_errors(tmp_path: Path) -> None:
 
 
 def test_http_prompt_streams_ndjson_events(tmp_path: Path) -> None:
-    """prompt 返回 application/x-ndjson：response_start → tool_start/end → final → done。"""
+    """prompt 返回 application/x-ndjson：response_start → final → done。"""
     responses = [
-        Response("report", tool_calls=(Call("c1", "done", "{}"),)),
+        Response("report", finish_reason="stop"),
     ]
     app, runtime = _app(tmp_path, responses)
     try:
@@ -558,14 +557,9 @@ def test_http_prompt_streams_ndjson_events(tmp_path: Path) -> None:
                 assert lines[-1]["stop_reason"] == "end_turn"
                 final = next(line for line in lines if line["type"] == "final")
                 assert final["text"] == "report" and final["attempt_id"] == 1
-                tool_start = next(line for line in lines if line["type"] == "tool_start")
-                assert tool_start["name"] == "done" and tool_start["kind"] == "completion"
-                tool_end = next(line for line in lines if line["type"] == "tool_end")
-                assert tool_end["status"] == "completed"
-
                 r = await client.post("/api/harness/session/history", json={"session_id": sid}, headers=h)
                 kinds = [m["kind"] for m in (await r.json())["messages"]]
-                assert kinds == ["input", "tool_call", "tool_result", "final", "turn_end"]
+                assert kinds == ["input", "final", "turn_end"]
 
         run_async(scenario())
     finally:

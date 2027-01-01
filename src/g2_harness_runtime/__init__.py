@@ -3,21 +3,19 @@
 from . import agent_loop, completion, reminders, runtime, scheduler, tool_dispatch, workspace
 from .agent_loop import Agent, AgentError, Turn
 from .completion import (
-    DONE_NAME,
-    MAX_PROTOCOL_CORRECTIONS,
+    GOAL_OPEN_HARD_AFTER,
+    MAX_EMPTY_REPLY_RETRY,
     MAX_TRANSIENT_RETRIES,
-    ResponseVerdict,
-    completion_arguments_ok,
-    first_completion_call,
+    ReplyVerdict,
+    classify_reply,
     has_visible_text,
-    is_completion_call,
+    is_goal_close,
     prepare_tools,
 )
 from .reminders import (
-    complete_accepted,
-    reminder_batch_rejected,
-    reminder_empty_arguments,
-    reminder_final_missing,
+    reminder_empty_reply,
+    reminder_goal_open,
+    reminder_goal_open_hard,
     reminder_tool_failures,
 )
 from .middleware.contract import CallContext, Rejected, Stage

@@ -1,1 +1,0 @@
-The final report is missing. Write the report and call `done` in the same response, or call it now if you already wrote the report. Text alone never finishes the work, even for a plain reply with no task.

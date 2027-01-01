@@ -12,8 +12,8 @@ done 收尾全都走真实代码路径，最后用代码评分卡判它做得对
    focus 预算拒绝、done 的收尾方式、报告落点。
 4. 评分卡（纯代码，不调模型）：
    - completed           turn 以 Completed 结束
-   - done_called         done 被调用且被接受
-   - done_alone          done 是它所在响应里唯一的工具调用
+   - goal_closed         goal(action="done") 被调用
+   - stop_final          stop + 可见正文直接定稿
    - report_is_final     最终报告是 Final 记录，且非空
    - no_meta_text        done 同响应正文没有「现在调用 done」这类元话语
    - tool_errors         失败的工具调用数（越少越好，不硬性要求 0）
@@ -246,19 +246,12 @@ def _meta_text(text: str) -> bool:
 
 def score(records: list[Record], trace: Trace, reason: object) -> dict:
     """纯代码评分：从记录与轨迹里算指标。"""
-    done_calls = [r for r in records if isinstance(r.part, ToolCallPart) and r.part.call.name == "done"]
+    goal_closes = [r for r in records if isinstance(r.part, ToolCallPart) and r.part.call.name == "goal" and '"done"' in r.part.call.arguments]
     finals = [r.part.text for r in records if isinstance(r.part, Final)]
     assistant = [r.part.text for r in records if isinstance(r.part, ToolCallPart) is False and hasattr(r.part, "text")]
 
-    # done 是否单独出现：按每次模型响应判断（不能看相邻记录——不同响应的调用也相邻）。
-    batches_with_done = [r["calls"] for r in trace.requests if "done" in r["calls"]]
-    done_alone = bool(batches_with_done) and all(batch == ["done"] for batch in batches_with_done)
-    done_mixed = [batch for batch in batches_with_done if batch != ["done"]]
-    done_rejects = sum(
-        1 for part in records
-        if isinstance(part.part, ToolResultPart) and not part.part.result.failed
-        and "done:" in part.part.result.output and "final report" in part.part.result.output
-    )
+    done_alone = True  # 新协议没有独立 done 工具，保留字段兼容旧报告
+    done_mixed = []
 
     paths: dict[str, int] = {}
     for record in records:
@@ -285,7 +278,8 @@ def score(records: list[Record], trace: Trace, reason: object) -> dict:
     return {
         "completed": isinstance(reason, Completed),
         "final_missing": isinstance(reason, FinalMissing),
-        "done_called": bool(done_calls),
+        "goal_closed": bool(goal_closes),
+        "stop_final": any(r.get("finish_reason") == "stop" for r in trace.requests),
         "done_alone": done_alone,
         "done_mixed_batches": done_mixed,
         "report_is_final": bool(report.strip()),
@@ -350,13 +344,6 @@ def run_task(task: Task, model_name: str, base_url: str, api_key: str) -> dict:
         preset = UsagePreset.initial(profile.os, profile.pwsh is not None)
         toolset = build_toolset(profile, preset, prompts=prompt_registry)
         tools: tuple[Tool, ...] = tuple(toolset.tools) + tuple(spec.extra_tools)
-        if os.environ.get("NO_DONE") == "1":
-            # 实验：屏蔽 done。注意 sent_tools 是 resolve_turn_tools(spec, tools, flags)
-            # 重新合并的（spec.extra_tools 又会把 done 加回来），所以 spec 也得改。
-            from dataclasses import replace as _dc_replace
-            spec = _dc_replace(spec, extra_tools=tuple(t for t in spec.extra_tools if t.name != "done"))
-            agent.toolset_spec = spec
-            tools = tuple(t for t in tools if t.name != "done")
         for tool in spec.extra_tools:
             if hasattr(tool, "bind"):
                 tool.bind(tools)

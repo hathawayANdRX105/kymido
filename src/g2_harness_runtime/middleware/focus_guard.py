@@ -18,11 +18,9 @@ from .contract import CallContext, Rejected
 # 与 g1_harness_tools 的 goal / help / done 同名（stage 只按名字放行，不依赖工具实现）。
 # goal 必须放行：模型要靠它切下一个焦点。help 也必须放行：超预算时模型
 # 仍要能查工具用法自救——否则它会卡在「调不动、也查不到」的死角。
-# done 也必须放行：预算耗尽了也要能结束会话（否则模型被卡住无法收尾）。
 _GOAL_TOOL = "goal"
 _HELP_TOOL = "help"
-_DONE_TOOL = "done"
-_ALWAYS_ALLOWED = (_GOAL_TOOL, _HELP_TOOL, _DONE_TOOL)
+_ALWAYS_ALLOWED = (_GOAL_TOOL, _HELP_TOOL)
 
 
 class FocusGuard:

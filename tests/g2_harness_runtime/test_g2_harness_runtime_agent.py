@@ -46,7 +46,7 @@ from g0_core.harness_types.state import View as StateView
 from g2_harness_runtime import checkpointing
 from g2_harness_runtime.agent_loop import Agent, AgentError, _replace_record
 from g2_harness_runtime.completion import MAX_TRANSIENT_RETRIES
-from g2_harness_runtime.reminders import reminder_final_missing
+from g2_harness_runtime.reminders import reminder_empty_reply, reminder_goal_open
 
 
 # ---- 辅助替身 ----
@@ -150,32 +150,23 @@ def _env() -> Env:
     return Env(".")
 
 
-class DoneStub:
-    """最小 done 工具桩：完成调用（无参数），返回收尾回执。
-
-    真实运行时 done 由 toolset 常驻注入；只测完成协议的用例没有 storage，
-    用这个桩保证工具表非空、完成调用能被真正执行。
-    """
-
-    name = "done"
-    description = "end the turn (stub)"
-    risk = Risk.WRITE
-    parameters = Parameters()
-
-    def invoke(self, call: Call, env: Env) -> Result:
-        """返回收尾文本。"""
-        return Result(call.id, "done: stub", False)
-
-
-def _done_toolset() -> list[Any]:
-    """只含 done 桩的工具表（完成协议用例用）。"""
-    return [DoneStub()]
-
-
 def _complete(call_id: str = "complete", arguments: str = "{}") -> Call:
-    """完成调用：done 工具（无参数，唯一完成调用）。"""
-    return Call(call_id, "done", arguments)
+    """目标收尾调用：goal(action="done")（任务关闭后再由 stop+正文定稿）。"""
+    return Call(call_id, "goal", arguments if arguments != "{}" else '{"action":"done"}')
 
+
+def _goal_agent(tmp_path: Path):
+    """建一个挂了真 Storage 与 goal 工具的 Agent（目标打开状态由真工具写）。"""
+    from g1_harness_tools.goal import GoalTool
+    from g1_harness_tools.assembly.gating import ToolsetSpec
+    from g2_harness_runtime.middleware.pipeline import default_stages
+    from g2_harness_runtime.scheduler import build_default_toolset_spec
+
+    storage = Storage.open(str(tmp_path / "sessions.db"))
+    agent = Agent(1)
+    agent.storage = storage
+    agent.toolset_spec = build_default_toolset_spec(1, storage, None, lambda: agent.records)
+    return storage, agent
 
 def run_turn(
     agent: Agent,
@@ -193,37 +184,38 @@ def run_turn(
 
 
 def test_run_records_reasoning_and_skips_empty_assistant() -> None:
-    """空正文的 reasoning 响应只落盘 reasoning，不落空 assistant；done 同响应报告收尾 completed。"""
+    """空正文的 reasoning 响应只落盘 reasoning，不落空 assistant；stop + 正文收尾 completed。"""
     script = ScriptModel(
         [
-            Response("", reasoning="think"),
-            Response("report", tool_calls=(_complete(),)),
+            Response("", reasoning="think", finish_reason="stop"),
+            Response("report", finish_reason="stop"),
         ]
     )
     agent = Agent(1)
     reason = run_turn(agent, script)
     assert isinstance(reason, Completed)
     kinds = [type(r.part).__name__ for r in agent.records]
-    assert kinds == ["Input", "Reasoning", "ToolCallPart", "ToolResultPart", "Final", "TurnEnd"]
-    assert agent.records[4].part == Final("report")
+    assert kinds == ["Input", "Reasoning", "Final", "TurnEnd"]
+    assert agent.records[2].part == Final("report")
 
 
 def test_reasoning_echo_in_content_is_not_resent_as_text() -> None:
-    """同响应报告优先：思考回声被抑制后，扣住的候选定稿成 Final 而不重复发 text。"""
+    """思考回声被抑制时不重复发 text；下一次有可见正文的 stop 定稿成 Final。"""
     recorder = Recorder()
     script = ScriptModel(
-        [Response("thought", reasoning="thought"), Response("", tool_calls=(_complete(),))]
+        [Response("thought", reasoning="thought", tool_calls=(Call("c1", "write", "{}"),)),
+         Response("report", finish_reason="stop")]
     )
     agent = Agent(1)
-    reason = run_turn(agent, script, text="finish", recorder=recorder)
+    reason = run_turn(agent, script, [CounterTool()], text="finish", recorder=recorder)
     assert isinstance(reason, Completed)
-    # flush 拦回声 → HELD 扣住不发 text → promote 定稿成 Final('thought')。
     assert recorder.texts == 0
     assert recorder.reasonings == 1
     assert recorder.finals == 1
     kinds = [type(r.part).__name__ for r in agent.records]
-    assert kinds == ["Input", "Reasoning", "ToolCallPart", "ToolResultPart", "Final", "TurnEnd"]
-    assert agent.records[4].part == Final("thought")
+    # 工具轮的正文（回声）落 Assistant 用于回放，不向用户发 text；最终回复是 Final。
+    assert kinds == ["Input", "Reasoning", "Assistant", "ToolCallPart", "ToolResultPart", "Final", "TurnEnd"]
+    assert agent.records[5].part == Final("report")
 
 
 def test_reasoning_deltas_are_forwarded_live_and_not_repeated_on_flush() -> None:
@@ -234,7 +226,7 @@ def test_reasoning_deltas_are_forwarded_live_and_not_repeated_on_flush() -> None
             assert value.sink is not None
             value.sink(("reasoning", "思"))
             value.sink(("reasoning", "考"))
-            return Response("report", reasoning="思考", tool_calls=(_complete(),))
+            return Response("report", reasoning="思考", finish_reason="stop")
 
     recorder = Recorder()
     agent = Agent(1)
@@ -243,29 +235,27 @@ def test_reasoning_deltas_are_forwarded_live_and_not_repeated_on_flush() -> None
     assert [v for k, v in recorder.deltas if k == "reasoning"] == ["思", "考"]
 
 
-def test_reasoning_echo_candidate_released_as_text_on_failure() -> None:
-    """终局失败时扣住的回声候选按文本交付：live 与历史都是同一段正文，不丢内容。"""
+def test_reasoning_echo_failure_does_not_release_text() -> None:
+    """终局失败不补发中间回声正文（它不是最终回复）。"""
     recorder = Recorder()
-    script = ScriptModel([Response("thought", reasoning="thought"), ModelCallError("Failed")])
+    script = ScriptModel([Response("thought", reasoning="thought", tool_calls=(Call("c1", "write", "{}"),)), ModelCallError("Failed")])
     agent = Agent(1)
-    reason = run_turn(agent, script, recorder=recorder)
+    reason = run_turn(agent, script, [CounterTool()], recorder=recorder)
     assert isinstance(reason, Failed)
-    # flush 拦回声；失败路径 release 候选 → live 收到 text('thought')，历史是 Assistant。
-    assert recorder.texts == 1
-    assert recorder.last_text == "thought"
+    assert recorder.texts == 0
     kinds = [type(r.part).__name__ for r in agent.records]
-    assert kinds == ["Input", "Reasoning", "Assistant", "TurnEnd"]
-    assert agent.records[2].part == Assistant("thought")
+    assert kinds == ["Input", "Reasoning", "Assistant", "ToolCallPart", "ToolResultPart", "TurnEnd"]
 
 
 def test_reasoning_echo_report_replaces_candidate_silently() -> None:
-    """回声候选被更好的报告替换时不补发：同响应报告优先，历史保留草稿。"""
+    """回声正文被更好的报告替换时不补发：工具轮的回声不进正文，后续 stop+正文定稿。"""
     recorder = Recorder()
     script = ScriptModel(
-        [Response("thought", reasoning="thought"), Response("report", tool_calls=(_complete(),))]
+        [Response("thought", reasoning="thought", tool_calls=(Call("c1", "write", "{}"),)),
+         Response("report", finish_reason="stop")]
     )
     agent = Agent(1)
-    reason = run_turn(agent, script, text="finish", recorder=recorder)
+    reason = run_turn(agent, script, [CounterTool()], text="finish", recorder=recorder)
     assert isinstance(reason, Completed)
     assert recorder.texts == 0
     assert recorder.finals == 1
@@ -274,22 +264,19 @@ def test_reasoning_echo_report_replaces_candidate_silently() -> None:
 
 
 def test_reasoning_echo_suppression_only_fires_within_same_attempt() -> None:
-    """抑制只在同一次尝试内生效：第二尝试的同形正文照常落盘并被定稿。"""
+    """抑制只在同一次尝试内生效：工具轮回声不进正文，下一轮同形正文定稿。"""
     recorder = Recorder()
     script = ScriptModel(
-        [Response("thought", reasoning="thought"), Response("thought", tool_calls=(_complete(),))]
+        [Response("thought", reasoning="thought", tool_calls=(Call("c1", "write", "{}"),)),
+         Response("thought", finish_reason="stop")]
     )
     agent = Agent(1)
-    reason = run_turn(agent, script, text="finish", recorder=recorder)
+    reason = run_turn(agent, script, [CounterTool()], text="finish", recorder=recorder)
     assert isinstance(reason, Completed)
-    # 第一尝试正文 == 自己的思考被抑制（落 Assistant）；第二尝试有可见正文 → 候选
-    # （此刻是第一草稿）被静默替换，同文正文直接走 Final 定稿。
     assert recorder.texts == 0
     assert recorder.finals == 1
     finals = [r.part for r in agent.records if isinstance(r.part, Final)]
     assert finals == [Final("thought")]
-    assistants = [r.part for r in agent.records if isinstance(r.part, Assistant)]
-    assert assistants == [Assistant("thought")]
 
 
 def test_run_model_failure_appends_turn_end() -> None:
@@ -319,7 +306,7 @@ def test_state_machine_tool_roundtrip_completes() -> None:
     script = ScriptModel(
         [
             Response("calling", tool_calls=(Call("c1", "write", "{}"),)),
-            Response("done", tool_calls=(_complete(),)),
+            Response("done", finish_reason="stop"),
         ]
     )
     agent = Agent(1)
@@ -336,8 +323,8 @@ def test_state_machine_tool_roundtrip_completes() -> None:
     assert agent.last_outcome == Completed()
 
     kinds = [type(r.part).__name__ for r in agent.records]
-    assert kinds == ["Input", "Assistant", "ToolCallPart", "ToolResultPart", "ToolCallPart", "ToolResultPart", "Final", "TurnEnd"]
-    assert agent.records[6].part == Final("done")
+    assert kinds == ["Input", "Assistant", "ToolCallPart", "ToolResultPart", "Final", "TurnEnd"]
+    assert agent.records[4].part == Final("done")
     assert tool.called == 1
     for index, record in enumerate(agent.records):
         assert record.id == index + 1
@@ -372,71 +359,59 @@ def test_cancel_before_input_produces_no_records() -> None:
     assert agent.records == []
 
 
-# ---- 完成协议 ----
+# ---- 回复完成协议（stop + 正文 + 目标优先） ----
 
 
-def test_protocol_text_held_then_finalized_by_done() -> None:
-    """普通文本先扣住不发；complete_task 到达时才以 final 发出一次，记录里只有 final 没有 assistant。"""
+def test_protocol_stop_with_text_finalizes_directly() -> None:
+    """无目标时 stop + 可见正文就是最终回复：一次到位，只交付 final。"""
     recorder = Recorder()
-    script = ScriptModel([Response("final answer"), Response("", tool_calls=(_complete(),))])
+    script = ScriptModel([Response("final answer", finish_reason="stop")])
     agent = Agent(1)
-    reason = run_turn(agent, script, text="finish", recorder=recorder)
+    reason = run_turn(agent, script, text="hi", recorder=recorder)
     assert isinstance(reason, Completed)
-    assert recorder.finals == 1
-    assert recorder.texts == 0
-    parts = [r.part for r in agent.records]
-    assert any(isinstance(p, Final) and p.text == "final answer" for p in parts)
-    assert not any(isinstance(p, Assistant) for p in parts)
+    assert recorder.finals == 1 and recorder.texts == 0
+    assert [r.part for r in agent.records if isinstance(r.part, Final)] == [Final("final answer")]
     assert agent.records[-1].part == TurnEnd(Completed())
 
 
-def test_protocol_empty_complete_rejected_then_accepted() -> None:
-    """无报告的 complete_task 被拒绝并补提示；工具表始终不关闭。"""
+def test_protocol_empty_stop_is_not_a_reply_then_recovers() -> None:
+    """stop + 空正文不算回复：带空回复提醒继续请求，第二次给正文就定稿。"""
     recorder = Recorder()
-    empty = Response("", tool_calls=(_complete(),))
-    script = ScriptModel([empty, Response("the report", tool_calls=(_complete(),))])
+    script = ScriptModel([Response("\n\n", finish_reason="stop"), Response("the report", finish_reason="stop")])
     agent = Agent(1)
-    reason = run_turn(agent, script, _done_toolset(), text="finish", recorder=recorder)
+    reason = run_turn(agent, script, text="hi", recorder=recorder)
     assert isinstance(reason, Completed)
-    assert script.reminders == 1
-    assert script.closed_requests == 0
-    assert recorder.finals == 1
-    failed_receipts = [r for r in agent.records if isinstance(r.part, ToolResultPart) and r.part.result.failed]
-    assert len(failed_receipts) == 1
-    assert failed_receipts[0].part.result.output == reminder_final_missing()
+    assert script.requests[1].reminder == reminder_empty_reply()
+    assert recorder.finals == 1 and recorder.texts == 0
+    assert [r.part for r in agent.records if isinstance(r.part, Final)] == [Final("the report")]
 
 
-def test_protocol_three_empty_completes_end_final_missing() -> None:
-    """连续三次无报告的 complete_task → 纠正耗尽，收尾 final_missing。"""
-    empty = Response("", tool_calls=(_complete(),))
+def test_protocol_two_empty_stops_end_final_missing() -> None:
+    """连续两次 stop + 空正文放弃，收尾 final_missing。"""
     recorder = Recorder()
-    script = ScriptModel([empty, empty, empty])
+    empty = Response("", finish_reason="stop")
+    script = ScriptModel([empty, empty])
     agent = Agent(1)
-    reason = run_turn(agent, script, text="finish", recorder=recorder)
+    reason = run_turn(agent, script, text="hi", recorder=recorder)
     assert isinstance(reason, FinalMissing)
     assert recorder.finals == 0
     assert agent.records[-1].part == TurnEnd(FinalMissing())
 
 
-def test_protocol_mixed_batch_rejected_without_side_effects() -> None:
-    """complete_task 与普通工具混批被拒绝且普通工具不执行。"""
+def test_tool_calls_are_executed_then_stop_finalizes() -> None:
+    """有工具调用时先执行工具，后续 stop + 可见正文定稿。"""
     recorder = Recorder()
     tool = CounterTool()
-    ordinary = Call("ordinary", "write", "{}")
-    complete = Response("verified report", tool_calls=(_complete(),))
-    script = ScriptModel(
-        [
-            Response("rejected", tool_calls=(ordinary, _complete("complete"))),
-            complete,
-        ]
-    )
+    script = ScriptModel([
+        Response("calling", tool_calls=(Call("c1", "write", "{}"),)),
+        Response("done", finish_reason="stop"),
+    ])
     agent = Agent(1)
-    reason = run_turn(agent, script, [tool], "finish", recorder)
+    reason = run_turn(agent, script, [tool], "hi", recorder)
     assert isinstance(reason, Completed)
-    assert tool.called == 0
-    assert recorder.resets == 1
+    assert tool.called == 1
     assert recorder.finals == 1
-    assert script.closed_requests == 0
+    assert agent.records[-2].part == Final("done")
 
 
 def test_transient_failure_discards_partial_and_retries() -> None:
@@ -444,20 +419,16 @@ def test_transient_failure_discards_partial_and_retries() -> None:
     transient = ["IncompleteStream", "ReadFailed", "ResponseReset", "Timeout", "Truncated", "UpstreamUnavailable"]
     for kind in transient:
         recorder = Recorder()
-        script = ScriptModel(
-            [
-                ModelCallError(kind),  # type: ignore[arg-type]
-                Response("clean report", tool_calls=(_complete(),)),
-            ]
-        )
+        script = ScriptModel([
+            ModelCallError(kind),  # type: ignore[arg-type]
+            Response("clean report", finish_reason="stop"),
+        ])
         agent = Agent(1)
-        reason = run_turn(agent, script, _done_toolset(), text="finish", recorder=recorder)
+        reason = run_turn(agent, script, text="finish", recorder=recorder)
         assert isinstance(reason, Completed), kind
         assert recorder.resets == 1
         assert recorder.finals == 1
-        assert script.closed_requests == 0
         assert agent.records[-2].part == Final("clean report")
-        assert not any(isinstance(r.part, Assistant) for r in agent.records)
 
 
 def test_transient_exhausted_and_permanent_failures_do_not_retry() -> None:
@@ -478,129 +449,77 @@ def test_transient_exhausted_and_permanent_failures_do_not_retry() -> None:
             assert reason == Failed(kind)
 
 
-def test_protocol_candidate_released_as_text_when_tool_batch_arrives() -> None:
-    """候选被普通工具批次作废后补发为文本；只有最终报告是 final。"""
-    recorder = Recorder()
-    tool = CounterTool()
-    ordinary = Call("ordinary", "write", "{}")
-    script = ScriptModel(
-        [
-            Response("draft report"),
-            Response("working", tool_calls=(ordinary,)),
-            Response("final report", tool_calls=(_complete(),)),
-        ]
-    )
+def test_protocol_goal_open_holds_stop_until_goal_done(tmp_path: Path) -> None:
+    """目标开着时 stop + 正文被扣住，提醒先关目标；goal(done) 后再回复才定稿为 Final。"""
+    storage, agent = _goal_agent(tmp_path)
+    try:
+        recorder = Recorder()
+        script = ScriptModel([
+            Response("", tool_calls=(Call("g1", "goal", '{"action":"set","title":"fix it"}'),)),
+            Response("I think I am done", finish_reason="stop"),
+            Response("", tool_calls=(Call("g2", "goal", '{"action":"done"}'),)),
+            Response("the final report", finish_reason="stop"),
+        ])
+        reason = run_turn(agent, script, text="fix it", recorder=recorder)
+        assert isinstance(reason, Completed)
+        assert script.requests[2].reminder == reminder_goal_open()
+        # 被扣住的那一段不发 text 也不落 Assistant，只有最后一次回复是 Final。
+        assert recorder.texts == 0 and recorder.finals == 1
+        assert [r.part for r in agent.records if isinstance(r.part, Final)] == [Final("the final report")]
+        assert any(row.text == "target[done] fix it" for row in storage.load_segments(1))
+    finally:
+        storage.close()
+
+
+def test_protocol_goal_cancel_allows_final_reply(tmp_path: Path) -> None:
+    """目标用 cancel 放弃后，stop + 正文定稿为 Final。"""
+    storage, agent = _goal_agent(tmp_path)
+    try:
+        script = ScriptModel([
+            Response("", tool_calls=(Call("g1", "goal", '{"action":"set","title":"fix it"}'),)),
+            Response("", tool_calls=(Call("g2", "goal", '{"action":"cancel"}'),)),
+            Response("changed my mind", finish_reason="stop"),
+        ])
+        reason = run_turn(agent, script, text="fix")
+        assert isinstance(reason, Completed)
+        assert [r.part for r in agent.records if isinstance(r.part, Final)] == [Final("changed my mind")]
+    finally:
+        storage.close()
+
+
+def test_protocol_goal_open_hard_after_repeated_stops(tmp_path: Path) -> None:
+    """目标开着多次提前 stop 时提醒升级（不终止）——目标开着就一直请求。"""
+    storage, agent = _goal_agent(tmp_path)
+    try:
+        from g2_harness_runtime.reminders import reminder_goal_open_hard
+
+        script = ScriptModel([
+            Response("", tool_calls=(Call("g1", "goal", '{"action":"set","title":"fix it"}'),)),
+            Response("stop 1", finish_reason="stop"),
+            Response("stop 2", finish_reason="stop"),
+            Response("stop 3", finish_reason="stop"),
+            Response("", tool_calls=(Call("g2", "goal", '{"action":"done"}'),)),
+            Response("real report", finish_reason="stop"),
+        ])
+        reason = run_turn(agent, script, text="fix")
+        assert isinstance(reason, Completed)
+        assert script.requests[2].reminder == reminder_goal_open()
+        assert script.requests[3].reminder == reminder_goal_open_hard()
+        assert script.requests[4].reminder == reminder_goal_open_hard()
+        assert script.requests[5].reminder is None
+        assert [r.part for r in agent.records if isinstance(r.part, Final)] == [Final("real report")]
+    finally:
+        storage.close()
+
+
+def test_blank_assistant_text_is_not_recorded() -> None:
+    """空白正文不落成 assistant 记录：协议要求 assistant 消息要么有内容、要么有 tool_calls。"""
+    script = ScriptModel([Response("\n\n", finish_reason="stop"), Response("ok", finish_reason="stop")])
     agent = Agent(1)
-    reason = run_turn(agent, script, [tool], "finish", recorder)
+    reason = run_turn(agent, script)
     assert isinstance(reason, Completed)
-    assert tool.called == 1
-    assert recorder.texts == 2
-    assert recorder.finals == 1
-
-
-def test_protocol_only_last_text_candidate_remains() -> None:
-    """连续纯文本只保留最后一个候选，前一个被顶掉时补发为文本。"""
-    recorder = Recorder()
-    script = ScriptModel([Response("first"), Response("second"), Response("", tool_calls=(_complete(),))])
-    agent = Agent(1)
-    reason = run_turn(agent, script, text="finish", recorder=recorder)
-    assert isinstance(reason, Completed)
-    assert recorder.texts == 1
-    assert recorder.finals == 1
-    finals = [r.part for r in agent.records if isinstance(r.part, Final)]
-    assert finals == [Final("second")]
-
-
-def test_protocol_same_response_report_wins_over_old_candidate() -> None:
-    """同响应报告优先：旧候选不再以 text 或 final 发出。"""
-    recorder = Recorder()
-    script = ScriptModel([Response("old candidate"), Response("new report", tool_calls=(_complete(),))])
-    agent = Agent(1)
-    reason = run_turn(agent, script, text="finish", recorder=recorder)
-    assert isinstance(reason, Completed)
-    assert recorder.texts == 0
-    assert recorder.finals == 1
-    finals = [r.part for r in agent.records if isinstance(r.part, Final)]
-    assert finals == [Final("new report")]
-
-
-def test_protocol_non_empty_complete_arguments_rejected() -> None:
-    """完成调用（done）带多余参数被拒绝并补提示，随后合法调用收尾。"""
-    recorder = Recorder()
-    script = ScriptModel(
-        [
-            Response("", tool_calls=(_complete("complete", '{"report":"x"}'),)),
-            Response("ok", tool_calls=(_complete(),)),
-        ]
-    )
-    agent = Agent(1)
-    reason = run_turn(agent, script, _done_toolset(), text="finish", recorder=recorder)
-    assert isinstance(reason, Completed)
-    assert script.reminders == 1
-    assert recorder.finals == 1
-
-
-def test_protocol_consecutive_texts_exhaust_corrections() -> None:
-    """连续纯文本也计入纠正次数，三次后收尾 final_missing。"""
-    recorder = Recorder()
-    script = ScriptModel([Response("one"), Response("two"), Response("three")])
-    agent = Agent(1)
-    reason = run_turn(agent, script, text="finish", recorder=recorder)
-    assert isinstance(reason, FinalMissing)
-    assert recorder.texts == 3
-    assert recorder.finals == 0
-
-
-def test_protocol_candidate_promotion_ignores_whitespace_text() -> None:
-    """候选定稿忽略 complete_task 响应的非可见正文；记录顺序为 tool_call/tool_result/final 且序号连续。"""
-    recorder = Recorder()
-    script = ScriptModel([Response("draft report"), Response("\n", tool_calls=(_complete(),))])
-    agent = Agent(1)
-    reason = run_turn(agent, script, text="finish", recorder=recorder)
-    assert isinstance(reason, Completed)
-    assert recorder.finals == 1 and recorder.texts == 0
-    kinds = [type(r.part).__name__ for r in agent.records]
-    assert kinds == ["Input", "ToolCallPart", "ToolResultPart", "Final", "TurnEnd"]
-    assert agent.records[3].part == Final("draft report")
-    for index, record in enumerate(agent.records):
-        assert record.id == index + 1
-        assert record.parent_id == (None if index == 0 else index)
-
-
-def test_protocol_candidate_promotion_moves_to_end_with_reasoning() -> None:
-    """候选定稿移到末尾并保持序号链连续；reasoning 在分类前实时交付，三次都保留。"""
-    recorder = Recorder()
-    script = ScriptModel(
-        [
-            Response("draft", reasoning="r1"),
-            Response("", reasoning="r2"),
-            Response("\n", reasoning="r3", tool_calls=(_complete(),)),
-        ]
-    )
-    agent = Agent(1)
-    reason = run_turn(agent, script, text="finish", recorder=recorder)
-    assert isinstance(reason, Completed)
-    assert recorder.finals == 1 and recorder.texts == 0
-    assert recorder.reasonings == 3
-    kinds = [type(r.part).__name__ for r in agent.records]
-    assert kinds == ["Input", "Reasoning", "Reasoning", "Reasoning", "ToolCallPart", "ToolResultPart", "Final", "TurnEnd"]
-    assert agent.records[6].part == Final("draft")
-    for index, record in enumerate(agent.records):
-        assert record.id == index + 1
-        assert record.parent_id == (None if index == 0 else index)
-
-
-def test_protocol_candidate_released_as_text_on_terminal_failure() -> None:
-    """候选在终局失败时补发为文本；失败尝试的增量被丢弃。"""
-    recorder = Recorder()
-    script = ScriptModel([Response("draft report"), ModelCallError("Failed")])
-    agent = Agent(1)
-    reason = run_turn(agent, script, text="finish", recorder=recorder)
-    assert isinstance(reason, Failed)
-    assert recorder.texts == 1 and recorder.last_text == "draft report"
-    assert recorder.finals == 0
-    assert [type(r.part).__name__ for r in agent.records] == ["Input", "Assistant", "TurnEnd"]
-    assert agent.records[1].part == Assistant("draft report")
+    # 空白 stop 不发 text、不落 Assistant；只保留最后一次有效回复为 Final。
+    assert [type(r.part).__name__ for r in agent.records] == ["Input", "Final", "TurnEnd"]
 
 
 # ---- 压缩与持久化 ----
@@ -608,7 +527,7 @@ def test_protocol_candidate_released_as_text_on_terminal_failure() -> None:
 
 def test_dynamic_prompt_reads_state() -> None:
     """Agent 在每次模型请求前按当前状态渲染 prompt。"""
-    script = ScriptModel([Response("report", tool_calls=(_complete(),))])
+    script = ScriptModel([Response("report", finish_reason="stop")])
     agent = Agent(1)
     agent.prompt = Prompt(render_fn=lambda view: f"sys:{view.last_input()}:{len(view.records)}")
     reason = run_turn(agent, script, text="hi")
@@ -651,15 +570,15 @@ def test_run_turn_saves_checkpoint_frame(tmp_path: Path) -> None:
         storage.save_cwd(1, "/tmp/checkpoint")
         agent = Agent(1)
         agent.storage = storage
-        script = ScriptModel([Response("report", tool_calls=(_complete(),))])
+        script = ScriptModel([Response("report", finish_reason="stop")])
         turn = agent.run_turn(script, [], "hi", Observer(), Control(), _env())
         assert isinstance(turn.reason, Completed)
         entry = checkpointing.latest(CheckpointStore(storage), 1)
         assert entry is not None
         view = checkpointing.view_of(entry)
         assert view is not None
-        assert view.record_id == 5 and view.record_count == 5
-        assert view.next_id == 6 and view.next_turn_id == 2
+        assert view.record_id == 3 and view.record_count == 3
+        assert view.next_id == 4 and view.next_turn_id == 2
         assert checkpointing.prompt_of(entry) == default_text()
     finally:
         storage.close()
@@ -677,7 +596,7 @@ def test_compaction_saves_compacted_checkpoint(tmp_path: Path) -> None:
             agent.append(turn, Input("x" * 1000))
             agent.append(turn, Assistant("x" * 1000))
             agent.append(turn, TurnEnd(Completed()))
-        script = ScriptModel([Response("compacted summary"), Response("done", tool_calls=(_complete(),))])
+        script = ScriptModel([Response("compacted summary"), Response("done", finish_reason="stop")])
         reason = run_turn(agent, script, text="继续")
         assert isinstance(reason, Completed)
         entries = CheckpointStore(storage).list(Query(config=CheckpointConfig(thread_id="session/1")))
@@ -695,7 +614,7 @@ def test_compact_runs_before_request_when_over_threshold() -> None:
         agent.append(turn, Input("x" * 1000))
         agent.append(turn, Assistant("x" * 1000))
         agent.append(turn, TurnEnd(Completed()))
-    script = ScriptModel([Response("compacted summary"), Response("done", tool_calls=(_complete(),))])
+    script = ScriptModel([Response("compacted summary"), Response("done", finish_reason="stop")])
     reason = run_turn(agent, script, text="继续")
     assert isinstance(reason, Completed)
     summary_index = next(i for i, r in enumerate(agent.records) if isinstance(r.part, Summary))
@@ -712,15 +631,15 @@ def test_run_turn_persists_and_restores(tmp_path: Path) -> None:
         agent = Agent(1)
         storage.save_cwd(1, "/tmp/p")
         agent.storage = storage
-        script = ScriptModel([Response("report", tool_calls=(_complete(),))])
+        script = ScriptModel([Response("report", finish_reason="stop")])
         turn = agent.run_turn(script, [], "hi", Observer(), Control(), _env())
         assert isinstance(turn.reason, Completed)
-        assert len(turn.added) == 5
+        assert len(turn.added) == 3
         assert agent.state is AgentState.IDLE
         loaded = storage.load_history(1)
-        assert [type(r.part).__name__ for r in loaded] == ["Input", "ToolCallPart", "ToolResultPart", "Final", "TurnEnd"]
+        assert [type(r.part).__name__ for r in loaded] == ["Input", "Final", "TurnEnd"]
         restored = Agent.restore(1, loaded)
-        assert restored.next_id == 6 and restored.next_turn_id == 2
+        assert restored.next_id == 4 and restored.next_turn_id == 2
     finally:
         storage.close()
 
@@ -743,13 +662,13 @@ def test_run_turn_rolls_back_when_append_fails(tmp_path: Path) -> None:
         storage.db.execute(
             "CREATE TRIGGER fail_turn4 BEFORE INSERT ON entries WHEN NEW.turn_id = 4 BEGIN SELECT RAISE(ABORT, 'boom'); END"
         )
-        script = ScriptModel([Response("report", tool_calls=(_complete(),))])
+        script = ScriptModel([Response("report", finish_reason="stop")])
         with pytest.raises(Exception):
             agent.run_turn(script, [], "fail", Observer(), Control(), _env())
         assert agent.next_id == 6 and agent.next_turn_id == 4
         assert len(agent.records) == 4
         storage.db.execute("DROP TRIGGER fail_turn4")
-        agent.run_turn(ScriptModel([Response("after", tool_calls=(_complete(),))]), [], "after failure", Observer(), Control(), _env())
+        agent.run_turn(ScriptModel([Response("after", finish_reason="stop")]), [], "after failure", Observer(), Control(), _env())
         loaded = storage.load_history(1)
         assert loaded[4].id == 6 and loaded[4].part == Input("after failure")
     finally:
@@ -769,7 +688,7 @@ def test_blank_assistant_text_is_not_recorded() -> None:
 
     # 带 tool_calls 的空白正文同样不落 Assistant（tool_call 自己成记录）。
     # done 缺报告会被拒并纠正，脚本耗尽后以 Failed 收尾；关键是没有空的 Assistant。
-    script2 = ScriptModel([Response("\n\n", tool_calls=(_complete(),))])
+    script2 = ScriptModel([Response("\n\n", finish_reason="stop")])
     agent2 = Agent(1)
     run_turn(agent2, script2)
     assert all(type(r.part).__name__ != "Assistant" for r in agent2.records)

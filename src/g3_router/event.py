@@ -22,7 +22,6 @@ from g0_core.harness_types.record import (
 
 # 工具名 → 展示类别。真实名字始终保留在事件与历史的 name 字段里。
 TOOL_KINDS: dict[str, str] = {
-    "done": "completion",
     "goal": "other",
     "read": "read",
     "grep": "search",

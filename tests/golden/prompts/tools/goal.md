@@ -2,12 +2,12 @@ Track what this session is working on: one long-term target and the current sub-
 
 When a target or focus already exists, its state is in the system prompt as `target:` and `Recent focuses`, so act on it directly instead of calling `show` first.
 
-- `set` opens the target, its `title` naming the task this session is doing. A target already open must be cancelled first, or closed by `done`.
+- `set` opens the target, its `title` naming the task this session is doing. A target already open must be cancelled first, or closed with `goal(action="done")`.
 - `update` rewrites the open target's `title` or `brief` when the work turns out to be different.
 - `focus_next` closes the current focus and opens the next one, its `title` naming that next sub-task. Only one focus is open at a time.
 - `show` lists the target and the recent focuses. `cancel` gives the target and the active focus up.
 - Each focus has a budget of 50 tool calls, and moving to the next focus resets it.
-- When the work ends, call `done`: it closes the target and focus itself.
+- `done` (`goal(action="done")`) closes the target and focus when the work is finished, and `cancel` gives them up. Then reply to the user.
 
 Example, one call per line:
 ```json

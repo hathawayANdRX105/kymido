@@ -35,8 +35,6 @@ function detailFromRows(raw: string | undefined): string | null {
 
 /** 展开区的输入文本：对象参数按条目一行一条（`key: value`），非对象原样；无参数工具的空对象参数不展示。 */
 export function toolInputText(tool: ChatToolCall): string | null {
-	// 完成调用（done 工具）是终止回执，参数不展示。
-	if (tool.kind === 'completion') return null
 	const raw = tool.input?.trim()
 	if (!raw) return null
 	const record = parseRecord(raw)
@@ -48,9 +46,8 @@ export function toolInputText(tool: ChatToolCall): string | null {
 		.join('\n')
 }
 
-/** 摘要行左侧的种类：execute 统一为 shell；完成调用显示 done；其余用工具名。 */
+/** 摘要行左侧的种类：execute 统一为 shell；其余用工具名。 */
 export function toolKind(tool: ChatToolCall): string {
-	if (tool.kind === 'completion') return 'done'
 	return tool.kind === 'execute' ? 'shell' : tool.name
 }
 
@@ -69,8 +66,6 @@ export function previewLines(text: string, limit: number): string {
 
 /** 摘要行右侧的内容：优先关键参数，其次工具标题；空对象参数不展示。 */
 export function toolContent(tool: ChatToolCall): string {
-	// 完成调用（done 工具）是终止回执：摘要行只留种类，不显示参数内容。
-	if (tool.kind === 'completion') return ''
 	const detail = toolDetail(tool)
 	if (detail) return detail
 	const title = tool.title.trim()

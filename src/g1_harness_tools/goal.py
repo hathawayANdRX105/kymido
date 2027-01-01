@@ -12,10 +12,11 @@ entries 里是一条 tool_call/tool_result，focus 行的 until_id 是 record se
 - `cancel`：放弃主线目标（写一行 target[cancelled]，之后可 set 新目标；不结束 turn）；
 - `show(limit?, offset?)`：列 target + 最近 limit 条焦点（默认 20，offset 从最新
   往回跳，带总数）；
-- `focus_next(title, brief?)`：切到下一个焦点（旧 active 自动 superseded，写 switch 记录）。
+- `focus_next(title, brief?)`：切到下一个焦点（旧 active 自动 superseded，写 switch 记录）；
+- `done`：收尾 active target/focus（写 done 行）——任务完成后关掉目标，模型再给最终回复。
 
-`done` 不在这里：结束会话是独立的 `done` 工具（g1_harness_tools.done），
-它调 `close_active()` 收尾 active 的 target/focus；goal 只做工作追踪。
+「完成会话」不归这里：回复何时算完由协议层判定（g2 的 finish_reason），
+`goal(action="done")` 只负责关掉目标。
 
 focus 的切换是线性的（同时只有一个 active focus）——但**focus 本身有持久 id**：
 分配后写进 segments 行文本（`focus#3[active] 标题 | 简介`），active / superseded /
@@ -126,10 +127,10 @@ def parse_segment_line(item_type: str, text: str) -> SegmentLine | None:
 
 
 class GoalTool:
-    """任务状态工具：target 的 set/update/cancel/show + focus 的 focus_next。
+    """任务状态工具：target 的 set/update/cancel/done/show + focus 的 focus_next。
 
-    `done` 动作已移出：结束会话是独立的 done 工具；它通过 `close_active()`
-    收尾 active 的 target/focus。"""
+    `done` 动作通过 `close_active()` 收尾 active 的 target/focus；结束会话
+    不靠工具调用，而由协议层按 stop + 可见正文判定。"""
 
     name = GOAL_NAME
     risk = Risk.WRITE
@@ -138,8 +139,8 @@ class GoalTool:
             Property(
                 "action",
                 Kind.STRING,
-                "set | update | cancel | show | focus_next",
-                enum_values=("set", "update", "cancel", "show", "focus_next"),
+                "set | update | cancel | show | focus_next | done",
+                enum_values=("set", "update", "cancel", "show", "focus_next", "done"),
             ),
             Property("title", Kind.STRING, "the task for set and update, the next focus for focus_next"),
             Property("brief", Kind.STRING, "one-line brief for set, update and focus_next"),
@@ -269,6 +270,10 @@ class GoalTool:
         parsed = parse_segment_line(ITEM_GOAL, text)
         return parsed.title if parsed is not None else ""
 
+    def has_active_goal(self) -> bool:
+        """是否仍有未收尾的主线目标（target[active]）。"""
+        return self._active_goal() is not None
+
     def target_line(self) -> str:
         """主线目标一行：`target: active, 标题 | 简介` 或 `target: none`。
 
@@ -352,9 +357,9 @@ class GoalTool:
         return " and ".join(parts)
 
     def close_active(self) -> str:
-        """收尾 active 的主线目标与当前 active 焦点（写 done 行）；done 工具调它。
+        """收尾 active 的主线目标与当前 active 焦点（写 done 行）；goal(action="done") 调它。
 
-        没有 active 的 target/focus 也成功（返回一行说明）——简单对话直接 done 不需要 goal。
+        没有 active 的 target/focus 也成功（返回一行说明）——模型空调用时不报错。
         """
         parts: list[str] = []
         head = self._head()
@@ -461,14 +466,17 @@ class GoalTool:
                     return make_result(call, self._action_show(args))
                 case "focus_next":
                     return make_result(call, self._action_focus_next(args))
+                case "done":
+                    # 收尾：关闭 active target/focus（回执由 close_active 给）。
+                    return make_result(call, self.close_active())
                 case _:
-                    raise ToolError("action must be set | update | cancel | show | focus_next")
+                    raise ToolError("action must be set | update | cancel | show | focus_next | done")
         except (ToolError, ArgsError) as exc:
             return make_result(call, f"goal failed: {exc}", failed=True)
 
 
 # 会重置预算计数的 goal 动作：换目标 / 换焦点 / 放弃。
-_BUDGET_RESET_ACTIONS = ("set", "focus_next", "cancel")
+_BUDGET_RESET_ACTIONS = ("set", "focus_next", "cancel", "done")
 
 
 def _goal_call_action(record: Any) -> str | None:

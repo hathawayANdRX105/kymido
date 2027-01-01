@@ -10,7 +10,6 @@ from g2_harness_runtime.agent_loop import (
     Agent,
 )
 from g2_harness_runtime.reminders import reminder_tool_failures
-from g2_harness_runtime.completion import DONE_NAME
 
 
 class _ScriptModel:
@@ -63,8 +62,8 @@ def _probe(call_id: str, n: int) -> Call:
 
 
 def _complete() -> Call:
-    """完成调用：done 工具（无参数）。"""
-    return Call("done", DONE_NAME, "{}")
+    """目标收尾调用：goal(action="done")。"""
+    return Call("done", "goal", '{"action":"done"}')
 
 
 def test_three_consecutive_tool_failures_add_reminder() -> None:
@@ -75,7 +74,8 @@ def test_three_consecutive_tool_failures_add_reminder() -> None:
         Response("", tool_calls=(_probe("c2", 2),)),
         Response("", tool_calls=(_probe("c3", 3),)),
         Response("", tool_calls=(Call(id="c4", name="ok", arguments="{}"),)),
-        Response("report", tool_calls=(_complete(),)),
+        Response("", tool_calls=(_complete(),)),
+        Response("report", finish_reason="stop"),
     ])
     agent = Agent(1)
     reason = agent.run(script, [_FailTool(), _OkTool()], "hi", Observer(), Control(), Env("."))
@@ -91,12 +91,18 @@ def test_three_consecutive_tool_failures_add_reminder() -> None:
 
 def test_failures_below_threshold_do_not_remind() -> None:
     """两次失败（<3）不带提醒。"""
+    # 第 3 轮成功调用 goal(done) → tool_failures 清零，不发工具失败提醒。
     script = _ScriptModel([
         Response("", tool_calls=(_probe("c1", 1),)),
         Response("", tool_calls=(_probe("c2", 2),)),
-        Response("report", tool_calls=(_complete(),)),
+        Response("", tool_calls=(Call("g1", "goal", '{"action":"set","title":"t"}'),)),
+        Response("", tool_calls=(_complete(),)),
+        Response("report", finish_reason="stop"),
     ])
     agent = Agent(1)
     reason = agent.run(script, [_FailTool()], "hi", Observer(), Control(), Env("."))
     assert isinstance(reason, Completed)
-    assert all(request.reminder is None for request in script.requests)
+    # 只有前两次失败：第 3 次请求起才可能有提醒，但这里第 3 轮是 goal 成功、清零。
+    assert script.requests[0].reminder is None
+    assert script.requests[1].reminder is None
+    assert script.requests[2].reminder is None

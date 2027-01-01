@@ -31,7 +31,6 @@ from g0_core.harness_types.tool_contract import Call, Env, Tool  # noqa: E402
 from g1_harness_storage import Storage  # noqa: E402
 from g1_harness_tools.context.state import CompactionSessionTools, CompactionState  # noqa: E402
 from g1_harness_tools.context.tools import build_inner_tools  # noqa: E402
-from g1_harness_tools.done import DoneTool  # noqa: E402
 from g1_harness_tools.goal import GoalTool  # noqa: E402
 from g1_harness_tools.help import HelpTool  # noqa: E402
 from g1_harness_tools.read.read import ReadTool  # noqa: E402
@@ -97,8 +96,7 @@ def _fixture(seed_goal: bool = True):
         "g1_harness_tools.context.state", fromlist=["SectionDraft"]
     ).SectionDraft(section="objective", text="fix the login timeout")
     help_tool = HelpTool(prompts=prompt_registry)
-    done_tool = DoneTool(storage, 1, prompts=prompt_registry)
-    tools: tuple[Tool, ...] = (goal, done_tool, SessionHistoryTool(lambda: history, prompts=prompt_registry), context_tool, help_tool, ReadTool(prompts=prompt_registry))
+    tools: tuple[Tool, ...] = (goal, SessionHistoryTool(lambda: history, prompts=prompt_registry), context_tool, help_tool, ReadTool(prompts=prompt_registry))
     help_tool.bind(tools)
     return storage, tools, session_tools
 
