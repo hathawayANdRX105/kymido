@@ -129,7 +129,7 @@
 			}}
 			onkeydown={onkeydown}
 			rows={1}
-			class="h-8 max-h-44 min-h-0 w-full overflow-x-hidden overflow-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden resize-none border-0 bg-transparent px-4 py-1 text-[0.95rem] leading-6 text-foreground shadow-none outline-none field-sizing-fixed hover:border-0 hover:shadow-none light:hover:border-0 light:hover:shadow-none focus-visible:border-0 focus-visible:shadow-none focus-visible:ring-0 light:focus-visible:border-0 light:focus-visible:shadow-none disabled:bg-transparent disabled:opacity-70 dark:bg-transparent dark:disabled:bg-transparent"
+			class="h-8 max-h-44 min-h-0 w-full overflow-x-hidden overflow-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden resize-none border-0 bg-transparent px-4 py-1 text-[0.95rem] leading-6 text-foreground shadow-none outline-none placeholder:text-muted-foreground field-sizing-fixed hover:border-0 hover:shadow-none light:hover:border-0 light:hover:shadow-none focus-visible:border-0 focus-visible:shadow-none focus-visible:ring-0 light:focus-visible:border-0 light:focus-visible:shadow-none disabled:bg-transparent disabled:opacity-70 dark:bg-transparent dark:disabled:bg-transparent"
 			placeholder={t('kit.chat.composer.placeholder')}
 			aria-label={t('kit.chat.composer.placeholder')}
 		/>
@@ -234,7 +234,7 @@
 		border: 1px solid color-mix(in oklab, var(--line-layout) 55%, transparent);
 		border-radius: 999px;
 		background: color-mix(in oklab, var(--muted) 28%, transparent);
-		color: color-mix(in oklab, var(--muted-foreground) 85%, transparent);
+		color: var(--foreground);
 		font-size: 0.65rem;
 		line-height: 1;
 		white-space: nowrap;
@@ -248,7 +248,7 @@
 		box-shadow: 0 0 6px color-mix(in oklab, var(--accent-blue) 70%, transparent);
 	}
 	.composer :global(.enter-button) {
-		color: color-mix(in oklab, var(--muted-foreground) 85%, transparent);
+		color: var(--foreground);
 		transition:
 			color 150ms ease,
 			background-color 150ms ease,

@@ -7,8 +7,8 @@
 	// 自定义组件形态（“组合”）：图标来自 `$kit/icon` 名称
 	// 注册表（外壳中绝不直接导入 lucide），颜色与
 	// 激活态都读取主题令牌。
-	import { CatIcon, CatThemeIcon } from '$ui/icon/cat/index.js'
-	import { DomainIcon } from '$ui/icon/index.js'
+	import { ActionIcon, DomainIcon } from '$ui/icon/index.js'
+	import { CatIcon } from '$ui/icon/cat/index.js'
 	import { IconButton } from '$kit/icon-button/index.js'
 	import { t } from '$i18n/index.svelte.js'
 	import { cn } from '$helper/utils.js'
@@ -79,7 +79,7 @@
 			data-testid="rail-theme"
 			class="size-9 text-muted-foreground"
 		>
-			<CatThemeIcon name={themeState.current === 'dark' ? 'sun' : 'moon'} size={20} class="size-5" />
+			<ActionIcon name={themeState.current === 'dark' ? 'sun' : 'moon'} size={20} class="size-5" />
 		</IconButton>
 	</div>
 </div>

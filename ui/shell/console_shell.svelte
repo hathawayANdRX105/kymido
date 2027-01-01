@@ -438,12 +438,12 @@
 								{headerMeta.title}
 							</span>
 							{#if headerMeta.leading}
-								<div class="mt-px flex min-w-0 items-center text-xs leading-none text-muted-foreground">
+								<div class="mt-px flex min-w-0 items-center text-xs leading-none text-foreground">
 									{@render headerMeta.leading()}
 								</div>
 							{:else if headerMeta.subtitle}
 								<span
-									class="truncate font-mono text-[0.6875rem] text-muted-foreground"
+									class="truncate font-mono text-[0.6875rem] text-foreground"
 									title={headerMeta.subtitleTitle ?? headerMeta.subtitle}
 									data-testid="page-header-subtitle"
 								>
@@ -456,7 +456,7 @@
 						</div>
 					{:else if showItemTitle && activeTitle}
 						<div class="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold">
-							<Icon name="hash" size={16} class="text-muted-foreground shrink-0" />
+							<Icon name="hash" size={16} class="text-foreground shrink-0" />
 							<span class="truncate">{activeTitle}</span>
 						</div>
 					{/if}
@@ -464,7 +464,7 @@
 					     不能依赖页面已 set header（无会话瞬态两者皆无）。 -->
 					<button
 						type="button"
-						class="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+						class="flex size-8 shrink-0 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted hover:text-foreground"
 						onclick={() => navMenu.show()}
 						aria-label={t('dock.aria')}
 						title={t('dock.aria')}
@@ -536,12 +536,12 @@
 										{$pageHeader.title}
 									</span>
 									{#if $pageHeader.leading}
-										<div class="mt-px flex min-w-0 items-center text-xs leading-none text-muted-foreground">
+										<div class="mt-px flex min-w-0 items-center text-xs leading-none text-foreground">
 											{@render $pageHeader.leading()}
 										</div>
 									{:else if $pageHeader.subtitle}
 										<span
-											class="truncate font-mono text-[0.6875rem] text-muted-foreground"
+											class="truncate font-mono text-[0.6875rem] text-foreground"
 											title={$pageHeader.subtitleTitle ?? $pageHeader.subtitle}
 											data-testid="page-header-subtitle"
 										>
@@ -554,7 +554,7 @@
 								</div>
 							{:else if showItemTitle && activeTitle}
 								<div class="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold">
-									<Icon name="hash" size={16} class="text-muted-foreground shrink-0" />
+									<Icon name="hash" size={16} class="text-foreground shrink-0" />
 									<span class="truncate">{activeTitle}</span>
 								</div>
 							{/if}

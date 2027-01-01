@@ -37,7 +37,7 @@
 			<button
 				{...props}
 				type="button"
-				class="flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground"
+				class="flex size-8 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted/40 hover:text-foreground"
 				aria-label={t('harness.context.title')}
 				title={t('harness.context.title')}
 			>

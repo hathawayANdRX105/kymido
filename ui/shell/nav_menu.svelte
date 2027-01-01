@@ -2,8 +2,7 @@
 	// 导航抽屉：底部 sheet 汇总各域的页面、当前页面的动作与主题开关。
 	import * as Drawer from '$kit/drawer/index.js'
 	import { DRAWER_BOTTOM_HEIGHT } from '$kit/drawer/index.js'
-	import { Icon, NavigationIcon } from '$ui/icon/index.js'
-	import { CatThemeIcon } from '$ui/icon/cat/index.js'
+	import { ActionIcon, Icon, NavigationIcon } from '$ui/icon/index.js'
 	import { Spinner } from '$ui/icon/animated/spinner/index.js'
 	import { navDomains } from '$app-nav'
 	import { navItemLabel } from '$router/nav.js'
@@ -93,7 +92,7 @@
 			<p class="nav-menu-group">{t('relay.nav.group.settings')}</p>
 			<div class="nav-menu-grid">
 				<button type="button" class="nav-menu-item" onclick={toggleTheme}>
-					<CatThemeIcon name={themeState.current === 'dark' ? 'sun' : 'moon'} size={16} />
+					<ActionIcon name={themeState.current === 'dark' ? 'sun' : 'moon'} size={16} />
 					<span>{t('sidebar.theme.toggle')}</span>
 				</button>
 			</div>

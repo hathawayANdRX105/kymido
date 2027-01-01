@@ -322,7 +322,7 @@
 		<Button
 			variant="outline"
 			size="icon"
-			class="anchor-button pointer-events-auto size-8 rounded-lg border-0 bg-transparent text-muted-foreground hover:bg-transparent hover:text-foreground dark:border-0 dark:bg-transparent dark:hover:bg-transparent"
+			class="anchor-button pointer-events-auto size-9 rounded-lg border-0 bg-transparent text-foreground hover:bg-transparent hover:text-foreground dark:border-0 dark:bg-transparent dark:hover:bg-transparent"
 			onclick={(event) => {
 				// 点完就把焦点交回去：否则按钮会一直挂着 focus-visible 环，
 				// 之后滑动页面看起来像“按钮被按住不放”。
@@ -392,27 +392,44 @@
 		pointer-events: none;
 		transition: opacity 120ms ease-out;
 	}
-	/* 锚点按钮：水玻璃——只有一层薄薄的半透明底 + 强背景模糊，背后的
-	   文字能透上来但被抹平；箭头自己画在最上面，保持清晰。
-	   白天（浅色主题）把底压得更白一些，让面板内容在亮背景上仍然可读；
-	   深色主题不需要这层补偿。圆角与输入区同档（rounded-lg），点完由
-	   onclick 主动失焦，因此滑动页面时不会再挂着 focus 环。 */
+	/* 锚点按钮：圆角方形（不是胶囊），水玻璃质感——半透明 + 强模糊。
+	   上下各一条白色亮边（inset 1px 高光）做出「玻璃边缘」的上下反差：
+	   上缘更亮、下缘稍柔，中间留出通透的玻璃体，夜间刻意压得很淡、很朦胧。
+	   箭头用前景色：深色主题白、浅色主题黑，不掺灰。
+	   不加 border 描边；点完 onclick 主动失焦，滑动页面时不会再挂 focus 环。 */
 	:global(.anchor-button) {
 		position: relative;
 		overflow: hidden;
-		background-color: color-mix(in srgb, var(--background) 22%, transparent);
-		/* 比输入区更重一档的模糊：32px 的小圆里背景会被完全抹平，只剩
-		   一团柔和色块，文字读不出来但“有东西在下面”仍看得见。 */
-		-webkit-backdrop-filter: blur(20px) saturate(170%);
-		backdrop-filter: blur(20px) saturate(170%);
-		/* 不要边框：水玻璃的边靠背景模糊本身分出来，加描边会变成一颗按钮。 */
-		box-shadow: none;
+		color: var(--foreground);
+		background-color: color-mix(in srgb, var(--card) 12%, transparent);
+		background-image: linear-gradient(
+			to bottom,
+			rgb(255 255 255 / 0.12) 0%,
+			rgb(255 255 255 / 0) 50%,
+			rgb(255 255 255 / 0.07) 100%
+		);
+		-webkit-backdrop-filter: blur(30px) saturate(180%) brightness(1.03);
+		backdrop-filter: blur(30px) saturate(180%) brightness(1.03);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.26),
+			inset 0 -1px 0 rgb(255 255 255 / 0.12),
+			0 10px 24px -14px rgb(0 0 0 / 0.75);
 	}
-	/* 白天（浅色主题）：玻璃压暗一档，箭头改成近黑，在亮底上才看得清。 */
+	/* 白天（浅色主题）：玻璃体是半透明的灰白（比纯白暗一档，才在亮底上显形），
+	   上下各压一条纯白亮边做反差；箭头用近黑保证可读；仍然不用描边。 */
 	:global([data-theme='light']) :global(.anchor-button) {
-		background-color: color-mix(in srgb, var(--foreground) 10%, transparent);
-		color: color-mix(in srgb, var(--foreground) 88%, transparent);
-		box-shadow: none;
+		background-color: color-mix(in srgb, var(--foreground) 16%, rgb(255 255 255 / 0.58));
+		background-image: linear-gradient(
+			to bottom,
+			rgb(255 255 255 / 0.95) 0%,
+			rgb(255 255 255 / 0.25) 55%,
+			rgb(255 255 255 / 0.8) 100%
+		);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 1),
+			inset 0 -1px 0 rgb(255 255 255 / 0.85),
+			0 1px 2px rgb(0 0 0 / 0.08),
+			0 8px 18px -12px rgb(0 0 0 / 0.28);
 	}
 	/* 箭头不参与模糊与透明：图标层单独提到上层，始终清晰可读。 */
 	:global(.anchor-button) :global(svg) {
@@ -435,7 +452,10 @@
 	.chat-composer-scrim {
 		position: absolute;
 		left: 50%;
-		width: min(100vw, 100%);
+		/* 横向铺满整个主面板（整页宽），而不是只盖住内容列：
+		   chat-page 左右各有面板内边距，100% 只到内边距内沿；取视口宽并居中，
+		   超出的那部分交给滚动容器的 overflow-x: clip 裁掉，宽屏就正好收在面板里。 */
+		width: 100vw;
 		transform: translateX(-50%);
 		bottom: 0;
 		height: var(--composer-height);
