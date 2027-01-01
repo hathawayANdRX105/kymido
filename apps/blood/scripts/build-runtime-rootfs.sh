@@ -25,10 +25,23 @@ ROOTFS="$WORK/rootfs"
 rm -rf "$ROOTFS" && mkdir -p "$ROOTFS"
 tar -xzf "$WORK/base.tgz" -C "$ROOTFS"
 
-# 新 runner 的 apt 索引可能过期，先 update（qemu-user-static 在 universe）。
+# 新 runner 的 apt 索引可能过期，先 update。
 sudo apt-get update -qq >/dev/null
-sudo apt-get install -y -qq qemu-user-static >/dev/null
-cp /usr/bin/qemu-aarch64-static "$ROOTFS/usr/bin/"
+# ubuntu-24.04 起 qemu-user-static 改名 qemu-user-binfmt，逐个试到装上一个。
+installed=""
+for pkg in qemu-user-static qemu-user-binfmt qemu-user; do
+    if sudo apt-get install -y -qq "$pkg" >/dev/null 2>&1; then
+        installed="$pkg"
+        break
+    fi
+done
+if [ -z "$installed" ]; then
+    echo "::error::装不到 qemu aarch64 模拟器（三个候选包都失败）"
+    exit 1
+fi
+echo "  ✓ $installed"
+cp /usr/bin/qemu-aarch64-static "$ROOTFS/usr/bin/" 2>/dev/null || \
+    cp "$(command -v qemu-aarch64-static)" "$ROOTFS/usr/bin/"
 # binfmt_misc 必须在：chroot 里的 aarch64 ELF 要靠它转交 qemu。
 if ! ls /proc/sys/fs/binfmt_misc/qemu-aarch64 >/dev/null 2>&1; then
     sudo systemctl restart systemd-binfmt 2>/dev/null || sudo service binfmt-support restart 2>/dev/null || true
