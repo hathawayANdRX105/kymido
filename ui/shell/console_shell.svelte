@@ -27,7 +27,6 @@
 	import { createPageHeaderStore, providePageHeader } from './page_header.js'
 	import { DetailState, provideDetail } from './detail.svelte.js'
 	import { MainPaneScrollState, provideMainPaneScroll } from './main_pane_scroll.svelte.js'
-	import { ChromeState, provideChrome } from './chrome.svelte.js'
 	import Page from './page.svelte'
 	import NavigationLoading from './navigation_loading.svelte'
 	import DetailPane from './detail_pane.svelte'
@@ -48,20 +47,12 @@
 	// 桌面端保留轨道 + 离屏侧边栏。
 	const isMobileQuery = new IsMobile()
 	const isMobile = $derived(isMobileQuery.current)
-	// 上下浮层的可见性由外壳统一持有：顶栏、主导航 dock、页面底部区域
-	// 都消费同一份结论，因此可以在同一拍一起出现或一起让位。
-	// 滚动意图直接复用主面板那一个实例，方向与保护带不会出现第二份。
-	// 滚动让位只在窄屏启用：宽屏纵向空间充足，顶栏与 dock 常驻。
-	const chrome = new ChromeState(mainPaneScroll.intent, () => isMobileQuery.current)
-	provideChrome(chrome)
+	// 上下浮层（顶栏、主导航 dock、页面底部输入区）一律常驻，不再随滚动自动隐藏；
+	// 页面需要“是否贴底”时直接读 mainPaneScroll.intent。
 	// 详情状态位于两套布局之上：页面调 `useDetail().show(...)`，外壳只摆外框。
 	// 桌面不做 pane（web 后续用 sheet），因此只有移动端 detail 面消费它。
 	const detail = new DetailState()
 	provideDetail(detail)
-
-	const headerVisible = $derived(chrome.visible)
-	// 顶栏的渐隐带与内容共用同一个补间值淡出，和底部输入区、主导航 dock 同一拍。
-	const headerVeil = $derived(chrome.presence.current)
 
 	let sidebarOpen = $state(true)
 	// 移动端分支仍需要侧边栏上下文供 kit 菜单按钮使用；
@@ -414,8 +405,6 @@
 			activeItemId={activeId}
 			onSelectDomain={selectDomain}
 			onNavigate={go}
-			dockVisible={chrome.visible}
-			dockPresence={chrome.presence.current}
 		>
 			{#snippet pageArea()}
 				<header
@@ -424,9 +413,6 @@
 						(showItemTitle || $pageHeader) && 'item-title-header',
 						$pageHeader?.leading && 'two-row',
 					)}
-					style:--header-veil={headerVeil}
-					inert={!headerVisible || undefined}
-					aria-hidden={!headerVisible}
 				>
 					{#if $pageHeader}
 						{@const headerMeta = $pageHeader}
@@ -670,7 +656,7 @@
 		pointer-events: none;
 	}
 	/* 渐隐带只比标题高一点点：色块窄，遮挡范围小，中段保持完全通透。
-	 * 让位时由 --header-veil 统一淡出渐隐带与内容（见下方子元素规则）。 */
+	 * 顶栏常驻，不再随滚动让位淡出。 */
 	.site-header::before {
 		content: '';
 		position: absolute;
@@ -678,7 +664,6 @@
 		top: 0;
 		height: calc(100% + 0.25rem);
 		pointer-events: none;
-		opacity: var(--header-veil, 1);
 		background-image: linear-gradient(
 			to bottom,
 			color-mix(in srgb, var(--background) 94%, transparent) 0%,
@@ -689,7 +674,6 @@
 		backdrop-filter: blur(12px) saturate(120%);
 		-webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 30%, transparent 78%);
 		mask-image: linear-gradient(to bottom, #000 0%, #000 30%, transparent 78%);
-		transition: opacity 160ms ease-out;
 	}
 	/* 页面声明标题时不再是「实心条 + 分隔线」：只把渐隐带压深一档，
 	 * 保证标题可读，边界仍旧不存在。 */
@@ -702,18 +686,14 @@
 		);
 	}
 	/* 标题与按钮必须压在渐隐带之上：::before 是绝对定位，会画在静态定位的
-	 * 子元素上面，导致文字被那层半透明底罩住、看起来像被截断。
-	 * 内容与渐隐带同用 --header-veil 淡出：顶栏与底部输入区必须同显同隐，
-	 * 只淡背板会让“让位”时标题仍留在页面上，看起来只有一半收起。 */
+	 * 子元素上面，导致文字被那层半透明底罩住、看起来像被截断。 */
 	.site-header > :global(*) {
 		position: relative;
 		z-index: 1;
 		pointer-events: auto;
-		opacity: var(--header-veil, 1);
-		transition: opacity 120ms ease-out;
 	}
 	/* 页面声明 leading 内容（如目录选择器）时顶栏扩成两行：标题一行、入口一行。
-	 * 高度与滚动区让位都走同一变量，过渡时不会露缝。 */
+	 * 高度与正文上边距都走同一变量，切换时不会露缝。 */
 	.site-header.two-row {
 		height: calc(var(--header-height) * 2 - 0.25rem);
 		padding-block: 0.5rem;
@@ -828,8 +808,6 @@
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.pane-track,
-		.site-header::before,
-		.site-header > :global(*),
 		.site-header.two-row,
 		.app-panel-body.leading-header {
 			transition: none;

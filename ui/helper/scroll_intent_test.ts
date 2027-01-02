@@ -36,23 +36,20 @@ describe('滚动意图', () => {
 		expect(intent.direction).toBe('down')
 	})
 
-	it('顶部保护带在 64px 内成立，向下滚时浮层仍可见', () => {
+	it('顶部保护带在 64px 内成立，离开后按迟滞带退出', () => {
 		const intent = new ScrollIntent()
 		intent.reset(100)
 		intent.update(175, 500)
 		intent.update(165, 500)
 		expect(intent.direction).toBe('up')
-		expect(intent.chromeVisible).toBe(true)
 
 		// 向下滚离开顶部；175 处两条保护带都不成立。
 		intent.update(180, 500)
 		expect(intent.atTop).toBe(false)
-		expect(intent.chromeVisible).toBe(false)
 
 		// 回到 64px：顶部保护带生效。
 		intent.update(64, 500)
 		expect(intent.atTop).toBe(true)
-		expect(intent.chromeVisible).toBe(true)
 	})
 
 	it('顶部保护带在 63/67px 边界振荡时保持成立', () => {
@@ -86,29 +83,29 @@ describe('滚动意图', () => {
 		}
 	})
 
-	it('离开底部保护带后向下滚隐藏浮层', () => {
+	it('离开底部保护带后按迟滞带退出', () => {
 		const intent = new ScrollIntent()
 		intent.reset(0)
 
 		intent.update(300, 500)
-		expect(intent.chromeVisible).toBe(false)
-		// 436：距底 64px，保护带内，浮层可见。
+		expect(intent.atBottom).toBe(false)
+		// 436：距底 64px，保护带内。
 		intent.update(436, 500)
-		expect(intent.chromeVisible).toBe(true)
-		// 426：距底 74px，仍处于迟滞保护带，浮层可见。
+		expect(intent.atBottom).toBe(true)
+		// 426：距底 74px，仍处于迟滞保护带。
 		intent.update(426, 500)
 		expect(intent.direction).toBe('up')
-		expect(intent.chromeVisible).toBe(true)
-		// 425：距底 75px，保护带退出；向上时浮层仍可见。
+		expect(intent.atBottom).toBe(true)
+		// 425：距底 75px，保护带退出。
 		intent.update(425, 500)
-		expect(intent.chromeVisible).toBe(true)
-		// 435：向下 10px，距底 65px；保护带不重入，浮层隐藏。
+		expect(intent.atBottom).toBe(false)
+		// 435：向下 10px，距底 65px；保护带不重入。
 		intent.update(435, 500)
 		expect(intent.direction).toBe('down')
-		expect(intent.chromeVisible).toBe(false)
+		expect(intent.atBottom).toBe(false)
 	})
 
-	it('任意边缘保护带都让上下浮层一起可见', () => {
+	it('顶底保护带各自独立判定', () => {
 		const intent = new ScrollIntent()
 		intent.reset(0)
 		// 距顶 25px、距底 75px：只有顶部保护带生效，方向仍报告 down。
@@ -116,22 +113,19 @@ describe('滚动意图', () => {
 		expect(intent.direction).toBe('down')
 		expect(intent.atTop).toBe(true)
 		expect(intent.atBottom).toBe(false)
-		expect(intent.chromeVisible).toBe(true)
 		// 移至 50px 后同时进入上下保护带。
 		intent.update(50, 100)
 		expect(intent.direction).toBe('down')
 		expect(intent.atTop).toBe(true)
 		expect(intent.atBottom).toBe(true)
-		expect(intent.chromeVisible).toBe(true)
 	})
 
-	it('不可滚动页面浮层始终可见且不报告方向', () => {
+	it('不可滚动页面顶底保护带都成立且不报告方向', () => {
 		const intent = new ScrollIntent()
 		intent.update(0, 0)
 		expect(intent.direction).toBeNull()
 		expect(intent.atTop).toBe(true)
 		expect(intent.atBottom).toBe(true)
-		expect(intent.chromeVisible).toBe(true)
 	})
 
 	it('弹性越界被安全钳制，不产生虚假反向', () => {
@@ -139,35 +133,31 @@ describe('滚动意图', () => {
 		intent.reset(0)
 		intent.update(80, 500)
 		expect(intent.direction).toBe('down')
-		expect(intent.chromeVisible).toBe(false)
+		expect(intent.atBottom).toBe(false)
 
-		// 顶部回弹：钳制到 0，顶部保护带让浮层恢复。
+		// 顶部回弹：钳制到 0，顶部保护带生效。
 		intent.update(-30, 500)
 		expect(intent.atTop).toBe(true)
-		expect(intent.chromeVisible).toBe(true)
 
-		// 底部回弹：钳制到 max，底部保护带让浮层保持可见。
+		// 底部回弹：钳制到 max，底部保护带生效。
 		intent.update(520, 500)
 		expect(intent.atBottom).toBe(true)
-		expect(intent.chromeVisible).toBe(true)
 		intent.update(500, 500)
-		expect(intent.chromeVisible).toBe(true)
+		expect(intent.atBottom).toBe(true)
 	})
 
-	it('reset 重新锚定并清除方向，浮层恢复可见', () => {
+	it('reset 重新锚定并清除方向', () => {
 		const intent = new ScrollIntent()
 		intent.reset(0)
 		intent.update(300, 500)
-		expect(intent.chromeVisible).toBe(false)
+		expect(intent.atBottom).toBe(false)
 		intent.update(100, 500)
 		expect(intent.direction).toBe('up')
-		expect(intent.chromeVisible).toBe(true)
 
 		intent.update(300, 500)
-		expect(intent.chromeVisible).toBe(false)
+		expect(intent.atBottom).toBe(false)
 		intent.reset(250)
 		expect(intent.direction).toBeNull()
-		expect(intent.chromeVisible).toBe(true)
 		// 新锚点生效：不足 10px 不触发方向。
 		intent.update(255, 500)
 		expect(intent.direction).toBeNull()

@@ -4,8 +4,8 @@
 	// 移动端是 MobileStage 轨道上的第三面。外壳只负责摆位置，不画接缝。
 	// 记录正文由页面通过 `detail.view.content` 提供。
 	//
-	// 移动端头部是悬浮在滚动正文之上的覆盖层：随滚动淡出，正文以实测高度
-	// 预留初始空间；桌面头部仍在文档流内固定显示。
+	// 移动端头部是悬浮在滚动正文之上的覆盖层：常驻显示、不随滚动自动隐藏，
+	// 正文以实测高度预留初始空间；桌面头部仍在文档流内固定显示。
 	import { t } from '$i18n/index.svelte.js'
 	import { Icon } from '$ui/icon/index.js'
 	import { CopyButton } from '$kit/action-icon/index.js'
@@ -15,17 +15,12 @@
 	import * as Empty from '$kit/empty/index.js'
 	import { cn } from '$helper/utils.js'
 	import { useDetail } from './detail.svelte.js'
-	import { scrollPresence } from '$helper/scroll_intent.svelte.js'
 	import { animatePageBlocks } from './page_block_entrance.js'
 
 	let { class: className, mobile = false }: { class?: string; mobile?: boolean } = $props()
 
 	const detail = useDetail()
 	const view = $derived(detail.view)
-	// 移动端头部是悬浮层：跟随详情面板自己的滚动意图（与主面板同理，到顶/到底/向上滚时显示），
-	// 桌面头部在文档流内恒显示。
-	const headerVisible = $derived(!mobile || detail.intent.chromeVisible)
-	const headerPresence = scrollPresence(() => headerVisible)
 	/** 移动端实测头部高度：头部已脱流，正文靠它预留初始空间、分节图靠它避让。 */
 	let headerHeight = $state(0)
 	// 桌面头部仍占文档流，分节图保持默认偏移；移动端加上实测头部高度避让。
@@ -51,9 +46,6 @@
 	<header
 		class={cn('detail-pane-header', view?.header && 'detail-pane-header--custom')}
 		bind:offsetHeight={headerHeight}
-		style:opacity={mobile ? headerPresence.current : undefined}
-		inert={!headerVisible || undefined}
-		aria-hidden={!headerVisible || undefined}
 	>
 		<div class="min-w-0 flex-1">
 			{#if view?.header}
@@ -183,8 +175,8 @@
 	.detail-pane-body--flush {
 		padding: 0 0 calc(4.5rem + env(safe-area-inset-bottom));
 	}
-	/* 移动端：头部脱流悬浮在滚动正文之上，淡出时让出整条区域，
-	 * 不留 64px 空带；高 z-index 让标题盖在滚动内容之上，底板是下面的渐变带。 */
+	/* 移动端：头部脱流悬浮在滚动正文之上，常驻显示，不随滚动自动隐藏；
+	 * 高 z-index 让标题盖在滚动内容之上，底板是下面的渐变带。 */
 	.detail-pane--mobile .detail-pane-header {
 		position: absolute;
 		inset-inline: 0;

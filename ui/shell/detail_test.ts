@@ -46,10 +46,9 @@ describe('detail pane state', () => {
 		expect(detail.open).toBe(true)
 		expect(detail.view).toBeNull()
 	})
-	// 目的：移动端详情面板的滚动意图驱动头部显隐（详情打开时 dock 不渲染）。
+	// 目的：详情面板的滚动意图仍跟踪方向与顶底保护带。
 	// 场景：详情正文向下、向上滚动并最终回到顶部。
-	// 验收：intent 依次报告 down、up；向下滚时头部让位，
-	// 向上滚恢复，回到顶部后因顶部保护带保持可见。
+	// 验收：intent 依次报告 down、up；回到顶部后顶部保护带成立。
 	it('tracks the detail viewport scroll direction', () => {
 		const detail = new DetailState()
 		const viewport = new ScrollViewport()
@@ -58,23 +57,21 @@ describe('detail pane state', () => {
 		viewport.scrollTop = 110
 		viewport.dispatchEvent(new Event('scroll'))
 		expect(detail.intent.direction).toBe('down')
-		expect(detail.intent.chromeVisible).toBe(false)
 
 		viewport.scrollTop = 100
 		viewport.dispatchEvent(new Event('scroll'))
 		expect(detail.intent.direction).toBe('up')
-		expect(detail.intent.chromeVisible).toBe(true)
 
 		viewport.scrollTop = 0
 		viewport.dispatchEvent(new Event('scroll'))
 		expect(detail.intent.direction).toBe('up')
-		expect(detail.intent.chromeVisible).toBe(true)
+		expect(detail.intent.atTop).toBe(true)
 		detach()
 	})
 
 	// 目的：detach 之后不再响应滚动事件，意图状态冻结。
 	// 场景：attach 后滚动产生方向，再 detach 并继续派发 scroll。
-	// 验收：detach 后 direction 与可见性不再变化。
+	// 验收：detach 后 direction 不再变化。
 	it('stops tracking after detach', () => {
 		const detail = new DetailState()
 		const viewport = new ScrollViewport()

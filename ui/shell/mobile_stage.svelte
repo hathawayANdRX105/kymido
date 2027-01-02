@@ -31,8 +31,6 @@
 		onSelectDomain,
 		onNavigate,
 		pageArea,
-		dockVisible,
-		dockPresence,
 	}: {
 		domains: NavDomain[]
 		activeDomain: NavDomain | undefined
@@ -42,9 +40,6 @@
 		onNavigate: (id: string) => void
 		// 页面不需要再开侧栏（导航入口已上移到 header），不再传参。
 		pageArea: Snippet<[]>
-		dockVisible: boolean
-		/** 浮层补间（0 让位 / 1 就位），与顶栏、输入区共用外壳那一个值。 */
-		dockPresence: number
 	} = $props()
 
 	const detail = useDetail()
@@ -100,9 +95,8 @@
 	const dockKind = $derived(detail.open || navOpen ? null : 'main')
 	/// Harness 聊天页不显示主导航 dock。
 	const dockHidden = $derived(activeDomainId === 'harness' && dockKind === 'main')
-	// dock 跟随外壳统一的浮层可见性与同一个补间值让位；icon-rail 是侧栏自己的
-	// 入口，不受 main 面板滚动意图影响，侧栏打开时始终可见。
-	const showDock = $derived(dockKind !== null && dockVisible)
+	// dock 常驻，不随滚动让位；仅在没有可显示 dock 的面时隐藏（翻面或详情打开）。
+	// icon-rail 是侧栏自己的入口，不受 main 面板滚动影响，侧栏打开时始终可见。
 
 	let stageEl = $state<HTMLElement | null>(null)
 
@@ -470,13 +464,7 @@
 </div>
 
 {#if dockKind && !dockHidden}
-	<div
-		class="dock-visibility"
-		style:opacity={dockPresence}
-		style:transform={`translate3d(0, ${(1 - dockPresence) * 12}px, 0)`}
-		inert={!showDock}
-		aria-hidden={!showDock || undefined}
-	>
+	<div class="dock-visibility">
 		<MotionSwap token={dockKind} preset="rise" duration={260} distance={8} class="dock-swap">
 			<MainDock
 				{domains}
@@ -575,14 +563,13 @@
 		padding-top: var(--detail-top, 0px);
 	}
 
-	/* dock 自身是 fixed；这层包装只负责切换动效（必须有自己的盒子，
-	 * display:contents 会让 opacity 动画失效）。 */
+	/* dock 自身是 fixed；这层包装只负责承载切换动效（必须有自己的盒子，
+	 * display:contents 会让 opacity 动画失效）。dock 常驻，不做整层让位。 */
 	.dock-visibility {
 		position: fixed;
 		inset: 0;
 		z-index: 39;
 		pointer-events: none;
-		/* 不写 will-change：opacity 动画本身已会合成这一层，无需额外提升。 */
 	}
 	:global(.dock-swap) {
 		position: fixed;

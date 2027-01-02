@@ -16,7 +16,6 @@
 		oncancel,
 		toolbar = null,
 		topbar = null,
-		onfocuschange = null,
 	}: {
 		running: boolean
 		onsubmit: (text: string) => void
@@ -25,8 +24,6 @@
 		toolbar?: Snippet | null
 		/// 输入框上方的页面级控件（附件、文档等），可换行。
 		topbar?: Snippet | null
-		/// 输入框聚焦变化：页面可据此在打字期间让底部区域保持可见。
-		onfocuschange?: ((focused: boolean) => void) | null
 	} = $props()
 
 	// 状态：草稿、聚焦态、输入框引用与估算的 token 数。
@@ -63,12 +60,6 @@
 				: 'shadow-[var(--composer-default-shadow)]',
 	)
 
-	/** 聚焦态只在这里改，保证内部状态与对外回调不会脱节。 */
-	function setFocused(next: boolean): void {
-		focused = next
-		onfocuschange?.(next)
-	}
-
 	// 事件处理：点击 composer 空白处聚焦输入框。
 	function focusTextareaFromShell(event: PointerEvent): void {
 		const target = event.target
@@ -100,8 +91,8 @@
 <!-- Composer 固定两行：上方单行输入，下方单行操作栏。 -->
 <!-- Composer 三态（边框环用 inset shadow 绘制，不占布局，beam 与内容同尺寸）：
      1 默认：深色 line-layout 细环、无 beam/阴影；浅色 line-layout 细环 + composer-default-shadow（较深小阴影），无 beam。
-     2 聚焦：深色 line-hover 环 + 慢速 beam + 阴影；浅色无可见环，composer-focus-shadow + 慢速彩虹 beam。
-     3 运行：深色 line-focus 环 + 快速 beam + 阴影；浅色无可见环，composer-running-shadow + 快速彩虹 beam。
+     2 聚焦：深色 line-hover 环 + 慢速白灰 beam + 阴影；浅色无可见环，composer-focus-shadow + 慢速白灰 beam。
+     3 运行：深色 line-focus 环 + 快速白灰 beam + 阴影；浅色无可见环，composer-running-shadow + 快速白灰 beam。
      浅色阴影从默认到运行逐级变浅变大且整体保持轻量，上/左/右轻微扩散、下方最多；
      背景与边框环都画在 beam wrapper 上，避免 2px 缩进或接缝。
      表面不是实心卡片：.composer-glass 用半透明卡片底 + 上缘高光 + 自上而下
@@ -125,8 +116,8 @@
 			beam={false}
 			bind:ref={textarea}
 			bind:value={draft}
-			onfocus={() => setFocused(true)}
-			onblur={() => setFocused(false)}
+			onfocus={() => (focused = true)}
+			onblur={() => (focused = false)}
 			onkeydown={onkeydown}
 			rows={1}
 			class="h-8 max-h-44 min-h-0 w-full overflow-x-hidden overflow-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden resize-none border-0 bg-transparent px-4 py-1 text-[0.95rem] leading-6 text-foreground shadow-none outline-none placeholder:text-muted-foreground field-sizing-fixed hover:border-0 hover:shadow-none light:hover:border-0 light:hover:shadow-none focus-visible:border-0 focus-visible:shadow-none focus-visible:ring-0 light:focus-visible:border-0 light:focus-visible:shadow-none disabled:bg-transparent disabled:opacity-70 dark:bg-transparent dark:disabled:bg-transparent"
