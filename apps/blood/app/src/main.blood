@@ -896,23 +896,29 @@ layer KymidoExchange(upstream: Upstream, log_path: str): http.Exchange needs { h
             let cfg: kymido_upstream.UpstreamConfig = kymido_upstream.config_of(
                 upstream.url.clone(), model)
             let fid: u64 = meta.request_id
-            // 工具循环（非流式）：一轮请求里模型可多次调用 bash，最终返回完整文本。
-            // 工作目录 = files/workspace（与 Shell 一致；home_dir 现在也指它）。
-            let ws: str = home_dir()
-            trace(log_path, "handle rid=${fid} 工具回合（非流式）")
-            let result: kymido_upstream.TurnResult = kymido_upstream.run_turn_tools(
-                cfg, upstream.key.clone(), text.clone(), ws)
-            let shown: str = if result.text.len() > 200u64 { result.text[0..200].clone() } else { result.text.clone() }
-            trace(log_path, "handle rid=${fid} 工具结果 ok=${if result.ok { "y" } else { "n" }} text=${shown}")
-            let lines: str = ""
-            append_line(mut lines, StartEvent { kind: "response_start", attempt_id: 1u64 })
-            append_line(mut lines, TextEvent { kind: "text", text: result.text.clone(), attempt_id: 1u64 })
-            append_line(mut lines, FinalEvent { kind: "final", text: result.text.clone(), attempt_id: 1u64 })
-            let reason: str = if result.ok { "end_turn".clone() } else { "failed".clone() }
-            append_line(mut lines, DoneEvent { kind: "done", stop_reason: reason })
-            let res: http.Response = http.Response.text(200u16, lines)
-            res.content_type = "application/x-ndjson; charset=utf-8".clone()
-            return http.Outcome.Reply(res)
+            trace(log_path, "handle rid=${fid} 构造流式请求（带 bash 工具）")
+            match kymido_upstream.stream_request(cfg, upstream.key.clone(), text) {
+                .Some(req_up) => {
+                    let _ = body
+                    trace(log_path, "handle rid=${fid} -> Outcome.Pipe")
+                    let _ = std.sync.Mutex.with<StreamState, ()>(state, |mut st: StreamState| {
+                        st.flights.insert(fid, Flight {
+                            phase: Phase.Opening,
+                            input: Vec.new<u8>(),
+                            text: "",
+                            started: false,
+                            finished: false,
+                        })
+                    })
+                    return http.Outcome.Pipe {
+                        upstream: move req_up,
+                        flight: http.FlightId.new(fid),
+                    }
+                },
+                .None => {
+                    trace(log_path, "handle rid=${fid} stream_request=None，回落一次性")
+                },
+            }
         }
         let _ = body
         http.Outcome.Reply(http.App.handle(mut req))
