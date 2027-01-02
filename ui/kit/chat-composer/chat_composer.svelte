@@ -91,17 +91,11 @@
 <!-- Composer 固定两行：上方单行输入，下方单行操作栏。 -->
 <!-- Composer 三态（边框环用 inset shadow 绘制，不占布局，beam 与内容同尺寸）：
      1 默认：深色 line-layout 细环、无 beam/阴影；浅色 line-layout 细环 + composer-default-shadow（较深小阴影），无 beam。
-     2 聚焦：深色 line-hover 环 + 慢速白灰 beam + 阴影；浅色无可见环，composer-focus-shadow + 慢速白灰 beam。
-     3 运行：深色 line-focus 环 + 快速白灰 beam + 阴影；浅色无可见环，composer-running-shadow + 快速白灰 beam。
+     2 聚焦：深色 line-hover 环 + 慢速 beam + 阴影；浅色无可见环，composer-focus-shadow + 慢速彩虹 beam。
+     3 运行：深色 line-focus 环 + 快速 beam + 阴影；浅色无可见环，composer-running-shadow + 快速彩虹 beam。
      浅色阴影从默认到运行逐级变浅变大且整体保持轻量，上/左/右轻微扩散、下方最多；
-     背景与边框环都画在 beam wrapper 上，避免 2px 缩进或接缝。
-     表面不是实心卡片：.composer-glass 用半透明卡片底 + 上缘高光 + 自上而下
-     的极淡渐变做出体积感，不做 backdrop 模糊，背后交给底部渐隐带。 -->
-<ComposerBeam
-	{running}
-	{focused}
-	class="composer-beam composer-glass rounded-2xl {beamStateClass}"
->
+     背景与边框环都画在 beam wrapper 上，避免 2px 缩进或接缝。 -->
+<ComposerBeam {running} {focused} class="composer-beam rounded-2xl bg-card/80 backdrop-blur-xl {beamStateClass}">
 	<div class="composer flex flex-col rounded-2xl">
 		{#if topbar}
 			<div class="flex min-w-0 flex-wrap items-center gap-1.5 px-2.5 pt-2">
@@ -120,7 +114,7 @@
 			onblur={() => (focused = false)}
 			onkeydown={onkeydown}
 			rows={1}
-			class="h-8 max-h-44 min-h-0 w-full overflow-x-hidden overflow-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden resize-none border-0 bg-transparent px-4 py-1 text-[0.95rem] leading-6 text-foreground shadow-none outline-none placeholder:text-muted-foreground field-sizing-fixed hover:border-0 hover:shadow-none light:hover:border-0 light:hover:shadow-none focus-visible:border-0 focus-visible:shadow-none focus-visible:ring-0 light:focus-visible:border-0 light:focus-visible:shadow-none disabled:bg-transparent disabled:opacity-70 dark:bg-transparent dark:disabled:bg-transparent"
+			class="h-8 max-h-44 min-h-0 w-full overflow-x-hidden overflow-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden resize-none border-0 bg-transparent px-4 py-1 text-[0.95rem] leading-6 text-foreground shadow-none outline-none field-sizing-fixed hover:border-0 hover:shadow-none light:hover:border-0 light:hover:shadow-none focus-visible:border-0 focus-visible:shadow-none focus-visible:ring-0 light:focus-visible:border-0 light:focus-visible:shadow-none disabled:bg-transparent disabled:opacity-70 dark:bg-transparent dark:disabled:bg-transparent"
 			placeholder={t('kit.chat.composer.placeholder')}
 			aria-label={t('kit.chat.composer.placeholder')}
 		/>
@@ -162,49 +156,6 @@
 
 <style>
 
-	/* 表面：一块半透明卡片底 + 上缘细亮边 + 自上而下极淡提亮。
-	   不再做 backdrop 模糊——模糊已撤销，背后交给底部渐隐带处理；
-	   底色比之前更实（84%），因为背后那层被渐隐带压暗/提亮后不再被抹平，
-	   透太多会让底下的内容直接穿过输入区，盖住字。
-	   class 传给子组件 ComposerBeam 渲染，不在本组件作用域内，因此写成 :global。 */
-	:global(.composer-glass) {
-		position: relative;
-		background-color: color-mix(in srgb, var(--card) 84%, transparent);
-		background-image:
-			/* 上缘高光：边缘的反光，2px 内衰减掉。 */
-			linear-gradient(
-				to bottom,
-				color-mix(in srgb, var(--foreground) 18%, transparent) 0,
-				color-mix(in srgb, var(--foreground) 7%, transparent) 2px,
-				transparent 3px
-			),
-			/* 自上而下极淡提亮。 */
-			linear-gradient(
-				to bottom,
-				color-mix(in srgb, var(--foreground) 9%, transparent) 0%,
-				transparent 45%
-			);
-	}
-	/* 浅色主题：--foreground 在白天是近黑，上面那两层「提亮」会变成压暗；
-	   换成白光高光 + 极淡的底部阴影，浅色下才有体积感。 */
-	:global([data-theme='light']) :global(.composer-glass) {
-		background-color: color-mix(in srgb, var(--card) 90%, transparent);
-		background-image:
-			/* 上缘高光：白色反光。 */
-			linear-gradient(
-				to bottom,
-				rgb(255 255 255 / 0.95) 0,
-				rgb(255 255 255 / 0.5) 2px,
-				transparent 3px
-			),
-			/* 底部极淡的一层阴影，给表面一点体积。 */
-			linear-gradient(
-				to bottom,
-				transparent 42%,
-				color-mix(in srgb, var(--foreground) 4%, transparent) 100%
-			);
-	}
-
 	.composer {
 		position: relative;
 	}
@@ -218,7 +169,7 @@
 		border: 1px solid color-mix(in oklab, var(--line-layout) 55%, transparent);
 		border-radius: 999px;
 		background: color-mix(in oklab, var(--muted) 28%, transparent);
-		color: var(--foreground);
+		color: color-mix(in oklab, var(--muted-foreground) 85%, transparent);
 		font-size: 0.65rem;
 		line-height: 1;
 		white-space: nowrap;
@@ -232,7 +183,7 @@
 		box-shadow: 0 0 6px color-mix(in oklab, var(--accent-blue) 70%, transparent);
 	}
 	.composer :global(.enter-button) {
-		color: var(--foreground);
+		color: color-mix(in oklab, var(--muted-foreground) 85%, transparent);
 		transition:
 			color 150ms ease,
 			background-color 150ms ease,

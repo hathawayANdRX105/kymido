@@ -612,14 +612,14 @@
 		{...props}
 		variant="ghost"
 		size="sm"
-		class="h-7 max-w-[15rem] gap-1.5 rounded-lg px-2 text-xs font-normal text-foreground hover:text-foreground"
+		class="h-7 max-w-[15rem] gap-1.5 rounded-lg px-2 text-xs font-normal text-muted-foreground hover:text-foreground"
 		title={t('harness.models.title')}
 	>
 		<span class="truncate">
 			{current?.model.alias || current?.model.model || t('harness.models.title')}
 		</span>
 		<span
-			class="shrink-0 rounded-full border border-border/60 bg-muted/40 px-1.5 py-0.5 text-[0.58rem] leading-none tracking-wide text-foreground light:border-foreground/15"
+			class="shrink-0 rounded-full border border-border/60 bg-muted/40 px-1.5 py-0.5 text-[0.58rem] leading-none tracking-wide text-muted-foreground"
 		>
 			{t(`harness.models.thinking_level.${harnessModelState.selected.thinking}`)}
 		</span>

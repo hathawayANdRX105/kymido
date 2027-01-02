@@ -319,18 +319,16 @@
 		style:--composer-height={`${composerHeight}px`}
 	>
 		<div class="chat-composer-scrim" aria-hidden="true"></div>
-		<div class="chat-composer-clip">
-			<div bind:this={composerTrack} class="chat-composer-track">
-				<div class="relative mx-auto w-full max-w-3xl">
-					<ChatComposerPanel
-						running={selectedRunning}
-						error={chat.error}
-						onsubmit={send}
-						oncancel={() => void cancelCurrent()}
-						queued={queued}
-						onRemoveQueued={(i) => queued.splice(i, 1)}
-					/>
-				</div>
+		<div bind:this={composerTrack} class="chat-composer-track">
+			<div class="relative mx-auto w-full max-w-3xl">
+				<ChatComposerPanel
+					running={selectedRunning}
+					error={chat.error}
+					onsubmit={send}
+					oncancel={() => void cancelCurrent()}
+					queued={queued}
+					onRemoveQueued={(i) => queued.splice(i, 1)}
+				/>
 			</div>
 		</div>
 	</div>
@@ -350,47 +348,23 @@
 		pointer-events: none;
 		transition: opacity 120ms ease-out;
 	}
-	/* 锚点按钮：圆角方形（不是胶囊）。已撤掉背景模糊，底色是完全不透明的实色（--card），
-	   叠加一层极淡的渐变，上下各一条白色亮边（inset 1px 高光）做出上下反差：
-	   上缘更亮、下缘稍柔，夜间刻意压得很淡。
-	   箭头用前景色：深色主题白、浅色主题黑，不掺灰。
-	   不加 border 描边；点完 onclick 主动失焦，滑动页面时不会再挂 focus 环。 */
+	/* 锚点按钮：普通圆角矩形（rounded-lg），不透明实色底、无边框、无上下高光、
+	   无背景模糊。箭头用前景色：深色主题白、浅色主题黑，不掺灰。
+	   点完 onclick 主动失焦，滑动页面时不会再挂 focus 环。 */
 	:global(.anchor-button) {
 		position: relative;
-		overflow: hidden;
 		color: var(--foreground);
 		background-color: var(--card);
-		background-image: linear-gradient(
-			to bottom,
-			rgb(255 255 255 / 0.12) 0%,
-			rgb(255 255 255 / 0) 50%,
-			rgb(255 255 255 / 0.07) 100%
-		);
-		box-shadow:
-			inset 0 1px 0 rgb(255 255 255 / 0.26),
-			inset 0 -1px 0 rgb(255 255 255 / 0.12),
-			0 10px 24px -14px rgb(0 0 0 / 0.75);
+		background-image: none;
+		box-shadow: 0 10px 24px -14px rgb(0 0 0 / 0.75);
 	}
-	/* 白天（浅色主题）：底色是不透明的灰白（比纯白暗一档，才在亮底上显形），
-	   上下各压一条纯白亮边做反差；箭头用近黑保证可读；仍然不用描边。 */
+	/* 白天（浅色主题）：底色是不透明的灰白（比纯白暗一档，才在亮底上显形）。 */
 	:global([data-theme='light']) :global(.anchor-button) {
 		background-color: color-mix(in srgb, var(--foreground) 16%, #fff);
-		background-image: linear-gradient(
-			to bottom,
-			rgb(255 255 255 / 0.95) 0%,
-			rgb(255 255 255 / 0.25) 55%,
-			rgb(255 255 255 / 0.8) 100%
-		);
-		box-shadow:
-			inset 0 1px 0 rgb(255 255 255 / 1),
-			inset 0 -1px 0 rgb(255 255 255 / 0.85),
-			0 1px 2px rgb(0 0 0 / 0.08),
-			0 8px 18px -12px rgb(0 0 0 / 0.28);
+		box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 8px 18px -12px rgb(0 0 0 / 0.28);
 	}
-	/* 箭头单独提到最上层，不被渐变与高光压住，始终清晰可读。 */
 	:global(.anchor-button) :global(svg) {
 		position: relative;
-		z-index: 1;
 	}
 	.chat-composer-footer {
 		/* 外层只是定位容器，不加高度与裁切：贴底与滚动高度由占位 spacer 决定，
@@ -433,13 +407,13 @@
 			transparent 100%
 		);
 	}
-	/* 抬到渐隐带之上：渐隐带是绝对定位、会盖住静态内容，不抬起来
+	/* 输入区抬到渐隐带之上：渐隐带是绝对定位、会盖住静态内容，不抬起来
 	   输入框和按钮就会被那层底罩住。
-	   测量的是内层内容层（.chat-composer-track），与外层高度无关。 */
-	.chat-composer-clip {
+	   这里不再裁切溢出：让 composer 的外阴影自然完整地露在四角，
+	   不再被矩形裁出四角的断边。 */
+	.chat-composer-track {
 		position: relative;
 		z-index: 1;
-		overflow: hidden;
 	}
 	/* 只有输入区外框本身可点（里面的输入框、按钮随之继承）；透明包裹层
 	   保持穿透，不再当蒙版挡住背后会话里的按钮。排队行、错误条等
