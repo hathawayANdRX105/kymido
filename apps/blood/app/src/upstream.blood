@@ -27,7 +27,7 @@ pub struct TurnResult {
 // ── 线上格式（只取需要的字段） ────────────────────────────
 
 @derive(std.Json)
-struct ChatMessage {
+pub struct ChatMessage {
     role: str,
     content: str,
     /// 工具调用（assistant 消息）：上游回 tool_calls 时用。
@@ -492,7 +492,7 @@ pub fn run_turn_tools(cfg: UpstreamConfig, key: str, prompt: str, workspace: str
                     }
                     let command: str = json_str_field(args_json, "command")
                     let cid: str = tc.id ?? "tool_${rounds}_${i}".clone()
-                    let result: std.sys.Output = run_shell(command.clone(), 0u64, workspace.clone())
+                    let result: std.sys.Output = run_shell(command.clone(), 10_000u64, workspace.clone())
                     let ok: bool = match result.status {
                         .Code(code) => code == 0u8,
                         _ => false,

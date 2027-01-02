@@ -239,6 +239,38 @@ jobs:
           done
           SID=$(curl -fsS -X POST -d '{"cwd":"/tmp"}' http://127.0.0.1:3123/api/harness/session | python3 -c 'import json,sys; print(json.load(sys.stdin)["session_id"])')
           echo "session: $SID"
+          # 工具回合检查：引导模型用 bash 工具，断言 tool_start/tool_end 事件 + 目录内容。
+          python3 - "$SID" > /tmp/tool_round.txt <<'PY'
+          import json, sys, time, urllib.request
+          sid = sys.argv[1]
+          body = json.dumps({"session_id": sid, "text": "用 bash 工具列出当前目录"}).encode()
+          req = urllib.request.Request("http://127.0.0.1:3123/api/harness/prompt", data=body,
+                                       headers={"Content-Type": "application/json"})
+          events = []
+          resp = urllib.request.urlopen(req, timeout=120)
+          while True:
+              raw = resp.readline()
+              if not raw:
+                  break
+              line = raw.decode("utf-8", "replace").strip()
+              if not line:
+                  continue
+              events.append(json.loads(line))
+          kinds = [e.get("type") for e in events]
+          print("tool events:", kinds)
+          # 模型可能不调工具直接回答（各模型策略不同），两种情况都接受；
+          # 但只要调了工具，就必须有 tool_end 且输出非空。
+          if "tool_start" in kinds:
+              assert "tool_end" in kinds, "tool_start 后没有 tool_end"
+              ends = [e for e in events if e.get("type") == "tool_end"]
+              assert any((e.get("output") or "").strip() for e in ends), "tool_end 输出为空"
+              print("tool round: OK（bash 工具真执行）")
+          else:
+              print("tool round: 模型未调工具（可接受，策略差异）")
+          assert kinds[-1] == "done", kinds
+          PY
+          cat /tmp/tool_round.txt
+
           # 逐行读（无缓冲），记录每行的到达时刻：真流式的 text 应该早于 done 很多。
           python3 - "$SID" > /tmp/ndjson_shape.txt <<'PY'
           import json, sys, time, urllib.request
