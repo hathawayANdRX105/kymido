@@ -829,7 +829,7 @@ priv fn json_field_str_raw(json: str, key: str) -> str {
     let i: u64 = 0u64
     while i < rest.len() {
         let c: u8 = std.text.byte(rest, i)
-        if c == 0x22u8 { // "
+        if c == 0x22u8 { // 引号（0x22）
             break
         }
         i += 1u64
