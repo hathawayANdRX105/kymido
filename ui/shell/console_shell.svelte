@@ -655,38 +655,35 @@
 		background-color: transparent;
 		pointer-events: none;
 	}
-	/* 渐隐带从顶栏下缘继续向下延伸一段，形成从实到透的雾状过渡：
-	 * 顶部托住标题与控件，越往下越薄，到最底完全让给内容，避免
-	 * 聊天文字在顶栏下缘与标题叠在一起。顶栏常驻，不再随滚动让位淡出。 */
+	/* 顶栏底衬：整块实色盖住标题与目录行（聊天文字在栏内不可辨），
+	 * 越过底边 3px 后才开始羽化，向下 1.25rem 渐隐到透明——渐变贴着
+	 * 栏的下边界发生，不再让文字浮在栏里还对读。顶栏常驻，不随滚动让位。 */
 	.site-header::before {
 		content: '';
 		position: absolute;
 		inset-inline: 0;
 		top: 0;
-		height: calc(100% + 2.5rem);
+		height: calc(100% + 3px + 1.25rem);
 		pointer-events: none;
 		background-image: linear-gradient(
 			to bottom,
-			var(--background) 0%,
-			color-mix(in srgb, var(--background) 92%, transparent) 22%,
-			color-mix(in srgb, var(--background) 68%, transparent) 48%,
-			color-mix(in srgb, var(--background) 34%, transparent) 74%,
+			var(--background) 0,
+			var(--background) calc(100% - 1.25rem),
+			color-mix(in srgb, var(--background) 58%, transparent) calc(100% - 0.625rem),
 			transparent 100%
 		);
 		-webkit-backdrop-filter: blur(12px) saturate(120%);
 		backdrop-filter: blur(12px) saturate(120%);
-		-webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 20%, transparent 100%);
-		mask-image: linear-gradient(to bottom, #000 0%, #000 20%, transparent 100%);
-	}
-	/* 页面声明标题时不再是「实心条 + 分隔线」：只把渐隐带压深一档，
-	 * 保证标题可读，边界仍旧不存在。 */
-	.site-header.item-title-header::before {
-		background-image: linear-gradient(
+		-webkit-mask-image: linear-gradient(
 			to bottom,
-			var(--background) 0%,
-			color-mix(in srgb, var(--background) 94%, transparent) 24%,
-			color-mix(in srgb, var(--background) 72%, transparent) 50%,
-			color-mix(in srgb, var(--background) 38%, transparent) 76%,
+			#000 0,
+			#000 calc(100% - 1.25rem),
+			transparent 100%
+		);
+		mask-image: linear-gradient(
+			to bottom,
+			#000 0,
+			#000 calc(100% - 1.25rem),
 			transparent 100%
 		);
 	}

@@ -312,8 +312,8 @@
 	<div aria-hidden="true" class="shrink-0" style:height={`${composerHeight}px`}></div>
 	<!-- 底部区域：sticky 贴底、常驻显示，不随滚动自动隐藏。
 	     外层高度跟着实测内容走，scrollHeight 与“是否贴底”的判断稳定。
-	     背后一条与输入区等高的渐隐带自下而上由实到透，只做遮盖与过渡，
-	     不做模糊，越往上越透，到顶端完全让给对话内容。 -->
+	     背后一条渐隐带在输入区上边界附近由实到透（实色盖过输入区并越过
+	     上缘 3px 才羽化），只做遮盖与过渡，不做模糊。 -->
 	<div
 		class="chat-composer-footer sticky bottom-0 z-10 shrink-0"
 		style:--composer-height={`${composerHeight}px`}
@@ -373,11 +373,10 @@
 		background-color: transparent;
 		pointer-events: none;
 	}
-	/* 底部渐隐带：就是 composer 背后那条「靠近底边实、越往上越透明」的
-	   渐变遮罩，宽度铺满视口、高度等于输入区高度。
-	   这层只做遮盖与过渡，不含任何模糊。
-	   白天与黑夜各一套渐变：夜间用深色 background 逐级压暗，白天用
-	   纯白逐级提亮，两边都在 composer 顶部之前刚好化到全透明。 */
+	/* 底部渐隐带：实色铺满 composer 背后并越过其上缘 3px，然后才向上
+	   羽化，1.25rem 内化到透明——渐变发生在 composer 上边界附近，不再让
+	   聊天文字贴着输入框顶部还清晰可读。
+	   宽度铺满视口；这层只做遮盖与过渡，不含任何模糊。 */
 	.chat-composer-scrim {
 		position: absolute;
 		left: 50%;
@@ -386,24 +385,13 @@
 		width: 100vw;
 		transform: translateX(-50%);
 		bottom: 0;
-		height: var(--composer-height);
+		height: calc(var(--composer-height) + 3px + 1.25rem);
 		pointer-events: none;
 		background-image: linear-gradient(
 			to top,
-			color-mix(in srgb, var(--background) 96%, transparent) 0%,
-			color-mix(in srgb, var(--background) 86%, transparent) 40%,
-			color-mix(in srgb, var(--background) 46%, transparent) 76%,
-			transparent 100%
-		);
-	}
-	/* 白天：纯白从底部实色向上淡出，比夜间多留一点中段覆盖，
-	   让浅色内容在输入区上方也干净地融进白色。 */
-	:global([data-theme='light']) .chat-composer-scrim {
-		background-image: linear-gradient(
-			to top,
-			var(--background) 0%,
-			color-mix(in srgb, var(--background) 88%, transparent) 42%,
-			color-mix(in srgb, var(--background) 52%, transparent) 78%,
+			var(--background) 0,
+			var(--background) calc(100% - 1.25rem),
+			color-mix(in srgb, var(--background) 58%, transparent) calc(100% - 0.625rem),
 			transparent 100%
 		);
 	}
