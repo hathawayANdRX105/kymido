@@ -23,14 +23,19 @@
 	import ChatComposerPanel from './chat_composer_panel.svelte'
 	import ChatTranscript from './chat_transcript.svelte'
 	const mainPaneScroll = useMainPaneScroll()
-	let composerElement = $state<HTMLElement | null>(null)
+	// 只在离开底部时显示“回到底部”锚点；输入区与顶栏常驻，锚点位置不随滚动变化。
+	const anchorVisible = $derived(!mainPaneScroll.intent.atBottom)
+	/** 内容层：高度来自内容，是唯一可量的对象。 */
+	let composerTrack = $state<HTMLElement | null>(null)
 	let composerHeight = $state(0)
 	onMount(() => {
-		if (!composerElement) return
+		// 量内容层而不是裁切外框：外框高度 = 这里的测量结果，
+		// 量外框会形成自引用，一旦从 0 开始就再也长不大（输入区被裁没）。
+		if (!composerTrack) return
 		const observer = new ResizeObserver(([entry]) => {
 			composerHeight = Math.ceil(entry.borderBoxSize[0]?.blockSize ?? entry.contentRect.height)
 		})
-		observer.observe(composerElement)
+		observer.observe(composerTrack)
 		return () => {
 			observer.disconnect()
 		}
@@ -44,6 +49,7 @@
 
 	/** 运行期间提交的消息排队；turn 结束后按序自动发送。 */
 	let queued = $state<string[]>([])
+
 	let wasRunning = false
 	$effect(() => {
 		const running = selectedRunning
@@ -260,22 +266,6 @@
 	/>
 {/snippet}
 
-<!-- 输入框上方的回到底部锚点：只在离开底部时出现，随输入框高度一起上移。 -->
-{#snippet scrollAnchor()}
-	{#if !mainPaneScroll.atBottom}
-		<Button
-			variant="outline"
-			size="icon"
-			class="size-8 rounded-full border-border/70 bg-background/90 text-muted-foreground shadow-lg backdrop-blur hover:text-foreground"
-			onclick={() => mainPaneScroll.scrollToBottom()}
-			aria-label={t('chat.scroll_to_bottom')}
-			title={t('chat.scroll_to_bottom')}
-		>
-			<Icon name="arrow-down" size={15} />
-		</Button>
-	{/if}
-{/snippet}
-
 <div class="chat-page flex min-h-full flex-col">
 	<ChatTranscript
 		messages={chat.messages}
@@ -291,22 +281,55 @@
 	/>
 	<!-- 最新内容与输入框之间留两行：内容接近输入框时自然停在它的上方。 -->
 	<div aria-hidden="true" class="h-10 shrink-0"></div>
-	<div aria-hidden="true" class="shrink-0" style:height={`${composerHeight}px`}></div>
+	<!-- 回到底部锚点：独立一层、底部居中，输入区常驻，所以始终贴在输入区上方。
+	     零高度的一行，按钮向上溢出，占位为 0，因此不改变滚动高度；
+	     停靠高度由实测 composerHeight 决定，不随滚动变化。 -->
 	<div
-		bind:this={composerElement}
+		class="scroll-anchor-layer sticky z-20 shrink-0"
+		style:bottom={`calc(${composerHeight}px + 0.75rem)`}
+		style:opacity={anchorVisible ? 1 : 0}
+		aria-hidden={!anchorVisible}
+		inert={!anchorVisible || undefined}
+	>
+		<Button
+			variant="outline"
+			size="icon"
+			class="anchor-button pointer-events-auto size-9 rounded-lg border-0 bg-transparent text-foreground hover:bg-transparent hover:text-foreground dark:border-0 dark:bg-transparent dark:hover:bg-transparent"
+			onclick={(event) => {
+				// 点完就把焦点交回去：否则按钮会一直挂着 focus-visible 环，
+				// 之后滑动页面看起来像“按钮被按住不放”。
+				event.currentTarget.blur()
+				mainPaneScroll.scrollToBottom()
+			}}
+			aria-label={t('chat.scroll_to_bottom')}
+			title={t('chat.scroll_to_bottom')}
+		>
+			<Icon name="arrow-down" size={15} />
+		</Button>
+	</div>
+
+	<!-- 底部占位：与实测输入区等高，给滚动内容留出底边；底部区域本身用负 margin 抵消，不改变 scrollHeight。 -->
+	<div aria-hidden="true" class="shrink-0" style:height={`${composerHeight}px`}></div>
+	<!-- 底部区域：sticky 贴底、常驻显示，不随滚动自动隐藏。
+	     外层高度跟着实测内容走，scrollHeight 与“是否贴底”的判断稳定。
+	     背后一条渐隐带在输入区上边界附近由实到透（实色盖过输入区并越过
+	     上缘 3px 才羽化），只做遮盖与过渡，不做模糊。 -->
+	<div
 		class="chat-composer-footer sticky bottom-0 z-10 shrink-0"
 		style:--composer-height={`${composerHeight}px`}
 	>
-		<div class="relative mx-auto w-full max-w-3xl">
-			<ChatComposerPanel
-				running={selectedRunning}
-				error={chat.error}
-				anchor={scrollAnchor}
-				onsubmit={send}
-				oncancel={() => void cancelCurrent()}
-				queued={queued}
-				onRemoveQueued={(i) => queued.splice(i, 1)}
-			/>
+		<div class="chat-composer-scrim" aria-hidden="true"></div>
+		<div bind:this={composerTrack} class="chat-composer-track">
+			<div class="relative mx-auto w-full max-w-3xl">
+				<ChatComposerPanel
+					running={selectedRunning}
+					error={chat.error}
+					onsubmit={send}
+					oncancel={() => void cancelCurrent()}
+					queued={queued}
+					onRemoveQueued={(i) => queued.splice(i, 1)}
+				/>
+			</div>
 		</div>
 	</div>
 </div>
@@ -314,14 +337,74 @@
 	.chat-page {
 		position: relative;
 	}
+	/* 回到底部锚点：与输入区同列的悬浮层。高度 0，按钮向上溢出，占位为 0，
+	   因此不改变滚动高度；停靠高度由 --composer-height 决定，输入区常驻，
+	   所以按钮始终贴在输入区上方。 */
+	.scroll-anchor-layer {
+		height: 0;
+		display: flex;
+		justify-content: center;
+		align-items: flex-end;
+		pointer-events: none;
+		transition: opacity 120ms ease-out;
+	}
+	/* 锚点按钮：普通圆角矩形（rounded-lg），不透明实色底、无边框、无上下高光、
+	   无背景模糊。箭头用前景色：深色主题白、浅色主题黑，不掺灰。
+	   点完 onclick 主动失焦，滑动页面时不会再挂 focus 环。 */
+	:global(.anchor-button) {
+		position: relative;
+		color: var(--foreground);
+		background-color: var(--card);
+		background-image: none;
+		box-shadow: 0 10px 24px -14px rgb(0 0 0 / 0.75);
+	}
+	/* 白天（浅色主题）：底色是不透明的灰白（比纯白暗一档，才在亮底上显形）。 */
+	:global([data-theme='light']) :global(.anchor-button) {
+		background-color: color-mix(in srgb, var(--foreground) 16%, #fff);
+		box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 8px 18px -12px rgb(0 0 0 / 0.28);
+	}
+	:global(.anchor-button) :global(svg) {
+		position: relative;
+	}
 	.chat-composer-footer {
+		/* 外层只是定位容器，不加高度与裁切：贴底与滚动高度由占位 spacer 决定，
+		   输入区自己不改变 scrollHeight。 */
 		margin-top: calc(-1 * var(--composer-height));
-		/* 透明：输入区自己有不透明背景与模糊，底部不再遮住对话内容。 */
 		background-color: transparent;
 		pointer-events: none;
 	}
+	/* 底部渐隐带：实色铺满 composer 背后并越过其上缘 3px，然后才向上
+	   羽化，1.25rem 内化到透明——渐变发生在 composer 上边界附近，不再让
+	   聊天文字贴着输入框顶部还清晰可读。
+	   宽度铺满视口；这层只做遮盖与过渡，不含任何模糊。 */
+	.chat-composer-scrim {
+		position: absolute;
+		left: 50%;
+		/* 横向铺满整个主面板（整页宽），而不是只盖住内容列：取视口宽并居中，
+		   超出的那部分交给滚动容器的 overflow-x: clip 裁掉。 */
+		width: 100vw;
+		transform: translateX(-50%);
+		bottom: 0;
+		height: calc(var(--composer-height) + 3px + 1.25rem);
+		pointer-events: none;
+		background-image: linear-gradient(
+			to top,
+			var(--background) 0,
+			var(--background) calc(100% - 1.25rem),
+			color-mix(in srgb, var(--background) 58%, transparent) calc(100% - 0.625rem),
+			transparent 100%
+		);
+	}
+	/* 输入区抬到渐隐带之上：渐隐带是绝对定位、会盖住静态内容，不抬起来
+	   输入框和按钮就会被那层底罩住。
+	   这里不再裁切溢出：让 composer 的外阴影自然完整地露在四角，
+	   不再被矩形裁出四角的断边。 */
+	.chat-composer-track {
+		position: relative;
+		z-index: 1;
+	}
 	/* 只有输入区外框本身可点（里面的输入框、按钮随之继承）；透明包裹层
-	   保持穿透，不再当蒙版挡住背后会话里的按钮。锚点按钮、排队行等
+	   保持穿透，不再当蒙版挡住背后会话里的按钮。排队行、错误条等
 	   在 chat_composer_panel 里自带 pointer-events-auto。 */
 	.chat-composer-footer :global(.composer-beam) {
 		pointer-events: auto;

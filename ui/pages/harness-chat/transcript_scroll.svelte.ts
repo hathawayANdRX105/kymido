@@ -6,6 +6,7 @@
 import { cubicOut } from 'svelte/easing'
 import { tick } from 'svelte'
 
+/** 距底小于该值视为“贴底”（跟随直播）；与滚动意图的保护带是两套判定。 */
 const bottomThreshold = 24
 
 export interface TranscriptScrollInput {

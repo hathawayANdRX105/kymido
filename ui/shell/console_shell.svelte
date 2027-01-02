@@ -32,7 +32,6 @@
 	import DetailPane from './detail_pane.svelte'
 	import { getApiRequestSequence, waitForApiIdle } from '$api'
 	import { cn } from '$helper/utils.js'
-	import { scrollPresence } from '$helper/scroll_intent.svelte.js'
 	import { Tween } from 'svelte/motion'
 	import { cubicInOut } from 'svelte/easing'
 	import { onDestroy } from 'svelte'
@@ -44,17 +43,16 @@
 	providePageHeader(pageHeader)
 	const mainPaneScroll = new MainPaneScrollState()
 	provideMainPaneScroll(mainPaneScroll)
-	// 详情状态位于两套布局之上：页面调 `useDetail().show(...)`，外壳只摆外框。
-	// 桌面不做 pane（web 后续用 sheet），因此只有移动端 detail 面消费它。
-	const detail = new DetailState()
-	provideDetail(detail)
-
 	// 每个视口只保留一个外壳实例：移动端得到折叠舞台，
 	// 桌面端保留轨道 + 离屏侧边栏。
 	const isMobileQuery = new IsMobile()
 	const isMobile = $derived(isMobileQuery.current)
-	const headerVisible = $derived(mainPaneScroll.intent.headerVisible)
-	const headerPresence = scrollPresence(() => headerVisible)
+	// 上下浮层（顶栏、主导航 dock、页面底部输入区）一律常驻，不再随滚动自动隐藏；
+	// 页面需要“是否贴底”时直接读 mainPaneScroll.intent。
+	// 详情状态位于两套布局之上：页面调 `useDetail().show(...)`，外壳只摆外框。
+	// 桌面不做 pane（web 后续用 sheet），因此只有移动端 detail 面消费它。
+	const detail = new DetailState()
+	provideDetail(detail)
 
 	let sidebarOpen = $state(true)
 	// 移动端分支仍需要侧边栏上下文供 kit 菜单按钮使用；
@@ -407,7 +405,6 @@
 			activeItemId={activeId}
 			onSelectDomain={selectDomain}
 			onNavigate={go}
-			dockVisible={mainPaneScroll.intent.dockVisible}
 		>
 			{#snippet pageArea()}
 				<header
@@ -416,10 +413,6 @@
 						(showItemTitle || $pageHeader) && 'item-title-header',
 						$pageHeader?.leading && 'two-row',
 					)}
-					style:opacity={headerPresence.current}
-					style:transform={`translate3d(0, ${(1 - headerPresence.current) * -8}px, 0)`}
-					inert={!headerVisible || undefined}
-					aria-hidden={!headerVisible}
 				>
 					{#if $pageHeader}
 						{@const headerMeta = $pageHeader}
@@ -428,12 +421,12 @@
 								{headerMeta.title}
 							</span>
 							{#if headerMeta.leading}
-								<div class="mt-px flex min-w-0 items-center text-xs leading-none text-muted-foreground">
+								<div class="mt-px flex min-w-0 items-center text-xs leading-none text-foreground">
 									{@render headerMeta.leading()}
 								</div>
 							{:else if headerMeta.subtitle}
 								<span
-									class="truncate font-mono text-[0.6875rem] text-muted-foreground"
+									class="truncate font-mono text-[0.6875rem] text-foreground"
 									title={headerMeta.subtitleTitle ?? headerMeta.subtitle}
 									data-testid="page-header-subtitle"
 								>
@@ -446,7 +439,7 @@
 						</div>
 					{:else if showItemTitle && activeTitle}
 						<div class="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold">
-							<Icon name="hash" size={16} class="text-muted-foreground shrink-0" />
+							<Icon name="hash" size={16} class="text-foreground shrink-0" />
 							<span class="truncate">{activeTitle}</span>
 						</div>
 					{/if}
@@ -454,7 +447,7 @@
 					     不能依赖页面已 set header（无会话瞬态两者皆无）。 -->
 					<button
 						type="button"
-						class="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+						class="flex size-8 shrink-0 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted hover:text-foreground"
 						onclick={() => navMenu.show()}
 						aria-label={t('dock.aria')}
 						title={t('dock.aria')}
@@ -526,12 +519,12 @@
 										{$pageHeader.title}
 									</span>
 									{#if $pageHeader.leading}
-										<div class="mt-px flex min-w-0 items-center text-xs leading-none text-muted-foreground">
+										<div class="mt-px flex min-w-0 items-center text-xs leading-none text-foreground">
 											{@render $pageHeader.leading()}
 										</div>
 									{:else if $pageHeader.subtitle}
 										<span
-											class="truncate font-mono text-[0.6875rem] text-muted-foreground"
+											class="truncate font-mono text-[0.6875rem] text-foreground"
 											title={$pageHeader.subtitleTitle ?? $pageHeader.subtitle}
 											data-testid="page-header-subtitle"
 										>
@@ -544,7 +537,7 @@
 								</div>
 							{:else if showItemTitle && activeTitle}
 								<div class="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold">
-									<Icon name="hash" size={16} class="text-muted-foreground shrink-0" />
+									<Icon name="hash" size={16} class="text-foreground shrink-0" />
 									<span class="truncate">{activeTitle}</span>
 								</div>
 							{/if}
@@ -645,9 +638,9 @@
 	}
 
 
-	/* 顶栏：浮在滚动页面之上，内容在其下边缘处淡出。
-	 * 顶部纯色保证控件清晰可读，渐变
-	 * 再把视线交回内容。 */
+	/* 顶栏：浮在滚动页面之上。不再是整块实心条：一条贴着标题的渐隐带，
+	 * 越往下越透，进入中段之前视线就完全交还内容；没有下边界线。
+	 * 模糊同样用遮罩自上而下淡出，避免出现一块边缘生硬的磨砂板。 */
 	.site-header {
 		/* 固定高度让顶栏在有内容与否时都保持稳定。 */
 		position: absolute;
@@ -660,21 +653,49 @@
 		gap: 0.5rem;
 		padding: 0.5rem 1rem;
 		background-color: transparent;
-		background-image: linear-gradient(
-			to bottom,
-			var(--background) 0%,
-			color-mix(in srgb, var(--background) 82%, transparent) 62%,
-			transparent 100%
-		);
 		pointer-events: none;
 	}
-	.site-header.item-title-header {
-		background-image: none;
-		background-color: var(--background);
-		border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+	/* 顶栏底衬：整块实色盖住标题与目录行（聊天文字在栏内不可辨），
+	 * 越过底边 3px 后才开始羽化，向下 1.25rem 渐隐到透明——渐变贴着
+	 * 栏的下边界发生，不再让文字浮在栏里还对读。顶栏常驻，不随滚动让位。 */
+	.site-header::before {
+		content: '';
+		position: absolute;
+		inset-inline: 0;
+		top: 0;
+		height: calc(100% + 3px + 1.25rem);
+		pointer-events: none;
+		background-image: linear-gradient(
+			to bottom,
+			var(--background) 0,
+			var(--background) calc(100% - 1.25rem),
+			color-mix(in srgb, var(--background) 58%, transparent) calc(100% - 0.625rem),
+			transparent 100%
+		);
+		-webkit-backdrop-filter: blur(12px) saturate(120%);
+		backdrop-filter: blur(12px) saturate(120%);
+		-webkit-mask-image: linear-gradient(
+			to bottom,
+			#000 0,
+			#000 calc(100% - 1.25rem),
+			transparent 100%
+		);
+		mask-image: linear-gradient(
+			to bottom,
+			#000 0,
+			#000 calc(100% - 1.25rem),
+			transparent 100%
+		);
+	}
+	/* 标题与按钮必须压在渐隐带之上：::before 是绝对定位，会画在静态定位的
+	 * 子元素上面，导致文字被那层半透明底罩住、看起来像被截断。 */
+	.site-header > :global(*) {
+		position: relative;
+		z-index: 1;
+		pointer-events: auto;
 	}
 	/* 页面声明 leading 内容（如目录选择器）时顶栏扩成两行：标题一行、入口一行。
-	 * 高度与滚动区让位都走同一变量，过渡时不会露缝。 */
+	 * 高度与正文上边距都走同一变量，切换时不会露缝。 */
 	.site-header.two-row {
 		height: calc(var(--header-height) * 2 - 0.25rem);
 		padding-block: 0.5rem;
@@ -683,9 +704,6 @@
 	.app-panel-body.leading-header {
 		padding-top: calc(var(--header-height) * 2 - 0.125rem);
 		transition: padding-top 180ms ease;
-	}
-	.site-header > :global(*) {
-		pointer-events: auto;
 	}
 	/* 与面板头部同高；卡片内部不加分隔线。 */
 	.app-shell :global([data-slot='sidebar-header']) {
@@ -791,7 +809,9 @@
 		border: 0;
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.pane-track {
+		.pane-track,
+		.site-header.two-row,
+		.app-panel-body.leading-header {
 			transition: none;
 		}
 	}

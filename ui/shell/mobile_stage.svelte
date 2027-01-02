@@ -14,7 +14,6 @@
 	import type { Snippet } from 'svelte'
 	import { Spring } from 'svelte/motion'
 	import { t } from '$i18n/index.svelte.js'
-	import { scrollPresence } from '$helper/scroll_intent.svelte.js'
 	import { cn } from '$helper/utils.js'
 	import type { NavDomain } from '$router/nav.js'
 	import MotionSwap from './motion_swap.svelte'
@@ -32,7 +31,6 @@
 		onSelectDomain,
 		onNavigate,
 		pageArea,
-		dockVisible,
 	}: {
 		domains: NavDomain[]
 		activeDomain: NavDomain | undefined
@@ -42,7 +40,6 @@
 		onNavigate: (id: string) => void
 		// 页面不需要再开侧栏（导航入口已上移到 header），不再传参。
 		pageArea: Snippet<[]>
-		dockVisible: boolean
 	} = $props()
 
 	const detail = useDetail()
@@ -98,10 +95,8 @@
 	const dockKind = $derived(detail.open || navOpen ? null : 'main')
 	/// Harness 聊天页不显示主导航 dock。
 	const dockHidden = $derived(activeDomainId === 'harness' && dockKind === 'main')
-	// dock 跟随主页面正文的滚动意图让位；icon-rail 是侧栏自己的入口，
-	// 不受 main 面板滚动意图影响，侧栏打开时始终可见。
-	const showDock = $derived(dockKind !== null && dockVisible)
-	const dockPresence = scrollPresence(() => showDock)
+	// dock 常驻，不随滚动让位；仅在没有可显示 dock 的面时隐藏（翻面或详情打开）。
+	// icon-rail 是侧栏自己的入口，不受 main 面板滚动影响，侧栏打开时始终可见。
 
 	let stageEl = $state<HTMLElement | null>(null)
 
@@ -469,13 +464,7 @@
 </div>
 
 {#if dockKind && !dockHidden}
-	<div
-		class="dock-visibility"
-		style:opacity={dockPresence.current}
-		style:transform={`translate3d(0, ${(1 - dockPresence.current) * 12}px, 0)`}
-		inert={!showDock}
-		aria-hidden={!showDock || undefined}
-	>
+	<div class="dock-visibility">
 		<MotionSwap token={dockKind} preset="rise" duration={260} distance={8} class="dock-swap">
 			<MainDock
 				{domains}
@@ -574,14 +563,13 @@
 		padding-top: var(--detail-top, 0px);
 	}
 
-	/* dock 自身是 fixed；这层包装只负责切换动效（必须有自己的盒子，
-	 * display:contents 会让 opacity 动画失效）。 */
+	/* dock 自身是 fixed；这层包装只负责承载切换动效（必须有自己的盒子，
+	 * display:contents 会让 opacity 动画失效）。dock 常驻，不做整层让位。 */
 	.dock-visibility {
 		position: fixed;
 		inset: 0;
 		z-index: 39;
 		pointer-events: none;
-		will-change: opacity, transform;
 	}
 	:global(.dock-swap) {
 		position: fixed;
