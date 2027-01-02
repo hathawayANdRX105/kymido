@@ -9,7 +9,7 @@
 // 不是“距底 24px”的像素判定。
 //
 // 桌面不做这套：窄屏才需要把纵向空间让给内容，宽屏顶栏与 dock 常驻。
-import { createContext } from 'svelte'
+import { createContext, untrack } from 'svelte'
 import { SvelteSet } from 'svelte/reactivity'
 import { type ScrollIntent, scrollPresence } from '$helper/scroll_intent.svelte.js'
 
@@ -45,13 +45,20 @@ export class ChromeState {
 
 	/** 登记一条“底部常显”理由；同一理由重复登记只生效一次。 */
 	hold(reason: ChromeHoldReason): void {
-		if (this.#holds.has(reason)) return
-		this.#holds.add(reason)
+		// 读写同一个 SvelteSet 必须在 untrack 里完成：调用方是 $effect，
+		// 若不如此，这里的 has() 读取会让该 effect 依赖版本号，add() 递增版本后
+		// effect 重跑先执行清理函数的 release()，再次 hold()，形成无限循环。
+		untrack(() => {
+			if (this.#holds.has(reason)) return
+			this.#holds.add(reason)
+		})
 	}
 
 	/** 撤销登记；理由不存在时静默忽略（页面卸载可能晚于撤销）。 */
 	release(reason: ChromeHoldReason): void {
-		this.#holds.delete(reason)
+		untrack(() => {
+			this.#holds.delete(reason)
+		})
 	}
 }
 
