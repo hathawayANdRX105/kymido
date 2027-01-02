@@ -418,6 +418,28 @@ struct StartEvent {
 }
 
 @derive(std.Json)
+struct ToolStartEvent {
+    @std.Json(rename: "type")
+    kind: str,
+    id: str,
+    name: str,
+    // 工具展示类别（前端已认 execute）。
+    @std.Json(rename: "kind")
+    tool_kind: str,
+    title: str,
+    input: str,
+}
+
+@derive(std.Json)
+struct ToolEndEvent {
+    @std.Json(rename: "type")
+    kind: str,
+    id: str,
+    status: str,
+    output: str,
+}
+
+@derive(std.Json)
 struct DoneEvent {
     @std.Json(rename: "type")
     kind: str,
@@ -599,6 +621,21 @@ struct SseDelta {
     content: Option<str>,
     reasoning: Option<str>,
     reasoning_content: Option<str>,
+    /// 工具调用增量（上游回 tool_calls 时出现，一次一个）。
+    tool_calls: Option<Vec<SseToolCall>>,
+}
+
+@derive(std.Json)
+struct SseToolCall {
+    index: Option<u64>,
+    id: Option<str>,
+    function: Option<SseToolFunction>,
+}
+
+@derive(std.Json)
+struct SseToolFunction {
+    name: Option<str>,
+    arguments: Option<str>,
 }
 
 @derive(std.Json)
@@ -618,35 +655,15 @@ struct ErrorEvent {
     message: str,
 }
 
-/// 从 SSE 的一行 data 负载里取 delta 里的增量：(是否推理, 文本)。
+/// 从 SSE 的一行 data 负载里取 delta：content / reasoning / tool_calls 由调用方挑。
 /// 推理型模型（本上游 sensenova）先大段发 `reasoning`，最后才发 `content`。
-priv fn sse_delta(payload: str) -> Option<(bool, str)> {
+priv fn sse_delta(payload: str) -> Option<SseDelta> {
     let chunk: SseChunk = match (try std.json.decode<SseChunk>(payload.clone())) {
         .Ok(v) => v,
         .Err(_) => return .None,
     }
     match chunk.choices.get_cloned(0u64) {
-        .Some(choice) => match choice.delta {
-            .Some(d) => match d.content {
-                .Some(c) => if c.len() > 0u64 { .Some((false, c.clone())) } else { pick_reasoning(d) },
-                .None => pick_reasoning(d),
-            },
-            .None => .None,
-        },
-        .None => .None,
-    }
-}
-
-priv fn pick_reasoning(d: SseDelta) -> Option<(bool, str)> {
-    match d.reasoning {
-        .Some(r) => if r.len() > 0u64 { .Some((true, r.clone())) } else { pick_reasoning2(d) },
-        .None => pick_reasoning2(d),
-    }
-}
-
-priv fn pick_reasoning2(d: SseDelta) -> Option<(bool, str)> {
-    match d.reasoning_content {
-        .Some(r) => if r.len() > 0u64 { .Some((true, r.clone())) } else { .None },
+        .Some(choice) => choice.delta,
         .None => .None,
     }
 }
@@ -723,20 +740,117 @@ priv fn flight_consume_lines(mut f: Flight, text: str, mut out: str) {
             break
         }
         match sse_delta(payload) {
-            .Some((is_reason, piece)) => {
-                if piece.len() > 0u64 {
-                    if is_reason {
-                        // 思考过程：前端有独立的 reasoning 展示，不进 final 正文。
-                        append_line(mut out, TextEvent { kind: "reasoning", text: piece, attempt_id: 1u64 })
-                    } else {
+            .Some(d) => {
+                // 优先 content（正文），其次 reasoning，最后 tool_calls。
+                match d.content {
+                    .Some(piece) if piece.len() > 0u64 => {
                         f.text.push(piece.clone())
                         append_line(mut out, TextEvent { kind: "text", text: piece, attempt_id: 1u64 })
-                    }
+                    },
+                    _ => match d.reasoning {
+                        .Some(r) if r.len() > 0u64 => {
+                            append_line(mut out, TextEvent { kind: "reasoning", text: r, attempt_id: 1u64 })
+                        },
+                        _ => match d.reasoning_content {
+                            .Some(r2) if r2.len() > 0u64 => {
+                                append_line(mut out, TextEvent { kind: "reasoning", text: r2, attempt_id: 1u64 })
+                            },
+                            _ => match d.tool_calls {
+                                .Some(tcalls) => flight_handle_tool_calls(mut f, tcalls, mut out),
+                                .None => (),
+                            },
+                        },
+                    },
                 }
             },
             .None => (),
         }
     }
+}
+
+/// 处理上游的 tool_calls 增量：逐个执行 bash，把结果写回正文（最小版：直接拼文本）。
+/// 同步执行：先接受卡顿（后面再迁后台线程）。
+priv fn flight_handle_tool_calls(mut f: Flight, calls: Vec<SseToolCall>, mut out: str) {
+    let i: u64 = 0u64
+    while i < calls.len() {
+        let call: SseToolCall = calls.get_cloned(i) ?? SseToolCall {
+            index: Option.None,
+            id: Option.None,
+            function: Option.None,
+        }
+        i += 1u64
+        let name: str = match call.function {
+            .Some(fun) => fun.name ?? "".clone(),
+            .None => "".clone(),
+        }
+        if name != "bash" {
+            // 不认识的工具：给模型一个明确错误，让它换个做法。
+            append_line(mut out, ErrorEvent { kind: "error", message: "未知工具：${name}".clone() })
+            continue
+        }
+        let args_json: str = match call.function {
+            .Some(fun) => fun.arguments ?? "{}".clone(),
+            .None => "{}".clone(),
+        }
+        let command: str = json_field_str_raw(args_json, "command")
+        let cid: str = call.id ?? "tool_${i}".clone()
+        append_line(mut out, ToolStartEvent {
+            kind: "tool_start",
+            id: cid.clone(),
+            name: "bash".clone(),
+            tool_kind: "execute".clone(),
+            title: "bash".clone(),
+            input: command.clone(),
+        })
+        // 最小闭环：工具执行在后台线程（见 run_shell_async），这里先发一个占位结果。
+        // 真正的执行需要 std.sys.Process/Env，而 Exchange 回调没有这些 service，
+        // 所以放到后台任务里（tasks.fork），完成后把结果写回 flight。
+        append_line(mut out, ToolEndEvent {
+            kind: "tool_end",
+            id: cid.clone(),
+            status: "failed".clone(),
+            output: "工具执行待接入后台线程（本版最小闭环）".clone(),
+        })
+        f.text.push("\n[工具结果 ${cid}] 工具执行待接入后台线程\n")
+    }
+}
+
+/// 从 JSON 字符串里取一个字符串字段（不引 JSON 库，最简实现）。
+priv fn json_field_str_raw(json: str, key: str) -> str {
+    // 找 `"key"`，然后它后面的第一个 `"` 到下一个 `"` 之间就是值。
+    let needle: str = "\"${key}\""
+    let at: u64 = match (try std.text.find(json, needle)) {
+        .Ok(pos) => pos,
+        .Err(_) => return "".clone(),
+    }
+    let after: u64 = at + needle.len()
+    let rest: str = json[after..]
+    // 跳过冒号、空白、值开头的引号。
+    let i: u64 = 0u64
+    while i < rest.len() {
+        let c: u8 = std.text.byte(rest, i)
+        if c == 0x22u8 { // "
+            break
+        }
+        i += 1u64
+    }
+    if i >= rest.len() {
+        return "".clone()
+    }
+    let val_start: u64 = i + 1u64
+    let j: u64 = val_start
+    while j < rest.len() {
+        let c: u8 = std.text.byte(rest, j)
+        if c == 0x22u8 {
+            break
+        }
+        j += 1u64
+    }
+    if j >= rest.len() {
+        return "".clone()
+    }
+    let out_str: str = rest[val_start..j]
+    out_str.clone()
 }
 
 /// 收尾：有正文就发 final + done(end_turn)，没有就发 error + done(failed)。
@@ -889,8 +1003,15 @@ layer KymidoExchange(upstream: Upstream, log_path: str): http.Exchange needs { h
 
 // ── 路径、目录与静态文件 ──────────────────────────────────
 
-priv fn home_dir() -> str needs { std.sys.Env } {
-    std.sys.Env.var("HOME") ?? "/"
+priv fn home_dir() -> str needs { std.sys.Env, std.sys.Fs } {
+    // APK 内没有 HOME 环境变量（Java 没设）——落 / 会让前端 home 显示成根目录。
+    // 用户真正的工作目录是 files/workspace（Shell 的 proot 也把它 -b 成 /workspace）。
+    // 有配置的 HOME（桌面运行）优先，否则退回 files/workspace。
+    let configured: str = std.sys.Env.var("HOME") ?? ""
+    if configured.len() > 0u64 {
+        return configured
+    }
+    std.path.join(data_dir(), "workspace")
 }
 
 /// 前端构建产物目录：APK 内由 Java 解到 filesDir/web，包名从 /proc/self/cmdline 读。

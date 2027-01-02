@@ -38,6 +38,8 @@ struct ChatRequest {
     messages: Vec<ChatMessage>,
     max_tokens: u64,
     stream: bool,
+    /// 上游可用的工具列表；空/缺失时模型纯文本回答。
+    tools: Option<Vec<ToolSchema>> = Option.None,
 }
 
 @derive(std.Json)
@@ -104,11 +106,14 @@ pub fn stream_request(cfg: UpstreamConfig, key: str, prompt: str) -> Option<http
         return .None
     }
     let url: str = "${cfg.base_url}/v1/chat/completions"
+    let tools: std.Vec<ToolSchema> = std.Vec.new<ToolSchema>()
+    tools.push(bash_tool_schema())
     let body: str = std.json.encode(ChatRequest {
         model: cfg.model.clone(),
         messages: [ChatMessage { role: "user".clone(), content: prompt.clone() }],
         max_tokens: cfg.max_tokens,
         stream: true,
+        tools: Option.Some { value: tools },
     })
     match (try {
         let base = http.ClientRequest.post(url)
@@ -127,8 +132,134 @@ pub fn stream_request(cfg: UpstreamConfig, key: str, prompt: str) -> Option<http
     }
 }
 
-// ── 一次回合 ──────────────────────────────────────────────
+// ── 工具（bash 沙箱） ───────────────────────────────────
 
+/// bash 工具的 JSON Schema（发给上游的 tools 数组里的一项）。
+/// 与主项目 `src/g1_harness_tools/shell/bash.py` 的契约一致：command 必填，
+/// timeout（毫秒）可选（默认 180s、上限 600s）。
+@derive(std.Json)
+pub struct ToolSchema {
+    pub type: str = "function",
+    pub function: ToolFunction,
+}
+
+@derive(std.Json)
+pub struct ToolFunction {
+    pub name: str,
+    pub description: str,
+    pub parameters: ToolParameters,
+}
+
+@derive(std.Json)
+pub struct ToolParameters {
+    pub type: str = "object",
+    pub properties: ToolPropertyMap,
+    pub required: Vec<str>,
+}
+
+@derive(std.Json)
+pub struct ToolPropertyMap {
+    pub command: ToolProperty,
+    pub timeout: ToolProperty,
+}
+
+@derive(std.Json)
+pub struct ToolProperty {
+    pub type: str,
+    pub description: str,
+}
+
+/// bash 工具描述（与主项目一致）：在会话工作目录里跑 shell 命令，
+/// 每次调用都是全新进程（目录/变量不持久），超时默认 3 分钟、上限 10 分钟，
+/// 每路输出限 32 KiB，非零退出码标记失败。
+pub fn bash_tool_schema() -> ToolSchema {
+    ToolSchema {
+        function: ToolFunction {
+            name: "bash".clone(),
+            description: "Run terminal commands for builds, tests, package operations and other command-line work in the session working directory. Required command contains the complete script, for example {\"command\":\"printf '%s\\n' hello\"}. Each call starts a fresh process, so directory changes and variables do not persist between calls. Nonzero exit marks the result failed.".clone(),
+            parameters: ToolParameters {
+                properties: ToolPropertyMap {
+                    command: ToolProperty {
+                        type: "string".clone(),
+                        description: "Shell command line.".clone(),
+                    },
+                    timeout: ToolProperty {
+                        type: "integer".clone(),
+                        description: "Optional timeout in milliseconds before the command is stopped; defaults to 180000 (3 minutes), maximum 600000 (10 minutes).".clone(),
+                    },
+                },
+                required: {
+                let v: std.Vec<str> = std.Vec.new<str>()
+                v.push("command".clone())
+                v
+            },
+            },
+        },
+    }
+}
+
+/// 执行一条 bash 命令：直接 exec proot（nativeLibraryDir）在 Alpine rootfs 里跑。
+/// 不依赖 Java RuntimeShell——Blood 自己是 native 库，能直接 fork/exec。
+/// proot 三件套在 nativeLibraryDir（同目录 libtalloc.so / libandroid-shmem.so 会被 loader 加载）。
+/// 命令默认 180s 超时、上限 600s；输出各限 32 KiB（防工具失控刷屏）。
+pub fn run_shell(command: str, timeout_ms: u64, workspace: str) -> std.sys.Output needs { std.sys.Process, std.sys.Env } {
+    let native_dir: str = std.sys.Env.var("KYMIDO_NATIVE_DIR") ?? ""
+    let rootfs: str = std.sys.Env.var("KYMIDO_ROOTFS") ?? ""
+    if native_dir.len() == 0u64 || rootfs.len() == 0u64 {
+        return std.sys.Output {
+            status: std.sys.Exit.Code(1u8),
+            stdout: "",
+            stderr: "KYMIDO_NATIVE_DIR / KYMIDO_ROOTFS 未设置（shell 工具不可用）".clone(),
+            timed_out: false,
+            elapsed_ms: 0u64,
+        }
+    }
+    let proot: str = std.path.join(native_dir, "libkymido_proot.so")
+    let loader: str = std.path.join(native_dir, "libkymido_proot_loader.so")
+    let args: std.Vec<str> = std.Vec.new<str>()
+    for a in [
+        "--kill-on-exit", "--link2symlink", "-0",
+        "-r", rootfs.clone(),
+        "-b", "/dev", "-b", "/proc", "-b", "/sys", "-b", "/system",
+        "-b", "${workspace}:/workspace",
+        "-w", "/workspace",
+        "/bin/sh", "-c", command.clone(),
+    ] {
+        args.push(a.clone())
+    }
+    let env_list: std.Vec<str> = std.Vec.new<str>()
+    for e in [
+        "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+        "LD_LIBRARY_PATH=${native_dir}",
+        "PROOT_LOADER=${loader}",
+        "PROOT_TMP_DIR=${workspace}/.proot-tmp",
+        "HOME=/workspace",
+    ] {
+        env_list.push(e.clone())
+    }
+    let cmd: std.sys.Command = std.sys.Command {
+        program: proot.clone(),
+        args: args,
+        cwd: "/workspace".clone(),
+        env: std.Option.Some { value: env_list },
+        stdout: std.sys.Stream.Capture,
+        stderr: std.sys.Stream.Capture,
+        timeout_ns: (if timeout_ms > 0u64 { timeout_ms } else { 180_000u64 }) * 1_000_000u64,
+        raw_win_args: std.Option.None,
+    }
+    match (try std.sys.Process.run_status(cmd)) {
+        .Ok(out) => out,
+        .Err(e) => std.sys.Output {
+            status: std.sys.Exit.Code(1u8),
+            stdout: "",
+            stderr: "proot 启动失败：${e}".clone(),
+            timed_out: false,
+            elapsed_ms: 0u64,
+        },
+    }
+}
+
+/// 一次回合 ──────────────────────────────────────────────
 /// 把 `prompt` 发给上游，返回它的回复文本。
 /// 任何失败都不向上抛：外面的 `http.App` 没有 `fails`，所以这里把错误变成 `TurnResult.ok=false`。
 pub fn run_turn(cfg: UpstreamConfig, key: str, prompt: str) -> TurnResult needs { http.Client } {

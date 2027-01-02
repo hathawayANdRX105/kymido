@@ -7,18 +7,22 @@ test "真实上游 chunk：role 行、reasoning 行、content 行、usage 行" {
     let l4: str = "{\"id\":\"x\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}"
     let l5: str = "{\"id\":\"x\",\"choices\":[],\"usage\":{\"prompt_tokens\":77}}"
     let l6: str = "{\"choices\":[{\"delta\":{\"reasoning_content\":\"think\"}}]}"
-    assert sse_delta(l1) is .None
-    let d2 = sse_delta(l2) ?? (false, "")
-    assert d2.0
-    assert d2.1 == "The"
-    let d3 = sse_delta(l3) ?? (true, "")
-    assert !d3.0
-    assert d3.1 == "1\n2\n3\n4\n5"
-    assert sse_delta(l4) is .None
+    // role 行：delta 存在但无 content/reasoning/tool_calls（调用方忽略空 delta）。
+    let d1 = sse_delta(l1) ?? SseDelta { content: .None, reasoning: .None, reasoning_content: .None, tool_calls: .None }
+    assert d1.content is .None
+    assert d1.reasoning is .None
+    assert d1.tool_calls is .None
+    let d2 = sse_delta(l2) ?? SseDelta { content: .None, reasoning: .None, reasoning_content: .None, tool_calls: .None }
+    assert (d2.reasoning ?? "") == "The"
+    let d3 = sse_delta(l3) ?? SseDelta { content: .None, reasoning: .None, reasoning_content: .None, tool_calls: .None }
+    assert (d3.content ?? "") == "1\n2\n3\n4\n5"
+    // 空 delta 行：有 delta 但无内容，返回空块（调用方忽略）。
+    let d4 = sse_delta(l4) ?? SseDelta { content: .None, reasoning: .None, reasoning_content: .None, tool_calls: .None }
+    assert d4.content is .None
+    // choices 空：无 delta，返回 .None。
     assert sse_delta(l5) is .None
-    let d6 = sse_delta(l6) ?? (false, "")
-    assert d6.0
-    assert d6.1 == "think"
+    let d6 = sse_delta(l6) ?? SseDelta { content: .None, reasoning: .None, reasoning_content: .None, tool_calls: .None }
+    assert (d6.reasoning_content ?? "") == "think"
 }
 
 test "推理内容进 reasoning，正文进 text；final 只含正文" {

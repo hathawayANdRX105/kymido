@@ -163,6 +163,13 @@ public class MainActivity extends Activity {
             int rt = unpackRuntime();
             stage("  运行时 rootfs " + rt + " 个文件 → files/runtime/rootfs");
 
+            // 用户工作目录：Blood 的 home_dir() 回退到 files/workspace，前端默认目录也在这。
+            // 必须在 boot 建好（RuntimeShell 只在执行时才建，而前端要先列目录）。
+            File workspace = new File(getFilesDir(), "workspace");
+            if (workspace.mkdirs()) {
+                stage("  用户工作目录 " + workspace + " 已就绪");
+            }
+
             setStatus("加载 native 库…");
             stage("  即将 System.loadLibrary(\"kymido\") · nativeLibraryDir="
                     + getApplicationInfo().nativeLibraryDir);

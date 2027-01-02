@@ -1,0 +1,72 @@
+/// 工具调用路径的单元测试：上游回 tool_calls → 发 tool_start/tool_end。
+///
+/// 用 `blood test --engine vm` 跑（不需要 clang）。
+namespace kymido_server
+
+test "tool_calls 增量：发 tool_start + tool_end（占位执行，本版不真跑 proot）" {
+    let st: StreamState = StreamState { seq: 0u64, flights: std.Map.new<u64, Flight>() }
+    let fid: u64 = 9u64
+    st.flights.insert(fid, Flight {
+        phase: Phase.Opening,
+        input: Vec.new<u8>(),
+        text: "",
+        started: false,
+        finished: false,
+    })
+    let out: str = ""
+    let calls: Vec<SseToolCall> = Vec.new<SseToolCall>()
+    calls.push(SseToolCall {
+        index: Option.Some { value: 0u64 },
+        id: Option.Some { value: "call_abc".clone() },
+        function: Option.Some { value: SseToolFunction {
+            name: Option.Some { value: "bash".clone() },
+            arguments: Option.Some { value: "{\"command\": \"ls -la\"}".clone() },
+        } },
+    })
+    // flight_handle_tool_calls 是 priv，但测试在同一 namespace 里能调。
+    let f: Flight = st.flights.remove(fid) ?? Flight {
+        phase: Phase.Opening,
+        input: Vec.new<u8>(),
+        text: "",
+        started: false,
+        finished: false,
+    }
+    flight_handle_tool_calls(mut f, calls, mut out)
+    assert out.contains("{\"type\":\"tool_start\"")
+    assert out.contains("call_abc")
+    assert out.contains("ls -la")
+    assert out.contains("{\"type\":\"tool_end\"")
+    assert out.contains("工具执行待接入后台线程")
+}
+
+test "未知工具：发 error 事件，不进 text" {
+    let st: StreamState = StreamState { seq: 0u64, flights: std.Map.new<u64, Flight>() }
+    let fid: u64 = 10u64
+    st.flights.insert(fid, Flight {
+        phase: Phase.Opening,
+        input: Vec.new<u8>(),
+        text: "",
+        started: false,
+        finished: false,
+    })
+    let out: str = ""
+    let calls: Vec<SseToolCall> = Vec.new<SseToolCall>()
+    calls.push(SseToolCall {
+        index: Option.Some { value: 0u64 },
+        id: Option.Some { value: "call_x".clone() },
+        function: Option.Some { value: SseToolFunction {
+            name: Option.Some { value: "read_file".clone() },
+            arguments: Option.Some { value: "{}".clone() },
+        } },
+    })
+    let f: Flight = st.flights.remove(fid) ?? Flight {
+        phase: Phase.Opening,
+        input: Vec.new<u8>(),
+        text: "",
+        started: false,
+        finished: false,
+    }
+    flight_handle_tool_calls(mut f, calls, mut out)
+    assert out.contains("{\"type\":\"error\"")
+    assert out.contains("未知工具")
+}
