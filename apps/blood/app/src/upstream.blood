@@ -30,6 +30,10 @@ pub struct TurnResult {
 struct ChatMessage {
     role: str,
     content: str,
+    /// 工具调用（assistant 消息）：上游回 tool_calls 时用。
+    tool_calls: Option<Vec<RespToolCall>> = Option.None,
+    /// 工具结果（tool 消息）：回传时对应哪个调用。
+    tool_call_id: Option<str> = Option.None,
 }
 
 @derive(std.Json)
@@ -46,6 +50,21 @@ struct ChatRequest {
 struct ChoiceMessage {
     content: Option<str>,
     reasoning_content: Option<str>,
+    /// 工具调用（非流式回复时上游回这里）。
+    tool_calls: Option<Vec<RespToolCall>>,
+}
+
+@derive(std.Json)
+struct RespToolCall {
+    id: Option<str>,
+    type: Option<str>,
+    function: Option<RespToolFunction>,
+}
+
+@derive(std.Json)
+struct RespToolFunction {
+    name: Option<str>,
+    arguments: Option<str>,
 }
 
 @derive(std.Json)
@@ -351,4 +370,192 @@ pub fn run_turn(cfg: UpstreamConfig, key: str, prompt: str) -> TurnResult needs 
     }
 
     TurnResult { ok: true, text, model: used_model }
+}
+
+/// 带工具的一次回合（非流式）：请求上游 → 若有 tool_calls 就逐个执行 bash →
+/// 把结果作为 tool 消息回传 → 再请求 → 循环直到 finish_reason=stop。
+/// 任何一步失败都停，把已累积的文本返回。
+pub fn run_turn_tools(cfg: UpstreamConfig, key: str, prompt: str, workspace: str) -> TurnResult needs { http.Client, std.sys.Process, std.sys.Env } {
+    if key.len() == 0u64 {
+        return TurnResult {
+            ok: false,
+            text: "没有配置上游密钥（KYMIDO_UPSTREAM_KEY）".clone(),
+            model: cfg.model.clone(),
+        }
+    }
+    let url: str = "${cfg.base_url}/v1/chat/completions"
+    // 消息历史：从 user 提问开始，工具调用/结果逐轮追加。
+    let messages: std.Vec<ChatMessage> = std.Vec.new<ChatMessage>()
+    messages.push(ChatMessage { role: "user".clone(), content: prompt.clone() })
+    let tools: std.Vec<ToolSchema> = std.Vec.new<ToolSchema>()
+    tools.push(bash_tool_schema())
+    let used_model: str = cfg.model.clone()
+    let full_text: str = ""
+    let failed: bool = false
+    let rounds: u64 = 0u64
+    while rounds < 8u64 { // 最多 8 轮工具循环，防死循环
+        rounds += 1u64
+        let body: str = std.json.encode(ChatRequest {
+            model: cfg.model.clone(),
+            messages: messages.clone(),
+            max_tokens: cfg.max_tokens,
+            stream: false,
+            tools: Option.Some { value: tools.clone() },
+        })
+        let req = match (try {
+            let base = http.ClientRequest.post(url.clone())
+            let with_auth = base.with_bearer(key.clone())?
+            let typed = with_auth.with_header("content-type", "application/json")?
+            Option.Some { value: typed.with_json_body(body) }
+        } catch {
+            _ => Option<http.ClientRequest>.None,
+        }) {
+            .Some { value } => value,
+            .None => {
+                failed = true
+                full_text.push("构造请求头失败")
+                break
+            },
+        }
+        let req = req
+            .with_timeout(http.ClientTimeout { total_ms: cfg.timeout_ms })
+            .with_max_response_bytes(1024u64 * 1024u64)
+        let resp: http.ClientResponse = try {
+            http.Client.execute(req)?
+        } catch {
+            e => {
+                failed = true
+                full_text.push("上游请求失败：${e}")
+                break
+            },
+        }
+        let raw: str = match (try std.bytes.to_str(resp.body.view_of())) {
+            .Ok(v) => v,
+            .Err(_) => {
+                failed = true
+                full_text.push("上游返回了非 UTF-8 内容")
+                break
+            },
+        }
+        if resp.status < 200u16 || resp.status >= 300u16 {
+            let detail: str = match (try std.json.decode<ApiError>(raw)) {
+                .Ok(v) => match v.error {
+                    .Some(body) => body.message ?? "未知错误",
+                    .None => raw.clone(),
+                },
+                .Err(_) => raw.clone(),
+            }
+            failed = true
+            full_text.push("上游返回 ${resp.status}：${detail}")
+            break
+        }
+        let parsed: ChatResponse = match (try std.json.decode<ChatResponse>(raw)) {
+            .Ok(v) => v,
+            .Err(_) => {
+                failed = true
+                full_text.push("上游返回的 JSON 解析不了")
+                break
+            },
+        }
+        used_model = parsed.model ?? used_model
+        let choice: Choice = match parsed.choices.get_view(0u64) {
+            .Some(c) => c.to_owned(),
+            .None => {
+                failed = true
+                full_text.push("上游没有返回任何 choice")
+                break
+            },
+        }
+        // 有工具调用：逐个执行，结果回传。
+        match choice.message.tool_calls {
+            .Some(tcalls) if tcalls.len() > 0u64 => {
+                messages.push(ChatMessage { role: "assistant".clone(), content: "".clone(), tool_calls: Option.Some { value: tcalls.clone() } })
+                let i: u64 = 0u64
+                while i < tcalls.len() {
+                    let tc: RespToolCall = tcalls.get_cloned(i) ?? RespToolCall { id: Option.None, type: Option.None, function: Option.None }
+                    i += 1u64
+                    let name: str = match tc.function {
+                        .Some(fun) => fun.name ?? "".clone(),
+                        .None => "".clone(),
+                    }
+                    if name != "bash" {
+                        messages.push(ChatMessage {
+                            role: "tool".clone(),
+                            content: "未知工具：${name}".clone(),
+                            tool_calls: Option.None,
+                        })
+                        continue
+                    }
+                    let args_json: str = match tc.function {
+                        .Some(fun) => fun.arguments ?? "{}".clone(),
+                        .None => "{}".clone(),
+                    }
+                    let command: str = json_str_field(args_json, "command")
+                    let cid: str = tc.id ?? "tool_${rounds}_${i}".clone()
+                    let result: std.sys.Output = run_shell(command.clone(), 0u64, workspace.clone())
+                    let ok: bool = match result.status {
+                        .Code(code) => code == 0u8,
+                        _ => false,
+                    }
+                    let output: str = if result.stdout.len() > 0u64 { result.stdout.clone() } else { result.stderr.clone() }
+                    let prefix: str = if ok { "".clone() } else { "（exit 非零）".clone() }
+                    messages.push(ChatMessage {
+                        role: "tool".clone(),
+                        tool_call_id: Option.Some { value: cid },
+                        content: "${prefix}${output}".clone(),
+                        tool_calls: Option.None,
+                    })
+                }
+                continue // 继续下一轮请求
+            },
+            _ => (),
+        }
+        // 无工具调用：取正文，收尾。
+        let text: str = match choice.message.content {
+            .Some(c) => if c.len() > 0u64 { c } else { choice.message.reasoning_content ?? "（上游没有返回内容）".clone() },
+            .None => choice.message.reasoning_content ?? "（上游没有返回内容）".clone(),
+        }
+        full_text.push(text)
+        failed = false
+        break
+    }
+    TurnResult { ok: !failed, text: full_text, model: used_model }
+}
+
+/// 从 JSON 字符串里取一个字符串字段（不引 JSON 库，最简实现）。
+priv fn json_str_field(json: str, key: str) -> str {
+    // 找 `"key"`，然后它后面的第一个 `"` 到下一个 `"` 之间就是值。
+    let needle: str = "\"${key}\""
+    let at: u64 = match (try std.text.find(json, needle)) {
+        .Ok(pos) => pos,
+        .Err(_) => return "".clone(),
+    }
+    let after: u64 = at + needle.len()
+    let rest: str = json[after..]
+    // 跳过冒号、空白、值开头的引号。
+    let i: u64 = 0u64
+    while i < rest.len() {
+        let c: u8 = std.text.byte(rest, i)
+        if c == 0x22u8 { // 引号（0x22）
+            break
+        }
+        i += 1u64
+    }
+    if i >= rest.len() {
+        return "".clone()
+    }
+    let val_start: u64 = i + 1u64
+    let j: u64 = val_start
+    while j < rest.len() {
+        let c: u8 = std.text.byte(rest, j)
+        if c == 0x22u8 {
+            break
+        }
+        j += 1u64
+    }
+    if j >= rest.len() {
+        return "".clone()
+    }
+    let out_str: str = rest[val_start..j]
+    out_str.clone()
 }
