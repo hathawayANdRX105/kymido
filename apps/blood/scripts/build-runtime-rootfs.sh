@@ -157,6 +157,21 @@ mkdir -p "$ASSETS_OUT"
 tar -czf "$ASSETS_OUT/rootfs.tgz" -C "$ROOTFS" .
 # VERSION：MainActivity 据此决定是否重解压（version 变了才解，避免每次启动重解 19MB）。
 date -u +%Y%m%d-%H%M%S > "$ASSETS_OUT/VERSION"
+
+# 完整性自证：解压入口数（文件+软链，不数目录，与 MainActivity.extractTgz 计数口径一致）。
+# Java 侧解完对不上就不写就绪标记——把“解到一半静默停住”从最难查的 bug 变成启动日志一句话。
+python3 - "$ASSETS_OUT/rootfs.tgz" "$ASSETS_OUT/rootfs.manifest" <<'PYM'
+import sys, tarfile
+src, dst = sys.argv[1], sys.argv[2]
+n = 0
+with tarfile.open(src) as t:
+    for m in t:
+        if m.isreg() or m.issym():
+            n += 1
+with open(dst, "w") as f:
+    f.write(f"count={n}\n")
+print(f"  rootfs.manifest: count={n}（文件+软链）")
+PYM
 ls -la "$ASSETS_OUT"
 TGZ_KB=$(du -k "$ASSETS_OUT/rootfs.tgz" | cut -f1)
 echo "========== 体积账（用户装机看到的） =========="

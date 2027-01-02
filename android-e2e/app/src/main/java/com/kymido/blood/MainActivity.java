@@ -330,13 +330,44 @@ public class MainActivity extends Activity {
         File target = new File(marker.getParentFile(), "rootfs");
         // 版本变了会重新解：assets/runtime/VERSION 是 CI 里跟着 rootfs 一起更新的。
         String version = readAssetText("runtime/VERSION");
-        if (marker.exists() && version.equals(readTextFile(marker))) {
+        // 就绪门禁：光有版本标记不够，还必须真有 bin/sh（Alpine 里它是 busybox 链接）。
+        // 曾有 bug 解到第 20 个条目就静默停住、却已写标记，靠这个门禁自愈——不清数据也能重解。
+        File shellIn = new File(target, "bin/sh");
+        if (marker.exists() && shellIn.exists() && version.equals(readTextFile(marker))) {
             stage("  rootfs 已就绪（" + version.trim() + "），跳过解压");
             return 0;
         }
+        if (marker.exists() && !shellIn.exists()) {
+            stage("  rootfs 不完整（bin/sh 缺失），清掉重新解压");
+        }
         deleteTree(target);
         deleteTree(marker);
-        int count = extractTgz("runtime/rootfs.tgz", target);
+        int count;
+        try {
+            count = extractTgz("runtime/rootfs.tgz", target);
+        } catch (IOException extractError) {
+            // 不致命：前端/HTTP 都不依赖 rootfs，只降级 shell 工具，日志里讲清原因。
+            stage("  rootfs 解压失败：" + extractError.getMessage());
+            stage("  → shell 工具不可用，其余功能照常");
+            return -1;
+        }
+        // 完整性自证：入口数必须与打包时的 manifest 对得上，否则就是半路停了。
+        String want = readAssetText("runtime/rootfs.manifest");
+        int expected = -1;
+        for (String line : want.split("\\n")) {
+            if (line.startsWith("count=")) expected = Integer.parseInt(line.substring(6).trim());
+        }
+        if (expected >= 0 && count != expected) {
+            stage("  rootfs 不完整：解出 " + count + " 项，打包时是 " + expected + " 项");
+            stage("  → 不写就绪标记，下次启动重新解压");
+            return -1;
+        }
+        if (!shellIn.exists()) {
+            // 不写就绪标记：宁可下次启动再解一次，也不能把残缺 rootfs 当“就绪”永远跳过。
+            stage("  rootfs 不完整：解完 " + count + " 项仍没有 bin/sh，不写就绪标记");
+            stage("  → shell 工具不可用，下次启动会重新解压");
+            return -1;
+        }
         writeTextFile(marker, version);
         stage("  rootfs 解压完成 " + count + " 个文件，版本 " + version.trim());
         return count;
@@ -350,15 +381,26 @@ public class MainActivity extends Activity {
              java.util.zip.GZIPInputStream gz = new java.util.zip.GZIPInputStream(raw)) {
             byte[] header = new byte[512];
             byte[] longName = null; // GNU 'L' 长名载体的下一块内容（rootfs 里没有，但不认会错位）
+            int zeroBlocks = 0;
+            int entries = 0;
             while (readFully(gz, header)) {
                 String name = entryName(header);
-                if (name.isEmpty()) break; // 两个全零块 = 归档结束
+                if (name.isEmpty()) {
+                    // 结束标记是**两个**连续的全零块；碰到杂零/杂文直接停下会静默截断，
+                    // 靠下面的入口数不等异常把那种“半路停”暴露出来，不让它装作成功。
+                    zeroBlocks++;
+                    if (zeroBlocks >= 2) break;
+                    continue;
+                }
+                zeroBlocks = 0;
+                entries++;
                 char type = (char) (header[156] & 0xff);
                 long size = parseOctal(header, 124, 12);
 
                 // GNU 长名/长链接名载体：下一块是名字，本块 size 字节。
                 if (type == 'L' || type == 'K') {
                     longName = readExactly(gz, size);
+                    skipPadding(gz, size); // 载体块同样按 512 对齐
                     continue;
                 }
                 if (longName != null) {
@@ -392,13 +434,18 @@ public class MainActivity extends Activity {
                     int mode = (int) parseOctal(header, 100, 8);
                     if ((mode & 0111) != 0) outFile.setExecutable(true, false);
                     count++;
+                    // 关键：数据后面的补零要跳掉。漏了它，下一个头读到补零尾部 →
+                    // name 为空 → 被当成"归档结束"，rootfs 解到一半静默停住
+                    // （真机表现：只解出 1 个文件、marker 却写成完成、Shell 报未就绪）。
+                    skipPadding(gz, size);
                 } else {
                     // 其他类型（硬链接 '1'、设备等）在 rootfs 里不该出现；出现就明确报，
                     // 静默跳过会让符号链接悄悄变空文件（这正是要防的那类 bug）。
                     throw new IOException("rootfs 里有未实现的 tar 条目类型 '" + type + "': " + name);
                 }
-                // tar 按 512 对齐；归档尾部的两个零块在下一轮 name.isEmpty() 时终止。
+                // tar 按 512 对齐；真正的结束标记是两个连续全零块（上面 zeroBlocks）。
             }
+            stage("  tar 解析：" + entries + " 个条目，解出 " + count + " 项");
         }
         return count;
     }
@@ -407,10 +454,28 @@ public class MainActivity extends Activity {
         int off = 0;
         while (off < buf.length) {
             int n = in.read(buf, off, buf.length - off);
-            if (n < 0) return off > 0;
+            if (n < 0) return false; // 半截头 = 归档坏尾（返回 true 会拿着上一轮残留字节当头用）
             off += n;
         }
         return true;
+    }
+
+    /**
+     * tar 把每个条目对齐到 512 字节块：size 不是 512 整数倍时，数据后面有补零。
+     * 不跳过这些补零，流的位置就错位（下一块头读到的是补零尾部）。
+     */
+    private static void skipPadding(InputStream in, long size) throws IOException {
+        long rem = size % 512;
+        if (rem == 0) return;
+        long pad = 512 - rem;
+        while (pad > 0) {
+            long n = in.skip(pad);
+            if (n <= 0) { // skip 不给力（EOF/不支持）时逐字节读
+                if (in.read() < 0) throw new IOException("归档截断（padding 不完整）");
+                n = 1;
+            }
+            pad -= n;
+        }
     }
 
     private static byte[] readExactly(InputStream in, long size) throws IOException {
@@ -512,6 +577,12 @@ public class MainActivity extends Activity {
     }
 
     private static void deleteTree(File file) {
+        // 符号链接：删链本身，绝不跟着它走进目标（listFiles() 会解引用，
+        // 一旦链指向外部目录就把别人的文件删了）。
+        if (java.nio.file.Files.isSymbolicLink(file.toPath())) {
+            file.delete();
+            return;
+        }
         if (!file.exists()) return;
         File[] children = file.listFiles();
         if (children != null) for (File child : children) deleteTree(child);
