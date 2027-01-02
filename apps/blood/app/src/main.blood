@@ -902,6 +902,8 @@ layer KymidoExchange(upstream: Upstream, log_path: str): http.Exchange needs { h
             trace(log_path, "handle rid=${fid} 工具回合（非流式）")
             let result: kymido_upstream.TurnResult = kymido_upstream.run_turn_tools(
                 cfg, upstream.key.clone(), text.clone(), ws)
+            let shown: str = if result.text.len() > 200u64 { result.text[0..200].clone() } else { result.text.clone() }
+            trace(log_path, "handle rid=${fid} 工具结果 ok=${if result.ok { "y" } else { "n" }} text=${shown}")
             let lines: str = ""
             append_line(mut lines, StartEvent { kind: "response_start", attempt_id: 1u64 })
             append_line(mut lines, TextEvent { kind: "text", text: result.text.clone(), attempt_id: 1u64 })
