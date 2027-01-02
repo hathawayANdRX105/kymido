@@ -153,6 +153,9 @@ fi
 
 echo "========== 3) 打 assets/runtime/rootfs.tgz =========="
 sudo chown -R "$(id -u):$(id -g)" "$ROOTFS"
+# 设备节点不打包：Java 解压器不认识 type '3'（字符设备），会直接抛异常中断解压；
+# 而且 proot 启动时本来就会 -b /dev 绑宿主 /dev，guest 里这几个节点纯属多余。
+sudo rm -f "$ROOTFS/dev/null" "$ROOTFS/dev/zero" 2>/dev/null || true
 mkdir -p "$ASSETS_OUT"
 tar -czf "$ASSETS_OUT/rootfs.tgz" -C "$ROOTFS" .
 # VERSION：MainActivity 据此决定是否重解压（version 变了才解，避免每次启动重解 19MB）。

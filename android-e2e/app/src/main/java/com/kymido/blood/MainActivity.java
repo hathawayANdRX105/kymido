@@ -438,8 +438,14 @@ public class MainActivity extends Activity {
                     // name 为空 → 被当成"归档结束"，rootfs 解到一半静默停住
                     // （真机表现：只解出 1 个文件、marker 却写成完成、Shell 报未就绪）。
                     skipPadding(gz, size);
+                } else if (type == '3' || type == '4') {
+                    // 字符/块设备节点：打包脚本已不产（proot 用 -b /dev 绑宿主），
+                    // 但老 APK 里可能还有；设备节点解不出来只会拖死整个解压，
+                    // 而 rootfs 功能不依赖它们 → 跳过（数据 size 读完再对齐）。
+                    byte[] dev = readExactly(gz, size);
+                    skipPadding(gz, size);
                 } else {
-                    // 其他类型（硬链接 '1'、设备等）在 rootfs 里不该出现；出现就明确报，
+                    // 其他类型（硬链接 '1' 等）在 rootfs 里不该出现；出现就明确报，
                     // 静默跳过会让符号链接悄悄变空文件（这正是要防的那类 bug）。
                     throw new IOException("rootfs 里有未实现的 tar 条目类型 '" + type + "': " + name);
                 }

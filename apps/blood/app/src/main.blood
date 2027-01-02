@@ -565,6 +565,8 @@ priv struct Flight {
     started: bool,
     /// 给前端发过 final + done 了。
     finished: bool,
+    /// 收到的上游 chunk 数（on_close 时用来判断中断现场）。
+    chunks: u64 = 0u64,
 }
 
 priv struct StreamState {
@@ -578,6 +580,17 @@ priv fn stream_state_new() -> std.sync.Mutex<StreamState> from {} {
 
 priv fn stream_state_drop(move slot: std.sync.Mutex<StreamState>) from {} {
     let _ = std.sync.Mutex.into_inner<StreamState>(slot)
+}
+
+/// on_close 时统计用：给 flight 的 chunks 加一。
+priv fn bump_chunks(mut st: StreamState, fid: u64) {
+    match st.flights.get_cloned(fid) {
+        .Some(f) => {
+            f.chunks += 1u64
+            st.flights.insert(fid, f)
+        },
+        .None => (),
+    }
 }
 
 /// 上游 SSE chunk 里 `choices[0].delta.content`（可能没有）。
@@ -845,6 +858,7 @@ layer KymidoExchange(upstream: Upstream, log_path: str): http.Exchange needs { h
             if done { return http.PullStep.Done } else { return http.PullStep.More }
         }
         let emitted: str = std.sync.Mutex.with<StreamState, str>(state, |mut st: StreamState| -> str {
+            bump_chunks(mut st, fid)
             flight_feed(mut st, fid, chunk, done)
         })
         trace(log_path, "pipe_chunk rid=${fid} 改写 in=${chunk.len()} out=${emitted.len()} done=${if done { "y" } else { "n" }}")
@@ -859,7 +873,14 @@ layer KymidoExchange(upstream: Upstream, log_path: str): http.Exchange needs { h
             return
         }
         let fid: u64 = meta.request_id
-        trace(log_path, "on_close rid=${fid} reason=${reason_name(reason)}")
+        // 关闭前看这个 flight 收到多少 chunk、是否已 done——区分“上游断”vs“客户端关”。
+        let (chunks, finished): (u64, bool) = std.sync.Mutex.with<StreamState, (u64, bool)>(state, |mut st: StreamState| -> (u64, bool) {
+            match st.flights.get_cloned(fid) {
+                .Some(f) => (f.chunks, f.finished),
+                .None => (0u64, false),
+            }
+        })
+        trace(log_path, "on_close rid=${fid} reason=${reason_name(reason)} chunks=${chunks} finished=${if finished { "y" } else { "n" }}")
         let _ = std.sync.Mutex.with<StreamState, ()>(state, |mut st: StreamState| {
             let _ = st.flights.remove(fid)
         })
